@@ -130,5 +130,13 @@
   "license": "0BSD",
   "note": "v2024-12-30 (ARM64 BCJ): the APK's xz-packed engine library is unpacked by android/unpack/unpack.c (libs2xz.so); used unmodified, as in The Void.",
   "submodule": true
+ },
+ "libnx": {
+  "url": "https://github.com/switchbrew/libnx.git",
+  "revision": "7644c9b26099aa2d2145bc72a21ee24190e92085",
+  "directory": "reference/libnx",
+  "license": "ISC",
+  "note": "Pinned upstream submodule at v4.12.0, matching the toolchain image's libnx 4.12.0-1. Headers and reference only; the linked libnx comes from the toolchain image.",
+  "submodule": true
  }
 }

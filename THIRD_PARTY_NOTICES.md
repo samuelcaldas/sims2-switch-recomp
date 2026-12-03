@@ -14,6 +14,7 @@ origins are recorded in [dependencies.json](dependencies.json).
 | etcpak | BSD-3-Clause; `reference/etcpak/LICENSE.txt`. Its bundled `bcdec.h` is MIT OR Unlicense. |
 | FidelityFX FSR 1 | MIT; retained in `android/host/fsr1.h`. |
 | XZ Embedded | 0BSD; `reference/xz-embedded/COPYING`, copied into the APK as `assets/licenses/xz-embedded.txt`. Compiled unmodified into `libs2xz.so`, which unpacks the xz-packed engine library on the first start of a build (`android/unpack/unpack.c`). |
+| libnx (switchbrew) | ISC; `reference/libnx/LICENSE.md`, reproduced below. Pinned at v4.12.0; headers and reference only, the linked libnx comes from the Switch toolchain image. |
 | Android NDK libc++ | Apache-2.0 WITH LLVM-exception; linked statically into `libsims2.so` (glslang is C++). The LLVM exception covers object code embedded this way. `libc++_shared.so` (the adrenotools libraries' runtime) is packaged with the NDK `NOTICE` as `assets/licenses/libcxx-ndk.txt`. |
 | adrenotools and linkernsbypass | BSD-2-Clause; the pinned runtime licenses are copied into the APK (`assets/licenses/adrenotools.txt`, `linkernsbypass.txt`). They load the app-local Vulkan drivers of the native Vulkan renderer. |
 | Mesa Turnip community binary | See the distribution limitation below and the APK's `assets/licenses/turnip-mesa.txt`. |
@@ -22,6 +23,14 @@ origins are recorded in [dependencies.json](dependencies.json).
 The bundled launcher is a source snapshot of the common launcher used by this
 family of ports. Its source is retained in `android/launcher`; no separate
 license grant is inferred for code without an explicit license notice.
+
+### libnx (ISC)
+
+Copyright 2017-2018 libnx Authors
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## Known distribution limitation
 

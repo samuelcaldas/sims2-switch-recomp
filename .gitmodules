@@ -19,3 +19,6 @@
 [submodule "reference/xz-embedded"]
 	path = reference/xz-embedded
 	url = https://github.com/tukaani-project/xz-embedded.git
+[submodule "reference/libnx"]
+	path = reference/libnx
+	url = https://github.com/switchbrew/libnx.git
