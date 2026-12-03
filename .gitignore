@@ -2,7 +2,7 @@
 /*
 !/.gitignore
 !/.gitattributes
-!/readme.md
+!/README.md
 !/LICENSE
 !/THIRD_PARTY_NOTICES.md
 !/dependencies.json
@@ -57,6 +57,31 @@
 !/reference/astcenc
 !/reference/etcpak
 !/reference/dlmalloc
+!/reference/libnx
+
+# Nintendo Switch homebrew target: sources, toolchain recipe and published docs/specs.
+!/switch/
+/switch/**
+!/switch/**/
+!/switch/**/*.c
+!/switch/**/*.cpp
+!/switch/**/*.h
+!/switch/**/*.inc
+!/switch/**/*.py
+!/switch/**/*.md
+!/switch/**/*.json
+!/switch/**/Makefile
+!/docker/
+/docker/**
+!/docker/**/
+!/docker/**/Dockerfile*
+!/docker/**/*.sh
+!/docker/**/*.yml
+!/docker/**/*.md
+!/docs/
+/docs/**
+!/docs/**/
+!/docs/**/*.md
 
 # Defense in depth, also covering vendored sources.
 **/.git/
@@ -86,6 +111,13 @@
 *.keystore
 *.jks
 *.pem
+*.nro
+*.nsp
+*.xci
+*.nca
+*.nacp
+*.keys
+firmware/
 *.key
 .env
 .env.*
@@ -95,3 +127,22 @@ port.json
 STATE.md
 HANDOFF.md
 AGENTS.md
+!.env.example
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tmp
+.cache/
+tmp/*
+!tmp/.gitkeep
+coverage/
+dist/
+build/
+node_modules/
+vendor/
+.venv/
+venv/
+__pycache__/
