@@ -257,36 +257,50 @@ static int host_prot(uint32_t protect)
     }
 }
 
+/* Host mapping primitives for guest pages. Each returns 0 on success.
+ * guest_protect: set the host protection (PROT_*) of guest pages.
+ * guest_discard: drop their contents and make them inaccessible.
+ * guest_release: return a whole allocation's pages.
+ * guest_map_view: map size bytes of fd from offset over the guest range at base.
+ * guest_zero_pages: give committed read-write heap pages back; they stay
+ * read-write and read zero. */
+#if VOID_GUEST_SEGMENTED
+/* GUEST_MEM_SEGMENTED_BEGIN: on ARM32 every allocation is its own host
+ * mapping at its guest VA, outside any guest_mem reservation. */
+static int guest_protect(void *host, size_t size, int prot)
+{
+    return mprotect(host, size, prot);
+}
+
+static int guest_discard(void *host, size_t size)
+{
+    madvise(host, size, MADV_DONTNEED);
+    return mprotect(host, size, PROT_NONE);
+}
+
+static int guest_release(void *host, uint32_t size)
+{
+    return munmap(host, size);
+}
+
+static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset, int writable, int shared)
+{
+    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
+    void *host = mmap(GPTR(base), size, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
+    return host == MAP_FAILED ? -1 : 0;
+}
+
+static int guest_zero_pages(void *host, size_t size)
+{
+    return madvise(host, size, MADV_DONTNEED);
+}
+/* GUEST_MEM_SEGMENTED_END */
+#else
 static guest_mem_prot guest_access(int prot)
 {
     if (prot & PROT_WRITE) return GUEST_MEM_RW;
     if (prot & PROT_READ) return GUEST_MEM_R;
     return GUEST_MEM_NONE;
-}
-
-/* Set the host protection (PROT_*) of guest pages. 0 on success. */
-static int guest_protect(void *host, size_t size, int prot)
-{
-#if VOID_GUEST_SEGMENTED
-    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
-    return mprotect(host, size, prot);
-    /* GUEST_MEM_SEGMENTED_END */
-#else
-    return guest_mem_commit(host, size, guest_access(prot));
-#endif
-}
-
-/* Drop the contents of guest pages and make them inaccessible. 0 on success. */
-static int guest_discard(void *host, size_t size)
-{
-#if VOID_GUEST_SEGMENTED
-    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
-    madvise(host, size, MADV_DONTNEED);
-    return mprotect(host, size, PROT_NONE);
-    /* GUEST_MEM_SEGMENTED_END */
-#else
-    return guest_mem_decommit(host, size);
-#endif
 }
 
 /* A guest span rounded up to whole host pages, as the kernel rounds mmap lengths. */
@@ -295,32 +309,36 @@ static size_t host_span(uint32_t size)
     return ((size_t)size + host_page - 1) & ~(size_t)(host_page - 1);
 }
 
-/* Return a whole allocation's pages: unmapped on ARM32, dropped back to the
- * reserved window otherwise (guest_mem_release frees whole reservations only). */
-static int guest_release(void *host, uint32_t size)
+static int guest_protect(void *host, size_t size, int prot)
 {
-#if VOID_GUEST_SEGMENTED
-    /* GUEST_MEM_SEGMENTED_BEGIN: each allocation is its own host mapping. */
-    return munmap(host, size);
-    /* GUEST_MEM_SEGMENTED_END */
-#else
-    return guest_mem_decommit(host, host_span(size));
-#endif
+    return guest_mem_commit(host, size, guest_access(prot));
 }
 
-/* Map size bytes of fd from offset over the guest range at base. 0 on success. */
+static int guest_discard(void *host, size_t size)
+{
+    return guest_mem_decommit(host, size);
+}
+
+/* A released allocation is a sub-range of the window: guest_mem_release
+ * frees whole reservations only, so its pages are decommitted instead. */
+static int guest_release(void *host, uint32_t size)
+{
+    return guest_mem_decommit(host, host_span(size));
+}
+
 static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset, int writable, int shared)
 {
-#if VOID_GUEST_SEGMENTED
-    /* GUEST_MEM_SEGMENTED_BEGIN: the view replaces the allocation's own host mapping. */
-    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
-    void *host = mmap(GPTR(base), size, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
-    return host == MAP_FAILED ? -1 : 0;
-    /* GUEST_MEM_SEGMENTED_END */
-#else
     return guest_mem_map_file(GPTR(base), host_span(size), fd, offset, writable ? GUEST_MEM_RW : GUEST_MEM_R, shared);
-#endif
 }
+
+static int guest_zero_pages(void *host, size_t size)
+{
+    if (guest_mem_decommit(host, size)) return -1;
+    if (!guest_mem_commit(host, size, GUEST_MEM_RW)) return 0;
+    void_log("[void] heap pages %p+%zX left inaccessible: %s", host, size, strerror(errno));
+    return -1;
+}
+#endif
 
 static int valid_protect(uint32_t protect)
 {
@@ -960,22 +978,6 @@ static int block_valid(uint32_t handle, uint32_t block)
  * stay committed and read as zero when reused (HeapAlloc promises no content). */
 #define HEAP_RELEASE_MIN (256u * 1024u)
 static uint64_t heap_released_bytes;
-
-/* Give committed read-write heap pages back to the host; they stay
- * read-write and read zero. 0 on success. */
-static int guest_zero_pages(void *host, size_t size)
-{
-#if VOID_GUEST_SEGMENTED
-    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
-    return madvise(host, size, MADV_DONTNEED);
-    /* GUEST_MEM_SEGMENTED_END */
-#else
-    if (guest_mem_decommit(host, size)) return -1;
-    if (!guest_mem_commit(host, size, GUEST_MEM_RW)) return 0;
-    void_log("[void] heap pages %p+%zX left inaccessible: %s", host, size, strerror(errno));
-    return -1;
-#endif
-}
 
 static void heap_release_pages(uint32_t block, uint32_t size)
 {
