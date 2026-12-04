@@ -59,6 +59,12 @@ verified. If no merge-base can be determined the check runs without `--base` and
 `identity checks NOT run; not verified`. Files added after the base are not compared.
 
 ## Known gaps (NOT verified)
+- Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view
+  (VirtualFree on a MapViewOfFile range) is now refused with ERROR_INVALID_ADDRESS. Before, it
+  succeeded (MADV_DONTNEED + PROT_NONE, the view stayed attached and re-read the file on
+  recommit). `guest_mem_decommit` remaps anonymous memory, which would detach the view, so the
+  4 KiB path now matches the existing 16 KiB path and Win32 VirtualFree(MEM_DECOMMIT) on views.
+  ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
 - The Switch NRO prints a boot marker only; no gameplay, performance or compatibility claims.
 - The emulator run used a **third-party** Ryujinx build (pinned by SHA-256); the owner must vet
   its provenance. Eden was not evaluated; exit 4 (emulator exits without marker) was not
