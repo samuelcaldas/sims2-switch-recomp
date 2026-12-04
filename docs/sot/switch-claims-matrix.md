@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | Primeiro present no emulador (`SIMS2_SWITCH_FIRST_PRESENT frame=1`) | EMULATOR-ONLY | VERIFIED | `docs/sot/switch.md`, `switch/runtime/switch_milestone.c` | Run em console real em `docs/sot/switch-hardware-gate-results.md` |
 | Audio mixer (`switch/audio/mixer.c`) | HOST-TEST | VERIFIED | `tools/check_switch_all.py`, `switch/audio/mixer.c` | Integracao e run em console real (`HARDWARE`) |
-| Input scriptado (`input.txt`) | HOST-TEST | VERIFIED | `tools/check_switch_pad_mapper.py`, `tools/check_switch_touch_recognizer.py` | Run em console real (`HARDWARE`) |
+| Pad mapper e touch recognizer | HOST-TEST | VERIFIED | `tools/check_switch_pad_mapper.py`, `tools/check_switch_touch_recognizer.py` | Integracao ao laco real e run em console (`HARDWARE`) |
 | `sims2.ini` validado contra `launcher_prepare` | HOST-TEST | VERIFIED | `tools/check_switch_launcher.py`, `tools/check_switch_kit_vs_launcher.py` (`0c18ad4`) | Run em console real (`HARDWARE`) |
 | Zip montado e indexado (`game.zmi` + `zipmount.c`) | HOST-TEST | VERIFIED | `tools/check_switch_zip_index.py`, `tools/check_switch_kit_vs_launcher.py` | Run em console real (`HARDWARE`) |
 | NRO com icone 256x256 e metadata NACP (`ASET`) | HOST-TEST | VERIFIED | `tools/check_switch_nro_icon.py`, `c772503` | Verificacao visual no hbmenu em console real (`HARDWARE`) |
@@ -14,5 +14,14 @@
 | Fila de testes (`tools/tq.py`) | HOST-TEST | VERIFIED | `tools/check_tq.py`, `docs/sot/test-queue.md` | N/A (ferramenta de host) |
 | Kit de staging para SD card (`package_switch_sdcard.py`) | HOST-TEST | VERIFIED | `tools/check_switch_hardware_kit.py`, `e1a8a9f` | Teste em SD card + console real (`HARDWARE`) |
 | Guia de triagem de hardware (`switch-hardware-triage.md`) | HOST-TEST | VERIFIED | `tools/check_switch_hardware_triage.py`, `d946a47` | Preenchimento apos run em console real |
+| Entrada (toque/pad/teclado) ligada ao laco real do jogo | EMULATOR-ONLY | NOT RUN | `docs/sot/switch.md` (tarefa 10 do `codex-8c77` em curso) | Concluir tarefa 10 e rodar 3 runs de emulador com `--zip` |
+| Audio audivel no jogo real (Ryujinx usa backend Dummy) | EMULATOR-ONLY | UNVERIFIED | `docs/adr/0006-switch-audio-facts.md`, `docs/sot/switch.md` | Testar em console real (`HARDWARE`) com saida de audio |
+| Conteudo do frame apresentado (sem captura de tela) | EMULATOR-ONLY | UNVERIFIED | `docs/sot/switch.md` | Captura de tela no emulador ou foto do console real |
+| Teclado nativo `swkbd` concluindo (so `request` e Applet criado) | HOST-TEST | UNVERIFIED | `tools/check_switch_swkbd_compile.py`, `docs/sot/switch.md` | Testar fluxo completo de `swkbd` em console real |
+| Limite real do `.text` acima de 128 MiB (guard -5 MiB, sondas so de link) | EMULATOR-ONLY | UNVERIFIED | `docs/adr/0007-switch-link-headroom.md`, `docs/sot/switch.md` | Medir carga e execucao em console real (`HARDWARE`) |
+| Jogabilidade e desempenho do jogo | HARDWARE | NOT RUN | `docs/sot/switch.md` | Spike M3; nao aplicavel ate haver port jogavel |
+| Offset UTC 0 | HARDWARE | PENDING OWNER | `docs/sot/switch.md` | Definicao/confirmacao do dono |
+| Proveniencia do binario Ryujinx | EMULATOR-ONLY | PENDING OWNER | `docs/sot/switch.md` | Validacao de proveniencia pelo dono |
+| Checks do Android (NDK r27c) dentro da imagem | HOST-TEST | NOT RUN | `c8ae3e7` | Executar os checks Android dentro da imagem construida |
 | Boot e renderizacao em console Nintendo Switch real | HARDWARE | PENDING OWNER | `docs/sot/switch-hardware-gate.md`, `docs/sot/switch-hardware-triage.md` | Resultado do dono em `docs/sot/switch-hardware-gate-results.md` |
-| Log em arquivo no SD card (`sdmc:`) | HARDWARE | UNVERIFIED | `docs/sot/switch.md` | Implementacao/validacao de escrita em `sdmc:` no console |
+| Log em arquivo no SD card (`sdmc:`) | HARDWARE | UNVERIFIED | `docs/sot/switch.md` (branch `switch-file-log` nao mesclada) | Mesclar `switch-file-log` e validar escrita em `sdmc:` no console |
