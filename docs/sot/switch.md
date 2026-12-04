@@ -298,3 +298,4 @@ is **UNVERIFIED** (pendrive with game zip unplugged).
 `switch/runtime/switch_milestone.c` and the M3 code) are NOT in the file yet, so
 a console run cannot yet show whether the game reached its first present from
 the log alone.
+- **Audio Probe (`switch/probe_audio/src/probe_audio.c`):** Verified in emulator (`20261204-195215-fed0e8`, EMULATOR-ONLY) that Ryujinx 1.3.31 falls back `SDL2 -> SoundIo -> OpenAl -> Dummy` due to missing ALSA/PulseAudio device in `sims2-switch-emulator` (see `docs/adr/0010-switch-emulator-audio.md`).
