@@ -8,6 +8,7 @@
 #include <string.h>
 #include <switch.h>
 
+#include "backing_config.h"
 #include "window_placement.h"
 
 enum { LOG_LINE_CAPACITY = 96 };
@@ -57,7 +58,7 @@ enum {
     REGION_COUNT = 3
 };
 
-/* One committed page: its destination in the window and the kernel code-memory handle. */
+/* One mapped chunk: its destination in the window and the kernel code-memory handle. */
 struct backing_slot {
     uint64_t destination;
     Handle handle;
@@ -70,6 +71,20 @@ static struct {
     size_t capacity;
 } backing;
 
+static int allocate_backing(size_t chunks)
+{
+    backing.block = aligned_alloc(SWITCH_CHUNK_BYTES, chunks * SWITCH_CHUNK_BYTES);
+    backing.slots = calloc(chunks, sizeof *backing.slots);
+    if (backing.block != NULL && backing.slots != NULL)
+        return 0;
+    free(backing.block);
+    free(backing.slots);
+    backing.block = NULL;
+    backing.slots = NULL;
+    return -ENOMEM;
+}
+
+/* pages are 4 KiB pages; the pool is rounded up to whole chunks, each source 2 MiB aligned. */
 static int prepare_backing(size_t pages)
 {
     if (pages == 0)
@@ -80,16 +95,11 @@ static int prepare_backing(size_t pages)
         log_message("SVC_FAIL svcCreateCodeMemory not hinted by the loader");
         return -ENOSYS;
     }
-    backing.block = aligned_alloc(PAGE_BYTES, pages * PAGE_BYTES);
-    backing.slots = calloc(pages, sizeof *backing.slots);
-    if (backing.block == NULL || backing.slots == NULL) {
-        free(backing.block);
-        free(backing.slots);
-        backing.block = NULL;
-        backing.slots = NULL;
-        return -ENOMEM;
-    }
-    backing.capacity = pages;
+    size_t chunks = (pages * PAGE_BYTES + SWITCH_CHUNK_BYTES - 1) / SWITCH_CHUNK_BYTES;
+    int result = allocate_backing(chunks);
+    if (result != 0)
+        return result;
+    backing.capacity = chunks;
     return 0;
 }
 
@@ -119,11 +129,20 @@ static enum window_placement_result check_candidate(void *candidate, size_t span
     return window_placement_check_excluding(window, aslr, excluded, REGION_COUNT);
 }
 
+/* The window base is SWITCH_CHUNK_BYTES aligned: search span plus one chunk, round the base up. */
+static void *find_chunk_aligned(size_t span)
+{
+    uintptr_t found = (uintptr_t)virtmemFindAslr(span + SWITCH_CHUNK_BYTES, WINDOW_GUARD_BYTES);
+    if (found == 0)
+        return NULL;
+    return (void *)((found + SWITCH_CHUNK_BYTES - 1) & ~(uintptr_t)(SWITCH_CHUNK_BYTES - 1));
+}
+
 /* Caller holds the virtmem lock. An explicit want is validated, never searched around. */
 static void *find_legal_window(void *want, size_t span)
 {
     for (int attempt = 0; attempt < PLACEMENT_ATTEMPTS; attempt++) {
-        void *candidate = want ? want : virtmemFindAslr(span, WINDOW_GUARD_BYTES);
+        void *candidate = want ? want : find_chunk_aligned(span);
         if (candidate == NULL)
             return NULL;
         if (check_candidate(candidate, span) == WINDOW_PLACEMENT_OK)
@@ -196,20 +215,20 @@ static struct backing_slot *slot_for(uint64_t destination)
     return NULL;
 }
 
-static int map_one_page(uint64_t destination)
+static int map_chunk(uint64_t destination, size_t size)
 {
     struct backing_slot *slot = free_slot();
     if (slot == NULL) {
         log_message("SVC_FAIL backing pool exhausted");
         return -ENOMEM;
     }
-    void *source = backing.block + (size_t)(slot - backing.slots) * PAGE_BYTES;
+    void *source = backing.block + (size_t)(slot - backing.slots) * SWITCH_CHUNK_BYTES;
     Handle handle = INVALID_HANDLE;
-    int result = check_result("svcCreateCodeMemory", svcCreateCodeMemory(&handle, source, PAGE_BYTES));
+    int result = check_result("svcCreateCodeMemory", svcCreateCodeMemory(&handle, source, size));
     if (result != 0)
         return result;
     result = check_result("svcControlCodeMemory",
-                          svcControlCodeMemory(handle, CodeMapOperation_MapOwner, (void *)destination, PAGE_BYTES, Perm_Rw));
+                          svcControlCodeMemory(handle, CodeMapOperation_MapOwner, (void *)destination, size, Perm_Rw));
     if (result != 0) {
         svcCloseHandle(handle);
         return result;
@@ -218,13 +237,13 @@ static int map_one_page(uint64_t destination)
     return 0;
 }
 
-static int unmap_one_page(uint64_t destination)
+static int unmap_chunk(uint64_t destination, size_t size)
 {
     struct backing_slot *slot = slot_for(destination);
     if (slot == NULL)
         return -ENOENT;
     int result = check_result("svcControlCodeMemory",
-                              svcControlCodeMemory(slot->handle, CodeMapOperation_UnmapOwner, (void *)destination, PAGE_BYTES, 0));
+                              svcControlCodeMemory(slot->handle, CodeMapOperation_UnmapOwner, (void *)destination, size, 0));
     if (result != 0)
         return result;
     svcCloseHandle(slot->handle);
@@ -232,31 +251,24 @@ static int unmap_one_page(uint64_t destination)
     return 0;
 }
 
+static int size_is_valid(size_t size)
+{
+    return size != 0 && size % PAGE_BYTES == 0 && size <= SWITCH_CHUNK_BYTES;
+}
+
+/* One code-memory object per call: size is page aligned and at most one chunk. */
 static int map_pages(void *address, size_t size)
 {
-    if (backing.block == NULL || size == 0 || size % PAGE_BYTES != 0)
+    if (backing.block == NULL || !size_is_valid(size))
         return -EINVAL;
-    for (size_t index = 0; index < size / PAGE_BYTES; index++) {
-        int result = map_one_page((uintptr_t)address + index * PAGE_BYTES);
-        if (result == 0)
-            continue;
-        while (index-- > 0)
-            unmap_one_page((uintptr_t)address + index * PAGE_BYTES);
-        return result;
-    }
-    return 0;
+    return map_chunk((uintptr_t)address, size);
 }
 
 static int unmap_pages(void *address, size_t size)
 {
-    if (backing.block == NULL || size == 0 || size % PAGE_BYTES != 0)
+    if (backing.block == NULL || !size_is_valid(size))
         return -EINVAL;
-    for (size_t index = 0; index < size / PAGE_BYTES; index++) {
-        int result = unmap_one_page((uintptr_t)address + index * PAGE_BYTES);
-        if (result != 0)
-            return result;
-    }
-    return 0;
+    return unmap_chunk((uintptr_t)address, size);
 }
 
 static int set_rw(void *address, size_t size)
@@ -266,7 +278,7 @@ static int set_rw(void *address, size_t size)
 }
 
 static const struct svc_port libnx_port = {
-    reserve_va, release_va, map_pages, unmap_pages, set_rw, prepare_backing,
+    reserve_va, release_va, map_pages, unmap_pages, set_rw, prepare_backing, log_message,
 };
 
 const struct svc_port *svc_port_libnx(void)

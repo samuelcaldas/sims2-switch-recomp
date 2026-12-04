@@ -129,8 +129,25 @@ static void check_leak_cycle(void)
     page_pool_destroy(pool);
 }
 
+static void check_is_mapped(void)
+{
+    page_pool *pool = page_pool_create(PAGE_SIZE_BYTES, POOL_PAGES);
+    expect(page_pool_is_mapped(NULL, 5) == 0, "NULL pool is not mapped");
+    expect(page_pool_is_mapped(pool, 5) == 0, "empty pool: not mapped");
+    expect(page_pool_map(pool, 10, 3) == 0, "map 10..12");
+    expect(page_pool_is_mapped(pool, 9) == 0, "below run");
+    expect(page_pool_is_mapped(pool, 10) == 1, "run start");
+    expect(page_pool_is_mapped(pool, 12) == 1, "run end");
+    expect(page_pool_is_mapped(pool, 13) == 0, "above run");
+    expect(page_pool_is_mapped(pool, UINT64_MAX) == 0, "top page unmapped");
+    expect(page_pool_unmap(pool, 10, 3) == 0, "unmap run");
+    expect(page_pool_is_mapped(pool, 11) == 0, "not mapped after unmap");
+    page_pool_destroy(pool);
+}
+
 int main(void)
 {
+    check_is_mapped();
     check_create_validation();
     check_exhaustion_is_all_or_nothing();
     check_conflicts_leave_state_unchanged();

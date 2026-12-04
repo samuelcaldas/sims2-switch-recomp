@@ -13,6 +13,9 @@
 #include "readcache.h"
 #include "zip_files.h"
 #include "sims2_extender.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "switch_hooks.h"
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -107,6 +110,15 @@ static void add_mount(const char *win, const char *host_fmt, const char *base)
 
 int void_files_init(const char *game, const char *data)
 {
+#if VOID_PLATFORM_IS_SWITCH || defined(VOID_FILES_REQUIRE_GAME_ROOT)
+    /* add_mount creates every mount directory, the game root included, so the stat further down can
+     * never see a missing one. A missing sdmc: game directory must fail here, before it is created. */
+    struct stat root_status;
+    if (stat(game, &root_status) || !S_ISDIR(root_status.st_mode)) {
+        void_log("[void] game root %s is missing", game);
+        return 0;
+    }
+#endif
     snprintf(game_root, sizeof game_root, "%s", game);
     snprintf(data_root, sizeof data_root, "%s", data);
     snprintf(cwd, sizeof cwd, "%s", s2_game_bin());
@@ -2309,6 +2321,9 @@ WINAPI_EXPORT(K32, CreateFileMappingA, 6)
     m->neighborhood = neighborhood;
     m->copy_on_write = file != WIN_INVALID_HANDLE && file_get(file) && original_game_path(file_get(file)->host_path);
     m->zip_entry = zip_entry;
+#if VOID_PLATFORM_IS_SWITCH
+    switch_trace("filemapping", "file=%08X protect=%08X size=%llX fd=%d", file, protect, (unsigned long long)size, fd);
+#endif
     o->destroy = mapping_destroy;
     void_set_last_error(0);
     return void_handle_new(o);
@@ -2328,6 +2343,11 @@ WINAPI_EXPORT(K32, MapViewOfFile, 5)
     uint32_t access = ARG(1);
     uint64_t offset = ((uint64_t)ARG(2) << 32) | ARG(3);
     uint64_t size = ARG(4) ? ARG(4) : m->size - offset;
+#if VOID_PLATFORM_IS_SWITCH
+    switch_trace("mapview-args", "h=%08X access=%08X off=%llX size=%llX msize=%llX fd=%d zip=%d cow=%d", ARG(0), access,
+                 (unsigned long long)offset, (unsigned long long)size, (unsigned long long)m->size, m->fd,
+                 m->zip_entry != NULL, m->copy_on_write);
+#endif
     if (offset > m->size || size > m->size - offset || size > 0x7FFF0000u || !size) { void_set_last_error(ERROR_INVALID_PARAMETER_); return 0; }
     int writable = (access & 2u) != 0 || (access & 1u) != 0;
     int shared = !(access & 1u);           /* FILE_MAP_COPY is private */
@@ -2371,6 +2391,9 @@ WINAPI_EXPORT(K32, MapViewOfFile, 5)
         if (va) { view->address = va; view->next = neighborhood_views; neighborhood_views = view; }
         else { close(view->fd); free(view); }
     }
+#if VOID_PLATFORM_IS_SWITCH
+    switch_trace("mapview-ret", "va=%08X", va);
+#endif
     VLOG("[void] MapViewOfFile(%08X, off %llX, %llX) = %08X", ARG(0), (unsigned long long)offset,
         (unsigned long long)size, va);
     return va;

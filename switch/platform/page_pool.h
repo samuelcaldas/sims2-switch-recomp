@@ -28,6 +28,9 @@ int page_pool_map(page_pool *pool, uint64_t virtual_page, size_t count);
  */
 int page_pool_unmap(page_pool *pool, uint64_t virtual_page, size_t count);
 
+/* Returns 1 if virtual_page is mapped, else 0 (also 0 for a NULL pool). */
+int page_pool_is_mapped(const page_pool *pool, uint64_t virtual_page);
+
 size_t page_pool_free_count(const page_pool *pool);
 
 /* Safe on NULL. */

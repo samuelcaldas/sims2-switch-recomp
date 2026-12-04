@@ -6,6 +6,7 @@ build/switch/gen/obj and an object cache (keyed by source bytes, flags, compiler
 build/switch/gen/cache. Nothing produced here is ever committed.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -20,6 +21,9 @@ from switch_toolchain import DEFAULT_CONTEXT, DEFAULT_IMAGE, require_docker
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO_ROOT / "build/switch/gen"
+PATCHED_OUT = REPO_ROOT / "build/switch/gen-patched"
+SWITCH_BUILD_ROOT = REPO_ROOT / "build/switch"
+BUILDER_GLOBALS = ("ROOT", "GENERATED", "OUT", "RENDER_GEN")
 EXERCISER_SOURCE = "switch/gen_probe/window_exerciser.c"
 CONTAINER_SOURCE = "/src"
 CONTAINER_GENERATED = "/src/generated"
@@ -134,6 +138,45 @@ def compiler_version(prefix):
     return done.stdout.splitlines()[0]
 
 
+@contextlib.contextmanager
+def main_checkout_root(builder, main_root, out_dir):
+    """Point the build_android globals at the main checkout (read) and out_dir (write); always restore."""
+    saved = {name: getattr(builder, name) for name in BUILDER_GLOBALS}
+    builder.ROOT, builder.GENERATED = main_root, main_root / "generated"
+    builder.OUT, builder.RENDER_GEN = out_dir, out_dir / "gen"
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            setattr(builder, name, value)
+
+
+def patched_sources(builder, main_root, out_dir):
+    """[(origin, source_to_compile, extra_flags)] as the Android build patches them, plus the native enumeration."""
+    with main_checkout_root(builder, main_root, out_dir):
+        result = []
+        for origin in builder.generated_sources():
+            source, flags = builder.override_source(origin, local_xmm=True)
+            result.append((origin, source, flags))
+        result.append((builder.resource_enumeration_source(local_xmm=True),) * 2 + ([],))
+    return result
+
+
+def container_flag(flag):
+    """Make a relative -I flag absolute inside the container (generated/ is a separate mount)."""
+    if not flag.startswith("-I") or flag.startswith("-I/"):
+        return flag
+    return "-I" + CONTAINER_SOURCE + "/" + flag[2:]
+
+
+def select_only(entries, substring):
+    """Keep entries whose origin path contains substring; fail fast when none match."""
+    chosen = [entry for entry in entries if substring in str(entry[0])]
+    if not chosen:
+        raise SystemExit("--only %r matches no patched generated source" % substring)
+    return chosen
+
+
 def container_path(source, generated_dir):
     if source.is_relative_to(generated_dir):
         return CONTAINER_GENERATED + "/" + source.relative_to(generated_dir).as_posix()
@@ -147,21 +190,23 @@ class ObjectBuilder:
         self.prefix, self.generated_dir, self.version = prefix, generated_dir, version
         self.object_dir, self.cache_dir = directories
 
-    def build(self, source):
-        key = cache_key(source.read_bytes(), FLAGS, self.version)
+    def build(self, item):
+        source, extra = item if isinstance(item, tuple) else (item, [])
+        flags = " ".join([FLAGS] + [container_flag(flag) for flag in extra])
+        key = cache_key(source.read_bytes(), flags, self.version)
         cached, target = self.cache_dir / (key + ".json"), self.object_dir / (source.stem + ".o")
         if cached.is_file():
             shutil.copy(self.cache_dir / (key + ".o"), target)
             return dict(json.loads(cached.read_text()), name=source.name, cache="hit")
-        report = self.compile(source, target)
+        report = self.compile(source, target, flags)
         report.update(name=source.name, cache="miss")
         if report["returncode"] == 0:
             shutil.copy(target, self.cache_dir / (key + ".o"))
             cached.write_text(json.dumps(report))
         return report
 
-    def compile(self, source, target):
-        command = build_command(container_path(source, self.generated_dir), FLAGS)
+    def compile(self, source, target, flags):
+        command = build_command(container_path(source, self.generated_dir), flags)
         run = self.prefix + ["python3", "-c", CONTAINER_SCRIPT, json.dumps(command),
                              "%s/obj/%s" % (CONTAINER_OUT, target.name)]
         done = subprocess.run(run, capture_output=True, text=True)
@@ -198,24 +243,41 @@ def parse_arguments(argv):
     parser.add_argument("--generated-dir", type=Path)
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--cache-dir", type=Path)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--variant", choices=("raw", "patched"), default="raw")
+    parser.add_argument("--only", metavar="ORIGIN_SUBSTRING")
     parser.add_argument("--image", default=DEFAULT_IMAGE)
     parser.add_argument("--with-exerciser", action="store_true")
     parser.add_argument("--undefined-report", type=Path)
     return parser.parse_args(argv)
 
 
+def choose_sources(arguments, generated_dir):
+    """Work list of (source, extra_flags) for the chosen variant."""
+    if arguments.variant == "patched":
+        import build_android
+        entries = patched_sources(build_android, generated_dir.parent, SWITCH_BUILD_ROOT)
+        entries = select_only(entries, arguments.only) if arguments.only else entries
+        return [(source, flags) for _, source, flags in entries]
+    if arguments.only:
+        raise SystemExit("--only needs --variant patched")
+    sources = find_sources(generated_dir)
+    sources = sources if arguments.all else select_sample(sources, arguments.sample)
+    return [(source, []) for source in sources]
+
+
 def main(argv):
     arguments = parse_arguments(argv)
     generated_dir = (arguments.generated_dir or default_generated_dir()).resolve()
-    sources = find_sources(generated_dir)
-    sources = sources if arguments.all else select_sample(sources, arguments.sample)
+    find_sources(generated_dir)
+    sources = choose_sources(arguments, generated_dir)
     if arguments.with_exerciser:
-        sources = [REPO_ROOT / EXERCISER_SOURCE] + sources
+        sources = [(REPO_ROOT / EXERCISER_SOURCE, [])] + sources
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     require_docker(context)
     ensure_mountpoint()
-    out_dir = arguments.out.resolve()
+    default_out = PATCHED_OUT if arguments.variant == "patched" else DEFAULT_OUT
+    out_dir = (arguments.out or default_out).resolve()
     object_dir, cache_dir = out_dir / "obj", (arguments.cache_dir or out_dir / "cache").resolve()
     for directory in (object_dir, cache_dir):
         directory.mkdir(parents=True, exist_ok=True)

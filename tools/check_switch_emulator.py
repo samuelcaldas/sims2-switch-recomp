@@ -1,5 +1,6 @@
 """Check Switch emulator runner input validation (no emulator or Docker needed)."""
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -151,6 +152,109 @@ def check_log_tee():
     assert runner.is_allowed_log_path(Path("/tmp/switch-m2-x.log")), "log under /tmp rejected"
 
 
+def make_sdmc(root, name="sdmc"):
+    game = root / name / "EP9" / "TSBin"
+    game.mkdir(parents=True)
+    (game / "Sims2EP9.exe").write_bytes(b"")
+    (game / "ijl15.dll").write_bytes(b"")
+    return root / name
+
+
+def expect_value_error(label, call):
+    try:
+        call()
+    except ValueError:
+        return
+    raise AssertionError("%s: accepted invalid sdmc" % label)
+
+
+def check_validate_sdmc(root):
+    import run_switch_emulator as runner
+    outside_repo = root / "outside"
+    outside_repo.mkdir()
+    repo = TOOLS.parent
+    runner.validate_sdmc(make_sdmc(outside_repo), repo)
+    expect_value_error("missing directory", lambda: runner.validate_sdmc(root / "absent", repo))
+    missing_dll = make_sdmc(outside_repo, "nodll")
+    (missing_dll / "EP9" / "TSBin" / "ijl15.dll").unlink()
+    expect_value_error("missing ijl15.dll", lambda: runner.validate_sdmc(missing_dll, repo))
+    exe_dir = make_sdmc(outside_repo, "exedir")
+    exe = exe_dir / "EP9" / "TSBin" / "Sims2EP9.exe"
+    exe.unlink()
+    exe.mkdir()
+    expect_value_error("exe is a directory", lambda: runner.validate_sdmc(exe_dir, repo))
+    linked = make_sdmc(outside_repo, "linked")
+    exe = linked / "EP9" / "TSBin" / "Sims2EP9.exe"
+    target = outside_repo / "real.exe"
+    target.write_bytes(b"")
+    exe.unlink()
+    exe.symlink_to(target)
+    expect_value_error("symlinked exe", lambda: runner.validate_sdmc(linked, repo))
+
+
+def check_validate_sdmc_inside_repo(root):
+    import run_switch_emulator as runner
+    sdmc = make_sdmc(root, "inrepo")
+    original = runner.is_git_ignored
+    runner.is_git_ignored = lambda path, repo_root: True
+    runner.validate_sdmc(sdmc, root)
+    runner.is_git_ignored = lambda path, repo_root: False
+    try:
+        expect_value_error("not ignored inside repo", lambda: runner.validate_sdmc(sdmc, root))
+    finally:
+        runner.is_git_ignored = original
+    real = TOOLS.parent / "tmp" / "check-sdmc-probe"
+    assert runner.is_git_ignored(real, TOOLS.parent), "tmp/ expected to be git-ignored"
+
+
+def check_sdmc_command_and_script():
+    import run_switch_emulator as runner
+    nro, keys = Path("/tmp/a.nro"), Path("/tmp/k")
+    base = runner.docker_command("c", "i", "n", nro, keys)
+    assert base == runner.docker_command("c", "i", "n", nro, keys, sdmc=None)
+    assert base[-1] == runner.EMULATOR_SCRIPT == runner.emulator_script(False)
+    command = runner.docker_command("c", "i", "n", nro, keys, sdmc=Path("/tmp/sd"))
+    mounts = [arg for arg in command if arg.endswith(":/sdmc-game:ro")]
+    assert mounts == ["/tmp/sd:/sdmc-game:ro"], mounts
+    script = runner.emulator_script(True)
+    assert "ln -s /sdmc-game /tmp/ryu/sdcard/switch/sims2/game" in script
+    assert "mkdir -p /tmp/ryu/sdcard/switch/sims2/userdata /tmp/ryu/sdcard/switch/sims2/images" in script
+    assert script.index("sdmc-game") < script.index("exec Ryujinx")
+    assert command[-1] == script
+
+
+def check_zip_mount():
+    import run_switch_emulator as runner
+    nro, keys, sdmc, archive = Path("/tmp/a.nro"), Path("/tmp/k"), Path("/tmp/sd"), Path("/tmp/game.zip")
+    without = runner.docker_command("c", "i", "n", nro, keys, sdmc=sdmc)
+    assert not [arg for arg in without if "sdmc-zip" in arg], "zip mounted without --zip"
+    command = runner.docker_command("c", "i", "n", nro, keys, sdmc=sdmc, archive=archive)
+    mounts = [arg for arg in command if arg.endswith(":/sdmc-zip/game.zip:ro")]
+    assert mounts == ["/tmp/game.zip:/sdmc-zip/game.zip:ro"], mounts
+    script = command[-1]
+    assert "ln -s /sdmc-zip/game.zip /tmp/ryu/sdcard/switch/sims2/game.zip" in script
+    assert script.index("sdmc-zip") < script.index("exec Ryujinx")
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        good = root / "game.zip"
+        good.write_bytes(b"PK")
+        make_sdmc(root, "withindex")
+        (root / "withindex" / runner.ZIP_INDEX).write_bytes(b"ZMI1")
+        runner.validate_zip(good, root / "withindex")
+        expect_value_error("zip without index", lambda: runner.validate_zip(good, make_sdmc(root, "noindex")))
+        expect_value_error("missing zip", lambda: runner.validate_zip(root / "absent.zip", root / "withindex"))
+        link = root / "link.zip"
+        link.symlink_to(good)
+        expect_value_error("symlinked zip", lambda: runner.validate_zip(link, root / "withindex"))
+
+
+def check_runner_never_reads_files():
+    source = RUNNER.read_text()
+    assert len(re.findall(r"(?<![\w.])open\(", source)) == 1, "runner must open only the log file"
+    for forbidden in ("read_bytes", "read_text"):
+        assert forbidden not in source, "runner uses %s" % forbidden
+
+
 def main():
     check_base_image_pinned()
     check_watch_marker_and_exit()
@@ -158,10 +262,15 @@ def main():
     check_count_heartbeats()
     check_soak()
     check_log_tee()
+    check_sdmc_command_and_script()
+    check_zip_mount()
+    check_runner_never_reads_files()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        check_validate_sdmc(root)
+        check_validate_sdmc_inside_repo(root)
         cases = invalid_cases(root)
         try:
             check_validate_inputs(cases)

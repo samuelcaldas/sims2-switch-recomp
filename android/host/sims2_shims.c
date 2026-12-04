@@ -18,7 +18,9 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <strings.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/random.h>
+#endif
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -705,7 +707,11 @@ static int64_t utc_offset_seconds(time_t at)
 {
     struct tm local;
     localtime_r(&at, &local);
+#if VOID_PLATFORM_IS_SWITCH
+    return (int64_t)switch_utc_offset_seconds(at);
+#else
     return (int64_t)local.tm_gmtoff;
+#endif
 }
 WINAPI_EXPORT(K32, SystemTimeToFileTime, 2)
 {

@@ -2,6 +2,17 @@
 
 Exit codes: 0 marker seen (and soak passed), 2 invalid input, 3 timeout, 4 emulator ended without marker or during soak.
 The keys directory is mounted read-only; key contents are never read or printed here.
+
+--sdmc DIR (optional) mounts an owner directory read-only as the emulated SD card game folder. Layout:
+DIR/EP9/TSBin/Sims2EP9.exe and DIR/EP9/TSBin/ijl15.dll. Create it by hand, never inside git unless
+ignored (for example under the git-ignored tmp/): mkdir -p DIR/EP9/TSBin and hard-link
+original/Sims2EP9.exe and original/ijl15.dll into it (`ln`, same filesystem; on EXDEV use a private
+copy; a symlink would dangle in the container). Files must be readable by the container's non-root
+user. Only stat checks are done on these files; they are never opened or read here.
+
+--zip FILE (optional, needs --sdmc) mounts a stored game ZIP read-only; the NRO sees it as
+sdmc:/switch/sims2/game.zip and reads it through DIR/game.zmi (tools/build_switch_zip_index.py), so the
+game data is never extracted. Stat checks only, as for --sdmc.
 """
 import argparse
 import os
@@ -25,14 +36,69 @@ EXIT_INVALID_INPUT = 2
 EXIT_TIMEOUT = 3
 EXIT_NO_MARKER = 4
 POLL_SECONDS = 1
-EMULATOR_SCRIPT = (
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SDMC_REQUIRED = ("EP9/TSBin/Sims2EP9.exe", "EP9/TSBin/ijl15.dll")
+SDMC_MOUNT = "/sdmc-game"
+SDCARD_SIMS2 = "/tmp/ryu/sdcard/switch/sims2"
+ZIP_MOUNT = "/sdmc-zip/game.zip"
+ZIP_INDEX = "game.zmi"
+SCRIPT_ZIP = "ln -s %s %s/game.zip; " % (ZIP_MOUNT, SDCARD_SIMS2)
+SCRIPT_HEAD = (
     "set -eu; mkdir -p /tmp/ryu/system; "
     "ln -s /keys/prod.keys /tmp/ryu/system/prod.keys; "
     "cp /work/app.nro /tmp/app.nro; "  # Ryujinx opens the NRO read-write
+)
+SCRIPT_SDMC = (
+    "mkdir -p %s/userdata %s/images; ln -s %s %s/game; "
+    % (SDCARD_SIMS2, SDCARD_SIMS2, SDMC_MOUNT, SDCARD_SIMS2)
+)
+SCRIPT_TAIL = (
     "Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; "
     "DISPLAY=:99 exec Ryujinx --root-data-dir /tmp/ryu "
     "--memory-manager-mode SoftwarePageTable --graphics-backend OpenGl /tmp/app.nro"
 )
+EMULATOR_SCRIPT = SCRIPT_HEAD + SCRIPT_TAIL
+GIT_IGNORED = 0
+GIT_NOT_IGNORED = 1
+
+
+def emulator_script(with_sdmc: bool, with_zip: bool = False) -> str:
+    """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
+    return SCRIPT_HEAD + (SCRIPT_SDMC if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+
+
+def is_git_ignored(path: Path, repo_root: Path) -> bool:
+    """True when git check-ignore says path is ignored; ValueError if git cannot answer."""
+    result = subprocess.run(["git", "-C", str(repo_root), "check-ignore", "-q", str(path)],
+                            capture_output=True)
+    if result.returncode not in (GIT_IGNORED, GIT_NOT_IGNORED):
+        raise ValueError("git check-ignore failed for %s" % path)
+    return result.returncode == GIT_IGNORED
+
+
+def is_inside(path: Path, root: Path) -> bool:
+    return root.resolve() in path.resolve().parents or path.resolve() == root.resolve()
+
+
+def validate_sdmc(directory: Path, repo_root: Path) -> None:
+    """Raise ValueError unless directory holds the required game files (stat only, no reads)."""
+    if not directory.is_dir():
+        raise ValueError("sdmc directory not found: %s" % directory)
+    for relative in SDMC_REQUIRED:
+        entry = directory / relative
+        if entry.is_symlink() or not entry.is_file():
+            raise ValueError("sdmc needs a regular, non-symlink file: %s" % relative)
+    if is_inside(directory, repo_root) and not is_git_ignored(directory, repo_root):
+        raise ValueError("sdmc directory is inside the repo and not git-ignored: %s" % directory)
+
+
+def validate_zip(archive: Path, sdmc: Path) -> None:
+    """Raise ValueError unless archive is a regular non-symlink file and sdmc holds its index (stat only)."""
+    if archive.is_symlink() or not archive.is_file():
+        raise ValueError("zip needs a regular, non-symlink file: %s" % archive)
+    index = sdmc / ZIP_INDEX
+    if index.is_symlink() or not index.is_file():
+        raise ValueError("zip needs its index %s in the sdmc directory (tools/build_switch_zip_index.py)" % ZIP_INDEX)
 
 
 def validate_inputs(nro: Path, keys: Path, timeout: int) -> None:
@@ -50,12 +116,15 @@ def validate_inputs(nro: Path, keys: Path, timeout: int) -> None:
         raise ValueError("%s is not readable: %s" % (KEYS_FILE, prod_keys))
 
 
-def docker_command(context, image, name, nro, keys):
+def docker_command(context, image, name, nro, keys, sdmc=None, archive=None):
+    mounts = ["-v", "%s:/work/app.nro:ro" % nro.resolve(), "-v", "%s:/keys:ro" % keys.resolve()]
+    if sdmc is not None:
+        mounts += ["-v", "%s:%s:ro" % (sdmc.resolve(), SDMC_MOUNT)]
+    if archive is not None:
+        mounts += ["-v", "%s:%s:ro" % (archive.resolve(), ZIP_MOUNT)]
     return ["docker", "--context", context, "run", "--rm", "--name", name,
             "--network", "none", "--security-opt", "no-new-privileges",
-            "-v", "%s:/work/app.nro:ro" % nro.resolve(),
-            "-v", "%s:/keys:ro" % keys.resolve(),
-            image, "sh", "-c", EMULATOR_SCRIPT]
+            *mounts, image, "sh", "-c", emulator_script(sdmc is not None, archive is not None)]
 
 
 HEARTBEAT_PREFIX = "SIMS2_SWITCH_HEARTBEAT"
@@ -149,10 +218,10 @@ def watch(source, timeout, marker, clock=time.monotonic, soak=0):
     return judge_soak(source, soak, clock)
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0):
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None):
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
-    process = subprocess.Popen(docker_command(context, image, name, nro, keys),
+    process = subprocess.Popen(docker_command(context, image, name, nro, keys, sdmc, archive),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
@@ -176,6 +245,8 @@ def parse_arguments(argv):
     parser.add_argument("--log", type=Path, help="tee emulator output to a file under /tmp")
     parser.add_argument("--soak", type=int, default=0,
                         help="seconds to keep reading after the marker; needs 90%% heartbeats")
+    parser.add_argument("--sdmc", type=Path, help="directory with EP9/TSBin game files, mounted read-only")
+    parser.add_argument("--zip", type=Path, help="stored game ZIP mounted read-only (needs --sdmc with game.zmi)")
     return parser.parse_args(argv)
 
 
@@ -192,12 +263,18 @@ def main(argv):
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
         validate_options(arguments.log, arguments.soak)
+        if arguments.sdmc is not None:
+            validate_sdmc(arguments.sdmc, REPO_ROOT)
+        if arguments.zip is not None:
+            if arguments.sdmc is None:
+                raise ValueError("--zip needs --sdmc")
+            validate_zip(arguments.zip, arguments.sdmc)
     except ValueError as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
-               arguments.marker, arguments.log, arguments.soak)
+               arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code
