@@ -100,7 +100,9 @@ static int guest_mem_commit(void *p, size_t n, guest_mem_prot prot) { return mpr
 static int guest_mem_map_file(void *p, size_t n, int fd, uint64_t off, guest_mem_prot prot, int shared) {
     return mmap(p, n, guest_mem_host_prot[prot], (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)off) == MAP_FAILED ? -1 : 0;
 }
-/* Zero and revoke, modelled with the fixture's madvise and mprotect stubs. */
+/* Zero and revoke, modelled with the fixture's madvise and mprotect stubs; the real
+ * backend remaps anonymous PROT_NONE memory (detaching file views), which is why
+ * memory.c refuses decommit of a view before calling it. */
 static int guest_mem_decommit(void *p, size_t n) {
     if (madvise(p, n, MADV_DONTNEED)) return -1;
     return mprotect(p, n, PROT_NONE);
