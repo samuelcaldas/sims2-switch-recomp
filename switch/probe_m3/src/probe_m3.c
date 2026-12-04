@@ -155,18 +155,31 @@ static Result map_and_touch(Handle handle, void *destination)
     return R_FAILED(touched) ? touched : unmapped;
 }
 
+static Result create_chunk(Handle *handle, void *source)
+{
+    if (source == NULL)
+        return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    return svcCreateCodeMemory(handle, source, CHUNK);
+}
+
 static void probe_chunk_map(void)
 {
     void *source = aligned_alloc(CHUNK, CHUNK);
+    virtmemLock();
     uintptr_t region = (uintptr_t)virtmemFindAslr(2 * CHUNK, 0);
+    virtmemUnlock();
     uintptr_t destination = (region + CHUNK - 1) & ~(uintptr_t)(CHUNK - 1);
+    char line[LINE_CAPACITY];
+    snprintf(line, sizeof line, "PROBE3 chunk_source=%p destination=%p", source, (void *)destination);
+    emit(line);
     Handle handle = INVALID_HANDLE;
-    Result result = (source == NULL || region == 0) ? MAKERESULT(Module_Libnx, LibnxError_OutOfMemory)
-                                                    : svcCreateCodeMemory(&handle, source, CHUNK);
-    if (R_SUCCEEDED(result)) {
+    Result result = create_chunk(&handle, source);
+    if (R_SUCCEEDED(result) && region == 0)
+        result = MAKERESULT(Module_Libnx, LibnxError_NotFound);
+    if (R_SUCCEEDED(result))
         result = map_and_touch(handle, (void *)destination);
+    if (handle != INVALID_HANDLE)
         svcCloseHandle(handle);
-    }
     emit_value("chunk_map", (int64_t)result);
     free(source);
 }
