@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ADR = ROOT / "docs" / "adr" / "0004-switch-m3-host-runtime-facts.md"
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"
 ADR_REQUIRED = ("EMULATOR-ONLY", "VERIFIED-SRC", "VERIFIED-RECON", "INFERRED", "UNVERIFIED",
-                "Contract conformance", "chunk", "PENDING OWNER", "NOT RUN",
+                "Contract conformance", "chunk", "APPROVED (2026-12-04)", "Future goal", "NOT RUN",
                 "Compile sweep", "Generated build", "Link results", "Early feasibility",
                 "Semantic decisions", "Memory budget", "Probe results (EMULATOR-ONLY)",
                 "Emulator results (EMULATOR-ONLY)", "Unverified before M3 is reached")
