@@ -14,6 +14,7 @@ struct file_log_sink {
 
 struct file_log {
     const struct file_log_sink *sink;
+    void *fp;
     size_t written;
     size_t max_bytes;
     int disabled;
@@ -23,7 +24,7 @@ void file_log_init(struct file_log *log, const struct file_log_sink *sink, size_
 void file_log_write(struct file_log *log, const char *line);
 void file_log_close(struct file_log *log);
 
-/* Open/truncate path on SDMC/POSIX and return 0 on success, -1 on failure. */
+/* Open/truncate path on SDMC/POSIX (rotating previous log to .prev.txt); 0 on ok, -1 on fail. */
 int file_log_open_posix(struct file_log *log, const char *path);
 
 #endif

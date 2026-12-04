@@ -33,7 +33,7 @@ endif
 # from RUNTIME_OBJECT_DIR (compiled by the sweep, includes switch/runtime and switch/compat) and the patched
 # generated objects from GEN_OBJECT_DIR. host_runtime_stubs.c is never part of this branch.
 ifeq ($(M3_LINK),1)
-EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c launcher/file_log.c
 RUNTIME_OBJECT_DIR ?= /runtime_obj
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/android__host__audio.c.o,$(wildcard $(RUNTIME_OBJECT_DIR)/*.o)) $(wildcard $(GEN_OBJECT_DIR)/*.o)
@@ -88,6 +88,10 @@ $(OBJECT_DIR)/compat_posix_gaps.o $(OBJECT_DIR)/compat_nx.o: $(OBJECT_DIR)/%.o: 
 	$(CC) -MMD -MP $(CFLAGS) -Icompat -c $< -o $@
 
 $(OBJECT_DIR)/heartbeat.o: src/heartbeat.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/file_log.o: launcher/file_log.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 

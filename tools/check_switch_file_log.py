@@ -67,6 +67,26 @@ int main(void) {
     file_log_init(&log, &sink, 1024);
     file_log_write(&log, "SIMS2_SWITCH_FAIL");
     assert(fs.len == 0);
+
+    /* POSIX open, rotate prev, and close closes FILE* */
+    remove("/tmp/test_sims2_log.txt");
+    remove("/tmp/test_sims2_log.prev.txt");
+    assert(file_log_open_posix(&log, "/tmp/test_sims2_log.txt") == 0);
+    file_log_write(&log, "SIMS2_SWITCH_FIRST_RUN");
+    file_log_close(&log);
+    assert(log.fp == NULL);
+
+    assert(file_log_open_posix(&log, "/tmp/test_sims2_log.txt") == 0);
+    file_log_write(&log, "SIMS2_SWITCH_SECOND_RUN");
+    file_log_close(&log);
+    FILE *prev = fopen("/tmp/test_sims2_log.prev.txt", "rb");
+    assert(prev != NULL);
+    char prev_buf[64] = {0};
+    fread(prev_buf, 1, sizeof(prev_buf) - 1, prev);
+    fclose(prev);
+    assert(strstr(prev_buf, "SIMS2_SWITCH_FIRST_RUN") != NULL);
+    remove("/tmp/test_sims2_log.txt");
+    remove("/tmp/test_sims2_log.prev.txt");
     return 0;
 }
 """
