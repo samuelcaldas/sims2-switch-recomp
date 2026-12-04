@@ -1,0 +1,3 @@
+# SNAPSHOT of `aarch64-none-elf-nm -u` for the M2 full link; not an allowlist.
+# Regenerate only deliberately: python3 tools/check_switch_m2_link.py --write-snapshot
+
