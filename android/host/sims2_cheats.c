@@ -219,7 +219,7 @@ void s2_cheats_owner(unsigned serial, uint32_t manager)
     void_log("[cheats] serial=%u kind=%s result=%u count=%u", serial, *command ? "execute" : "catalog", result, count);
 }
 
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <jni.h>
 JNIEXPORT jboolean JNICALL Java_org_sims2_port_GameActivity_nativeTestingCheats(JNIEnv *env, jclass cls)
 {

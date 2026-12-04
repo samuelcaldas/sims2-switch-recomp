@@ -4,7 +4,7 @@
     python tools/check_memory_metadata.py --baseline path/to/old/memory.c
 
 The host fixture stubs only OS mapping/protection calls, not VM bookkeeping.
-Optional old-source comparison checks identical results, queries and syscalls.
+Optional old-source comparison checks identical results and queries (OS-call counters may differ).
 Touched-page estimates exclude test resets and are not device RSS measurements.
 """
 import argparse
@@ -82,6 +82,26 @@ static int mprotect(void *p,size_t n,int prot) {
 }
 static int madvise(void *p,size_t n,int advice) {
     ++calls[6];calls[7]=(uint32_t)n;return 0;
+}
+/* guest_mem.h over the fixture's OS stubs, as guest_mem_posix.c issues them. */
+#define EADDRINUSE 98
+typedef enum { GUEST_MEM_NONE, GUEST_MEM_R, GUEST_MEM_RW, GUEST_MEM_RX, GUEST_MEM_RWX } guest_mem_prot;
+static const int guest_mem_host_prot[] = { PROT_NONE, PROT_READ, PROT_READ | PROT_WRITE, PROT_READ, PROT_READ | PROT_WRITE };
+static void *guest_mem_reserve(void *want, size_t span) {
+    return mmap(want, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) == want ? want : NULL;
+}
+static int guest_mem_commit(void *p, size_t n, guest_mem_prot prot) { return mprotect(p, n, guest_mem_host_prot[prot]); }
+static int guest_mem_map_file(void *p, size_t n, int fd, uint64_t off, guest_mem_prot prot, int shared) {
+    return mmap(p, n, guest_mem_host_prot[prot], (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)off) == MAP_FAILED ? -1 : 0;
+}
+/* Zero and revoke, modelled with the fixture's madvise and mprotect stubs; the real
+ * backend remaps anonymous PROT_NONE memory (detaching file views), which is why
+ * memory.c refuses decommit of a view before calling it. */
+/* As the real backend: one MADV_DONTNEED, protection unchanged. */
+static int guest_mem_reset(void *p, size_t n) { return madvise(p, n, MADV_DONTNEED); }
+static int guest_mem_decommit(void *p, size_t n) {
+    if (madvise(p, n, MADV_DONTNEED)) return -1;
+    return mprotect(p, n, PROT_NONE);
 }
 '''
 WRAPPERS = r'''
@@ -185,6 +205,16 @@ def exercise(lib):
     return rows
 
 
+def operation_results(rows):
+    """Each row without its trailing OS-call counters: results, last errors and queries."""
+    return [row[:-1] for row in rows]
+
+
+def assert_same_results(before, current):
+    # OS-call shapes legitimately change (guest_mem routing); results and queries must not.
+    assert operation_results(before)==operation_results(current),'actual-C result/query differential mismatch'
+
+
 def touched_pages(ranges, compact):
     # Unique 4 KiB metadata pages written by set_pages/reserve_exact, with each
     # array considered separately. Anonymous BSS pages stay demand allocated.
@@ -222,7 +252,7 @@ def main():
         for label,path in paths:
             lib=build_fixture(path,label);libs.append(lib);rows=exercise(lib)
             if baseline is None:baseline=rows
-            else:assert rows==baseline,'actual-C result/query/syscall differential mismatch'
+            else:assert_same_results(baseline,rows)
             results[label]={'metadata_bytes':lib.test_bytes(),'arm_tu_bss_bytes':arm_bss(path,label),
                             'operations':len(rows),'source_sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
         # One contiguous 1 GiB claim and128 sparse64KiB claims. These are explicit

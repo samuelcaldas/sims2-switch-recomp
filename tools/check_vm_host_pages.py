@@ -91,6 +91,26 @@ static void *mmap(void *p,size_t n,int prot,int flags,int fd,off_t off) {
     return p;
 }
 static int munmap(void *p,size_t n) { return 0; }
+/* guest_mem.h over the fixture's OS stubs, as guest_mem_posix.c issues them. */
+#define EADDRINUSE 98
+typedef enum { GUEST_MEM_NONE, GUEST_MEM_R, GUEST_MEM_RW, GUEST_MEM_RX, GUEST_MEM_RWX } guest_mem_prot;
+static const int guest_mem_host_prot[] = { PROT_NONE, PROT_READ, PROT_READ | PROT_WRITE, PROT_READ, PROT_READ | PROT_WRITE };
+static void *guest_mem_reserve(void *want, size_t span) {
+    return mmap(want, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) == want ? want : NULL;
+}
+static int guest_mem_commit(void *p, size_t n, guest_mem_prot prot) { return mprotect(p, n, guest_mem_host_prot[prot]); }
+static int guest_mem_map_file(void *p, size_t n, int fd, uint64_t off, guest_mem_prot prot, int shared) {
+    return mmap(p, n, guest_mem_host_prot[prot], (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)off) == MAP_FAILED ? -1 : 0;
+}
+/* Zero and revoke, modelled with the fixture's madvise and mprotect stubs; the real
+ * backend remaps anonymous PROT_NONE memory (detaching file views), which is why
+ * memory.c refuses decommit of a view before calling it. */
+/* As the real backend: one MADV_DONTNEED, protection unchanged. */
+static int guest_mem_reset(void *p, size_t n) { return madvise(p, n, MADV_DONTNEED); }
+static int guest_mem_decommit(void *p, size_t n) {
+    if (madvise(p, n, MADV_DONTNEED)) return -1;
+    return mprotect(p, n, PROT_NONE);
+}
 '''
 CASES = r'''
 static uint32_t scenarios(void) {
@@ -203,6 +223,7 @@ NATIVE = r'''
 #include <unistd.h>
 #include <sys/mman.h>
 #include <errno.h>
+#include "guest_mem.h"
 #define GPTR(a) ((uint8_t *)(uintptr_t)(VOID_GUEST_BASE+(uint32_t)(a)))
 static void void_log(const char *fmt,...) { va_list ap;va_start(ap,fmt);vprintf(fmt,ap);puts("");va_end(ap); }
 '''
@@ -235,7 +256,7 @@ int main(void) {
 }
 ''')
     subprocess.run([str(B.CLANG), *B.HOST_FLAGS, '-Wl,-z,max-page-size=16384',
-                    '-Wl,-z,common-page-size=16384', str(probe), '-o', str(OUT / 'probe')], check=True)
+                    '-Wl,-z,common-page-size=16384', str(probe), 'android/host/guest_mem_posix.c', '-o', str(OUT / 'probe')], check=True)
     (OUT / 'results.json').write_text(json.dumps({'simulated_host_pages': [4096, 16384], 'pass': True,
         'checks': 'actual VM C: unaligned commit/protect/decommit, exact 4K metadata, sibling and guard data, '
                   'zero recommit, physical union, multi-run failure rollback, mapped-view preservation',

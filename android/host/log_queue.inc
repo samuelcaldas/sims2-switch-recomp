@@ -200,7 +200,7 @@ static void log_va(const char *fmt, va_list ap)
         (void)ignored;
         return;
     }
-#ifndef __ANDROID__
+#if !VOID_PLATFORM_IS_ANDROID
     fprintf(stderr, "%s\n", line);
 #endif
     if (__atomic_load_n(&log_fd, __ATOMIC_ACQUIRE) >= 0) {
@@ -223,7 +223,7 @@ static void log_va(const char *fmt, va_list ap)
             }
         }
     }
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     __android_log_write(ANDROID_LOG_INFO, "Sims2", line);
 #endif
 }

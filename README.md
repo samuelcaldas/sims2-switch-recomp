@@ -526,6 +526,26 @@ including the audio producer's urgency and the loans to it, to run on a device;
 `tools/check_file_audio_yield.py` does the same for file calls that release
 the machine.
 
+## Nintendo Switch (work in progress)
+
+Status: **M0/M1 scaffolding, NOT playable.** The Switch `.nro` built today only prints the
+boot marker `SIMS2_SWITCH_BOOT_OK`; there is no game, renderer, audio or input on Switch yet.
+No claims are made about gameplay, performance or compatibility.
+No game data, keys or firmware are shipped; anything the tools need is user-supplied,
+mounted read-only and never committed.
+
+```bash
+python3 tools/build_switch.py        # hello-world NRO in build/switch/ (Docker context docker-dev)
+python3 tools/run_switch_emulator.py --nro build/switch/sims2.nro --keys <DIR> --timeout 120
+python3 tools/check_switch_all.py    # all Switch, platform, guest_mem and page_pool checks
+```
+
+The emulator run uses a third-party Ryujinx build whose provenance the owner must vet
+(see the ADR). Details: [docs/sot/switch.md](docs/sot/switch.md),
+[design spec](docs/superpowers/specs/2026-12-03-nintendo-switch-port-design.md),
+[launcher spec](docs/superpowers/specs/2026-12-03-switch-launcher-design.md),
+[emulator ADR](docs/adr/0001-switch-emulator-acceptance.md), [docs index](docs/README.md).
+
 ## License
 
 Original source code written for this port and owned by the project authors is
