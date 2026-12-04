@@ -6,15 +6,22 @@ import sys
 from pathlib import Path
 
 WINAPI_EXPORT_RE = re.compile(r"WINAPI_EXPORT\s*\(\s*\w+\s*,\s*([A-Za-z0-9_]+)\s*,")
+WINAPI_EXPORT_AS_RE = re.compile(
+    r'WINAPI_EXPORT_AS\s*\(\s*\w+\s*,\s*\w+\s*,\s*"([^"]+)"\s*,\s*(\d+)\s*,'
+)
 
 
 def scan_host_exports(host_dir):
-    """Return sorted set of Win32 function names registered in host_dir/*.c."""
+    """Return sorted set of Win32 function names and ordinals registered in host_dir/*.c."""
     implemented = set()
     for c_file in sorted(Path(host_dir).glob("*.c")):
         text = c_file.read_text(encoding="utf-8", errors="replace")
         for match in WINAPI_EXPORT_RE.finditer(text):
             implemented.add(match.group(1))
+        for match in WINAPI_EXPORT_AS_RE.finditer(text):
+            implemented.add(match.group(1))
+            if int(match.group(2)) > 0:
+                implemented.add(f"ord_{match.group(2)}")
     return sorted(implemented)
 
 

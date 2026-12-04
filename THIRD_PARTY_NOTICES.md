@@ -42,13 +42,13 @@ sources/build instructions must be resolved before public binary distribution.
 
 ## Switch Build & Test Components
 
-| Component | License / Role |
-| --- | --- |
-| devkitA64 / newlib / libstdc++ | GPL-3.0-with-GCC-exception (libgcc/libstdc++ runtime exception) + newlib BSD/permissive; build toolchain (`sims2-switch-toolchain` Docker image, `devkitpro/devkita64`). |
-| switch-mesa (`libEGL`, `libGLESv2`, `libglapi`) | MIT and component permissive licenses (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
-| `libdrm_nouveau` | MIT (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
-| `zlib` (`-lz`) | Zlib (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
-| Ryujinx 1.3.31 | MIT; third-party test emulator only (never redistributed; ADR 0001). |
+| Component | Version / Commit | License / Evidence | Role (Linked vs Build/Test-only) |
+| --- | --- | --- | --- |
+| devkitA64 / newlib / libstdc++ | `sims2-switch-toolchain` (exact `dkp-pacman -Qi` versions UNVERIFIED) | GPL-3.0-with-GCC-exception + newlib BSD/permissive (UNVERIFIED exact manifest) | Build toolchain & linked C/C++ runtime (`sims2_m3.nro`) |
+| switch-mesa (`libEGL`, `libGLESv2`, `libglapi`) | `portlibs/switch` (UNVERIFIED version) | MIT and component permissive licenses (UNVERIFIED exact manifest) | Linked statically into `sims2_m3.nro` |
+| `libdrm_nouveau` | `portlibs/switch` (UNVERIFIED version) | MIT (UNVERIFIED exact manifest) | Linked statically into `sims2_m3.nro` |
+| `zlib` (`-lz`) | `portlibs/switch` (UNVERIFIED version) | Zlib (UNVERIFIED exact manifest) | Linked statically into `sims2_m3.nro` |
+| Ryujinx | `1.3.31` (pinned SHA-256) | MIT (ADR 0001) | Test emulator only (never redistributed) |
 
 ## Game content & Non-redistributables
 
