@@ -1,6 +1,7 @@
 # Documentation index
 
 - [Nintendo Switch source of truth](sot/switch.md): architecture summary, how to run each check, known gaps.
+- [Rules for porting the Android Java layer to Switch](sot/switch-java-port-rules.md): scope, hard rules, input model, adb-free debugging, deliverables.
 - [Switch port design spec](superpowers/specs/2026-12-03-nintendo-switch-port-design.md)
 - [Switch launcher design spec](superpowers/specs/2026-12-03-switch-launcher-design.md)
 - [Switch M2 spike design spec](superpowers/specs/2026-12-04-switch-m2-spike-design.md)
