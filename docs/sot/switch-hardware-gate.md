@@ -1,0 +1,50 @@
+# Switch Hardware Gate Run Sheet
+
+- **Status:** `PENDING OWNER` (hardware behaviour is **UNVERIFIED**)
+- **Related:** `docs/adr/0003-switch-m2-hardware-gate.md`, `tools/package_switch_sdcard.py`
+
+## 1. Prerequisites
+
+- A homebrew-capable Nintendo Switch / Switch Lite running Atmosphere CFW (requirement stated in ADR 0001/0003; not independently re-checked).
+- **exFAT-formatted SD card** (the game data zip is ~13 GB; FAT32 caps a file at 4 GiB, a general filesystem fact; the project has not run on hardware).
+- **Title takeover** launch (hold `R` while launching a retail title to enter hbmenu in full application mode, ~3.2 GB RAM; **never** applet mode, which caps memory at ~442 MB) (INFERRED from homebrew practice; no libnx or Atmosphere document was read for this sheet).
+
+## 2. SD Card Layout (`sdmc:/switch/sims2/`)
+
+Stage the skeleton with `python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out <staging_dir>`:
+
+```text
+sdmc:/switch/sims2/
+  sims2_m3.nro
+  sims2.ini          (the app's own default with data = zip; keys: [game] [handheld] [docked] [debug])
+  README.txt
+  MANIFEST.sha256
+  game.zip           (private stored ZIP; never committed or redistributed)
+  game/
+    game.zmi         (ZIP index, built with tools/build_switch_zip_index.py)
+  userdata/          (saves / Documents)
+  sims2-status.txt   (written by the app when startup validation fails)
+```
+
+## 3. Step-by-Step Run Sheet
+
+1. Copy the staged `switch/sims2/` folder to `sdmc:/switch/sims2/` on your exFAT SD card.
+2. Copy your private game zip to `sdmc:/switch/sims2/game.zip` and its index to `sdmc:/switch/sims2/game/game.zmi`; place `Sims2EP9.exe` and `ijl15.dll` as `docs/sot/switch.md` (INI startup gate) says.
+3. Review `sdmc:/switch/sims2/sims2.ini` (`edition`, `language`, `data`, per-mode profiles). Unknown sections or keys are ignored and reported once.
+4. Boot Atmosphere, launch hbmenu via **title takeover** (hold `R` on a game), and run `sims2_m3.nro`.
+5. Read `sdmc:/switch/sims2/sims2-status.txt` (startup validation result). The `SIMS2_SWITCH_*` markers (e.g. `SIMS2_SWITCH_FIRST_PRESENT`) go through `svcOutputDebugString`: on hardware, how to read them is UNVERIFIED (no log directory is verified yet).
+6. Exit cleanly and record the results in `docs/sot/switch-hardware-gate-results.md`.
+
+## 4. Troubleshooting (all INFERRED; no hardware run)
+
+| Symptom | Likely Cause | Action |
+| --- | --- | --- |
+| Immediate OOM / allocation failure | Launched in Applet Mode (~442 MB RAM) | Re-launch via Title Takeover (~3.2 GB RAM; application-mode RAM was observed in the emulator only, ADR 0004). |
+| `svcCreateCodeMemory` failure | Kernel/CFW memory reservation or firmware mismatch | Record firmware + Atmosphere version in results template (INFERRED). |
+| Handle limit / file open error | Missing `game.zmi` or wrong path in `sims2.ini` | Check `game.zip`, `game/game.zmi` and `data = zip` in `sims2.ini`, then `sims2-status.txt` (INFERRED). |
+
+## 5. Safety & Rollback
+
+- Game files are opened **read-only**; saves are intended to go to `sdmc:/switch/sims2/userdata/` (not verified on hardware).
+- Nothing is flashed, no NAND writes occur, and no online features are used.
+- To roll back, simply delete `sdmc:/switch/sims2/` from the SD card.
