@@ -47,4 +47,6 @@
 
 ### Clarification: `Config.json` (`SDL2`) vs. ADR 0006 (`Dummy`)
 - Ryujinx's default `Config.json` sets `AudioBackend` to `SDL2` (verified in log: `AudioBackend set to: SDL2`).
-- ADR 0006 described the effective behavior in `sims2-switch-emulator`: because no PulseAudio/PipeWire/ALSA daemon is running inside the container, `SDL2` has no real audio sink, so no audible/capturable output is produced.
+- ADR 0006 (line 31) recorded that an earlier emulator run "used its Dummy backend". The two statements are **not reconciled**: the default `Config.json` says `SDL2`, and the run in ADR 0006 reported `Dummy`.
+- Hypothesis (**UNVERIFIED**): `SDL2` fails to open a device without a sound server in the container and the emulator falls back to `Dummy`. No log line proving the fallback has been captured. To settle it, run a game-session emulator run and grep its full Ryujinx log for the audio backend/device lines.
+- The Option 2 result is **inconclusive**: `sims2.nro` may never open an `audout` session, so a missing `audio.raw` does not show the `disk` driver is unusable.
