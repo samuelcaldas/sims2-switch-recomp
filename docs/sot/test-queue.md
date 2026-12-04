@@ -264,3 +264,13 @@ or never tried.
 
 Nothing was tried inside the real Codex or agy sandboxes: the templates and `print-config` text are checked
 by host tests only.
+
+## Seeding a New Worktree (`tools/prepare_worktree.py`)
+
+To avoid rebuilding the 446 generated objects (~15 min) in a fresh worktree, seed
+the object caches (`build/switch/gen`, `gen-patched`, `patched`, `native-generated`)
+from the main checkout as independent copies (reflink when the filesystem supports it, never hardlinks) without overwriting existing targets:
+
+```sh
+python3 tools/prepare_worktree.py --main-root /path/to/main --worktree .
+```
