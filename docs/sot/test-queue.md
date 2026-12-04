@@ -125,15 +125,15 @@ temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke 
   default true). Env: `TQ_MAIN_CHECKOUT` (override main checkout discovery), `TQ_LIMIT_HEAVY`,
   `TQ_LIMIT_EMULATOR`, `TQ_LIMIT_LIGHT`, `TQ_LOG_MAX_BYTES`, `TQ_KEYS_DIR` (fallback for `keys.default`).
 - **`build_runtime`**: `target` is `compile` (`--compile-only`) or `link` (`--link`) of
-  `tools/build_switch_runtime.py`. That script is absent on some branches; then the job is `not_run` with
+  `tools/build_switch_runtime.py`. That script exists on `main` since the M3 merge; on older branches the job is `not_run` with
   reason `script-missing`. The same reason applies to any missing tool script.
 - **`build_generated`**: `sample` (script default), `all` (`--all`), `patched` (`--all --variant patched`);
   `patched` is `not_run` with reason `unsupported-mode` when the worktree's script has no `--variant`.
 - **`emulator`**: `nro` is relative to the worktree (under `build/`, may be built by an earlier queued job and
   is checked when the job starts: `nro-missing`). `timeout` is the runner's marker timeout; the wall limit is
   `timeout + soak + 120` so the runner's own verdict (`emulator-timeout`, exit 3) normally fires before the
-  worker's `timeout`. `sdmc` and `zip` aliases are validated and hashed into the cache key but are only passed
-  (`--sdmc`, `--zip`) when the worktree's `tools/run_switch_emulator.py` supports them, else `not_run` with
+  worker's `timeout`. `sdmc` and `zip` aliases are validated and hashed into the cache key and passed
+  (`--sdmc`, `--zip`, supported on `main` since M3); on older branches they are passed only when the worktree's `tools/run_switch_emulator.py` supports them, else `not_run` with
   `runner-lacks-sdmc` or `runner-lacks-zip`. No keys alias: `not_run` / `keys-not-configured`.
 - **Containers** are named and removed by the underlying tool (`run_switch_emulator.py` names them
   `sims2-switch-emulator-<id>` and kills them in `finally`), not `tq-<id>`. To let that cleanup run, a timeout
