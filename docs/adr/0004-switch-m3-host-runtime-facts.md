@@ -179,7 +179,19 @@ Task 8a (`dlfcn.h`, `sys/syscall.h`, `sys/prctl.h`, `sys/system_properties.h`, `
 - `pthread_getcpuclockid` resolves in libnx (Task 3 bit 1), no shim. `pthread_setname_np` (bit 0 clear) is NOT provided yet: it needs a declaration and a no-op body, deferred to the Task 8b pthread wrapper (callers: `audio.c`, `iostat.c`, `registry.c`, `d3d9_thread.c`, `s2r_gles.c`). Not hidden: those files fail until 8b.
 - Sweep: 82 files (the new `compat_process.c` passes); pass 66, fail 16. Flipped to pass: `d3d9_texcache.c`, `memory.c`, `s2r_draw.c`, `s2r_shaderlib.c`. `compat_set_core_mask` is declared in `compat_seams.h` for Task 8c and unused here.
 
-Tasks 8b-8c add the remaining decisions (NOT RUN).
+Task 8b (wrapper headers `sched.h`, `time.h`, `unistd.h`, `fnmatch.h`, `pthread.h`, `sys/resource.h`, `compat_wrappers.c`) and Task 8c (`compat_nx.c`, the only file that includes libnx; seams `compat_random_fill` = `randomGet`, `compat_sleep_ns` = `svcSleepThread`, `compat_set_core_mask` = `svcSetThreadCoreMask` with preferred core -2, `compat_thread_stack` = `threadGetSelf()->stack_mem`/`stack_sz`, -1 when the thread has no libnx-owned stack). Decision table (every row INFERRED: none was measured on a device or in the emulator; consumers are the files that call the shimmed function):
+
+| Decision | Reason | Mark | Consumers |
+|---|---|---|---|
+| UTC offset 0 (`switch_utc_offset_seconds` returns 0, `tm_gmtoff` 0) | Horizon exposes no time zone to a title without the time service; local time equals UTC. OWNER ACKNOWLEDGEMENT PENDING (spec "What the owner must supply"); the facts check keeps it listed until acknowledged | INFERRED | `kernel32.c` (`tm_gmtoff`), `files.c` timestamps |
+| CPU-time clocks mapped to `CLOCK_MONOTONIC` | newlib has no per-thread/process CPU clock; wall time overstates CPU time, only profiling counters are affected | INFERRED | `core.c`, `iostat.c`, `threads.c` stat code |
+| ENOSYS for unknown syscalls | Horizon has no syscall table; the callers that need a real syscall are guarded in Task 10 (`SYS_tgkill`, `memfd_create`) | INFERRED | `sims2_shims.c`, `threads.c`, `zip_files.c` |
+| gettid is an atomic per-thread counter | no kernel thread id is reachable from newlib; same-thread comparisons and perf-hint ids are safe, the kernel-id use `threads.c:255` (`SYS_tgkill`) is a Task 10 guarded edit (grep result in Task 8a above) | INFERRED | `threads.c`, `d3d9_thread.c`, `d3d9_device.c`, `s2r_gles.c` |
+| getpriority/setpriority return 0 | Horizon thread priority is not a nice value; the audio thread priority request is dropped | INFERRED | `audio.c:384` |
+| MAP_SHARED read-only served as a private copy; writable MAP_SHARED fails with ENOTSUP | a copy is indistinguishable for a read-only consumer; nothing is shared between processes on Horizon | INFERRED | `d3d9_texcache.c:88` |
+| mprotect is a no-op returning 0 | shim mappings are heap blocks with no hardware protection on Horizon (guest window protection is handled separately by the backend) | INFERRED | `memory.c`, `zip_files.c` callers of the shim |
+
+Task 8c sweep (VERIFIED-MEASURED, devkitA64 GCC in Docker, 84 files incl. `compat_nx.c` and `compat_wrappers.c`, both pass): pass 77, fail 7. Flipped to pass: `audio.c`, `d3d9_gl.c`, `d3d9_device.c`, `d3d9_thread.c`, `readcache.c`, `sims2_extender.c`, `system.c`, `s2r_gles.c`, `s2r_present.c`. Correction found here: the Task 8b `unistd.h` wrapper did not declare `gettid` (Android gets it from `unistd.h`), so `d3d9_device.c`, `d3d9_thread.c` and `s2r_gles.c` stopped at `gettid`; the wrapper now declares `compat_gettid` and redirects `gettid` on the Switch build only. Still failing, each is a Task 10 item, not hidden: `core.c` (non-constant initializer, line 25), `files.c` (`UTIME_OMIT`/`utimensat` are not provided by the 8b wrappers although the plan lists them), `kernel32.c` (`tm_gmtoff`), `sims2_shims.c` (`sys/random.h`), `threads.c` (`ucontext.h`), `zip_files.c` (`__NR_memfd_create`), `s2r_core.c` (`jni.h`). `compat_nx.c` is only compiled here, never linked or run (cross-compile VERIFIED-MEASURED, behaviour UNVERIFIED until Task 15).
 
 ## Memory budget
 
