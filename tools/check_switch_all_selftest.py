@@ -61,6 +61,28 @@ def check_child_note_surfaced(directory):
     assert code == 0
 
 
+def guards_check(base):
+    checks = aggregate.discover_checks(base)
+    return [check for check in checks if check.path.name == aggregate.GUARDS_SCRIPT][0]
+
+
+def check_guards_with_base():
+    guards = guards_check("abc123")
+    assert guards.arguments == ("--base", "abc123"), guards.arguments
+    assert guards.note == ""
+
+
+def check_guards_without_base(directory):
+    guards = guards_check(None)
+    assert guards.arguments == () and aggregate.NO_BASE_NOTE in guards.note
+    assert "identity checks NOT run; not verified" in aggregate.NO_BASE_NOTE
+    fake = aggregate.Check(write_script(directory, "guards.py", "print('PASS')\n").path,
+                           note=guards.note)
+    results, code = run([fake])
+    assert statuses(results) == {"guards.py": "PASS"} and code == 0
+    assert "identity checks NOT run; not verified" in aggregate.format_table(results)
+
+
 def check_discovery():
     names = [check.path.name for check in aggregate.discover_checks()]
     assert "check_switch_all.py" not in names
@@ -78,6 +100,8 @@ def main():
         check_skipped_child(directory)
         check_all_pass(directory)
         check_child_note_surfaced(directory)
+        check_guards_without_base(directory)
+    check_guards_with_base()
     check_discovery()
     print("switch aggregate self-test OK")
 

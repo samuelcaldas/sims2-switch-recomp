@@ -47,9 +47,15 @@ def git_output(*args):
     return result.stdout
 
 
+def exists_at(base, name):
+    return subprocess.run(['git', 'cat-file', '-e', f'{base}:{name}'], cwd=ROOT,
+                          capture_output=True).returncode == 0
+
+
 def changed_files(base):
+    """Files changed since `base` that exist both now and at `base` (new files have no old form)."""
     names = git_output('diff', '--name-only', base, '--', 'android/host/*.c').decode().split()
-    return [name for name in names if (ROOT / name).exists()]
+    return [name for name in names if (ROOT / name).exists() and exists_at(base, name)]
 
 
 def first_error(stderr):
