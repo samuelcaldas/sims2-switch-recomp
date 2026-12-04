@@ -11,6 +11,8 @@ RUNNER = TOOLS / "run_switch_emulator.py"
 SECRET = "SECRETMARKER"
 EXIT_INVALID_INPUT = 2
 VALID_TIMEOUT = 30
+DOCKERFILE = TOOLS.parent / "docker" / "switch" / "emulator" / "Dockerfile"
+DIGEST_MARK = "@sha256:"
 
 sys.path.insert(0, str(TOOLS))
 
@@ -66,7 +68,15 @@ def check_cli_exit_codes(cases):
         assert SECRET not in result.stdout + result.stderr, "%s: key contents leaked" % label
 
 
+def check_base_image_pinned():
+    from_lines = [line for line in DOCKERFILE.read_text().splitlines() if line.startswith("FROM ")]
+    assert from_lines, "no FROM line in %s" % DOCKERFILE
+    for line in from_lines:
+        assert DIGEST_MARK in line, "base image not pinned by digest: %s" % line
+
+
 def main():
+    check_base_image_pinned()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")
     with tempfile.TemporaryDirectory() as directory:
