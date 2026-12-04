@@ -113,3 +113,42 @@ Templates live in `tools/tq_templates/` (tracked).
 ## 8. Out of scope
 
 Distributed workers, a web UI, running arbitrary commands, hardware runs, pushing or merging.
+
+## 9. Implementation notes (where reality differs from sections 1 to 8)
+
+Code: `tools/tq.py` (thin CLI) and `tools/tq_*.py`; unit tests in `tools/tq_tests/` (host-only, fake runners,
+temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke test and is part of
+`check_switch_all.py`. Cache-key tool versions: `tools/tq_versions.json`.
+
+- **Extra arguments and variables.** Every kind accepts `timeout`. `emulator` also accepts `keys` (alias,
+  default `default`), `cache` (bool, section 4) and `log` (bool, keep the emulator output in the job log,
+  default true). Env: `TQ_MAIN_CHECKOUT` (override main checkout discovery), `TQ_LIMIT_HEAVY`,
+  `TQ_LIMIT_EMULATOR`, `TQ_LIMIT_LIGHT`, `TQ_LOG_MAX_BYTES`, `TQ_KEYS_DIR` (fallback for `keys.default`).
+- **`build_runtime`**: `target` is `compile` (`--compile-only`) or `link` (`--link`) of
+  `tools/build_switch_runtime.py`. That script is absent on some branches; then the job is `not_run` with
+  reason `script-missing`. The same reason applies to any missing tool script.
+- **`build_generated`**: `sample` (script default), `all` (`--all`), `patched` (`--all --variant patched`);
+  `patched` is `not_run` with reason `unsupported-mode` when the worktree's script has no `--variant`.
+- **`emulator`**: `nro` is relative to the worktree (under `build/`, may be built by an earlier queued job and
+  is checked when the job starts: `nro-missing`). `timeout` is the runner's marker timeout; the wall limit is
+  `timeout + soak + 120` so the runner's own verdict (`emulator-timeout`, exit 3) normally fires before the
+  worker's `timeout`. `sdmc` and `zip` aliases are validated and hashed into the cache key but are only passed
+  (`--sdmc`, `--zip`) when the worktree's `tools/run_switch_emulator.py` supports them, else `not_run` with
+  `runner-lacks-sdmc` or `runner-lacks-zip`. No keys alias: `not_run` / `keys-not-configured`.
+- **Containers** are named and removed by the underlying tool (`run_switch_emulator.py` names them
+  `sims2-switch-emulator-<id>` and kills them in `finally`), not `tq-<id>`. To let that cleanup run, a timeout
+  or cancel sends SIGINT to the process group, then SIGTERM after 10 s, then SIGKILL after 5 more seconds.
+- **Verdict details.** A `check` whose output starts with `SKIPPED` is `not_run` / `skipped`. `check_all`
+  exit 0 with skipped checks is `pass` with reason `pass-with-skipped` and `summary.skipped` listing them
+  (skipped is not passed: read the list); `summary.matched=false` means the table parser did not recognise the
+  output. Wait timeout prints `{"id","state","verdict":"not_run","reason":"wait-timeout"}`; `result` of an
+  unfinished job gives reason `not-finished`. Errors print `{"error","type"}` and exit 2.
+- **Cache.** `diff_sha256` covers `git diff HEAD` plus the contents of untracked, non-ignored files. Results
+  with reason `timeout`, `worker-restarted` or `cancelled` are never cached, nor is `not_run`. The `timeout`
+  argument is not part of the key.
+- **Cancel.** A cancelled job has state `cancelled` and a result `not_run` / `cancelled`. Stopping the daemon
+  (SIGTERM) cancels running jobs and waits up to 60 s. There is no `stop-daemon` command; send SIGTERM to the pid
+  from `status`.
+- **Log path** in results is `build/queue/logs/<id>.log` relative to the queue root's parent; with `TQ_ROOT` the
+  files are under `$TQ_ROOT/logs/`. Log lines have the real paths of aliases replaced by `<keys:default>`,
+  `<sdmc:name>`, `<zip:name>`.
