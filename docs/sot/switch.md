@@ -73,6 +73,8 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M2 probe, self-test, heartbeat | `python3 tools/check_switch_m2_probe.py`, `check_switch_m2_selftest.py`, `check_switch_m2_heartbeat.py` |
 | M2 real generated code and full link (Docker) | `python3 tools/check_switch_m2_generated.py`, `python3 tools/check_switch_m2_link.py` |
 | M2 hardware gate pre-registration | `python3 tools/check_switch_m2_hardware_gate.py` |
+| Java-layer port host checks | `python3 tools/check_switch_input_frame.py`, `check_switch_touch_recognizer.py`, `check_switch_pad_mapper.py`, `check_switch_target_menu.py`, `check_switch_cheat_commands.py`, `check_switch_preferences.py`, `check_switch_neighborhood_recovery.py` |
+| swkbd adapter compile (Docker) | `python3 tools/check_switch_swkbd_compile.py` |
 | These docs | `python3 tools/check_switch_docs.py` |
 
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
@@ -85,6 +87,27 @@ d3d9_shader.c; memory.c changes on purpose for guest_mem and is not identity-com
 passes but the identity comparison could not preprocess the files, so identity coverage is NOT
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
+
+## Java layer port (input and in-game logic)
+
+Status: **spike, not playable.** The Android Java in-game layer is being ported to pure C under
+`switch/app/` (C only, rules in [switch-java-port-rules.md](switch-java-port-rules.md)). The
+component-by-component parity tables, owner decisions and spec mismatches are in
+[switch-java-port-map.md](switch-java-port-map.md).
+
+Ported and host-tested (system `cc`, fake clocks, fake file system, scripted text input): input
+frame model, touch recogniser (TouchLayer), pad mapper with docked pointer acceleration
+(GamepadLayer), world target menu layout (WorldTargetMenu), cheat commands and text input
+(CheatCommands), preferences with one profile per mode plus userProps.xml display settings
+(GamePreferences), neighbourhood recovery (NeighborhoodRecovery).
+
+Only compile-checked (devkitA64, Docker): the libnx swkbd adapter.
+
+NOT RUN on the emulator or on hardware: everything above. UNVERIFIED: swkbd inside the homebrew
+takeover, the cancel result code, the touch density value, the fling curve, all acceleration and
+pointer constants, real file-system, SHA-256, UUID and clock adapters (not written), and any
+connection of these modules to the game, the NRO build or the Makefile (`switch/app` is not built
+into the NRO).
 
 ## Known gaps (NOT verified)
 - Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view

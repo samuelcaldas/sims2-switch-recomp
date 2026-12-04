@@ -1,0 +1,86 @@
+/* pad_mapper: pure C port of android/app/src/org/sims2/port/GamepadLayer.java for Switch.
+ *
+ * Purpose: turn input_frame buttons and sticks into game actions through an injected sink.
+ * Docked: the left stick drives a software pointer (speed 0.55 screen/s at full deflection, with
+ * the squared response of the Java, plus hold-time acceleration), L3 slows it, A/X click at the
+ * pointer. Both modes: right stick camera, R3 tilt, L/R turn, ZL/ZR zoom, B back, Y key P,
+ * Plus settings, Minus help, D-pad scroll. Handheld: the touch screen is the pointer, so the left
+ * stick pointer and A/X clicks are inactive (DEVIATION from GamepadLayer, owner decision).
+ * No gyro. Sticks arrive +y up (input_frame.h); the Java formulas expect +y down, so the mapper
+ * flips y once at the boundary and then follows the Java arithmetic exactly.
+ * Time: dt comes from input_frame.timestamp_ms, clamped to 50 ms like the Java tick. No clock,
+ * no globals, no libnx. Host-tested only.
+ */
+#ifndef SWITCH_APP_PAD_MAPPER_H
+#define SWITCH_APP_PAD_MAPPER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "input_frame.h"
+
+/* Values from GamepadLayer.java unless marked. */
+#define PAD_STICK_DEADZONE_MIN 0.16f     /* normalize(): flat clamped to [0.16, 0.95] */
+#define PAD_STICK_DEADZONE_MAX 0.95f
+#define PAD_STICK_DEADZONE 0.16f         /* Switch default flat; INFERRED (libnx gives no flat) */
+#define PAD_POINTER_SPEED 0.55f          /* screen fractions per second at full deflection */
+#define PAD_POINTER_SLOW_SPEED 0.12f     /* while L3 is held */
+#define PAD_POINTER_MARGIN 0.002f        /* the pointer stays inside [0.002, 0.998] */
+#define PAD_TICK_MAX_SECONDS 0.05f
+#define PAD_CAMERA_ORBIT_RATE 0.45f
+#define PAD_CAMERA_TURN_RATE 0.9f
+#define PAD_CAMERA_ZOOM_RATE 1.2f
+#define PAD_DPAD_REPEAT_MS 150u
+#define PAD_VK_PAUSE_KEY 0x50            /* Y sends 'P' */
+/* Owner-mandated acceleration (no Java equivalent; constants are the builder's, tuned in M5). */
+#define PAD_ACCEL_MAX_MULTIPLIER 2.0f
+#define PAD_ACCEL_RAMP_MS 500u
+
+enum pad_event_kind {
+    PAD_EVENT_POINTER_WARP,       /* x, y: pointer position, normalised */
+    PAD_EVENT_CLICK,              /* x, y, right */
+    PAD_EVENT_BACK,
+    PAD_EVENT_KEY,                /* vk (tap: down then up 90 ms later, done by the receiver) */
+    PAD_EVENT_SCROLL,             /* x, y, amount (+1 up/left, -1 down/right) */
+    PAD_EVENT_SETTINGS_REQUESTED,
+    PAD_EVENT_HELP_NOTICE,
+    PAD_EVENT_CAMERA              /* dx, dy, radians, zoom, pitch */
+};
+
+struct pad_event {
+    enum pad_event_kind kind;
+    float x, y;
+    float dx, dy, radians, zoom, pitch;
+    int32_t amount;
+    uint32_t vk;
+    bool right;
+};
+
+struct pad_sink {
+    void *user;
+    void (*emit)(void *user, const struct pad_event *event);
+};
+
+struct pad_mapper {
+    struct pad_sink sink;
+    float x, y;
+    uint64_t last_ms, last_scroll_ms, hold_ms;
+    uint32_t previous_buttons;
+    enum input_mode mode;
+    bool started, scrolled;
+};
+
+/* Normalise one axis: dead zone `flat` (clamped), then the squared response of GamepadLayer.
+ * Non-finite input gives 0. Result in [-1, 1]. */
+float pad_normalize_axis(float value, float flat);
+
+/* Reset to a centred pointer; `sink.emit` must be non-NULL. */
+void pad_mapper_init(struct pad_mapper *mapper, struct pad_sink sink);
+
+/* Process one frame. A frame that fails input_frame_validate is ignored (status returned). */
+enum input_frame_status pad_mapper_update(struct pad_mapper *mapper, const struct input_frame *frame);
+
+/* The controller went away (or the game lost input): forget held buttons and acceleration. */
+void pad_mapper_release(struct pad_mapper *mapper);
+
+#endif
