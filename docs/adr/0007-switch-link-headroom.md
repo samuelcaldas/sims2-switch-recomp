@@ -1,4 +1,4 @@
-# ADR 0006: Nintendo Switch Link Headroom Analysis
+# ADR 0007: Nintendo Switch Link Headroom Analysis
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
@@ -18,7 +18,9 @@ which is `3.27 MiB` past the 128 MiB boundary (`headroom_mib = -3.27 MiB`).
   the largest functions.
 - Added `tools/check_switch_link_report.py` (host unit tests on a fixture map,
   automatically discovered by `tools/check_switch_all.py`).
-- Gate threshold: `MIN_HEADROOM_MIB = -10.0` in `tools/switch_link_report.py`.
+- Gate threshold: `MIN_HEADROOM_MIB = -5.0` in `tools/switch_link_report.py`. This is a **regression guard**, not a hardware or linker
+  limit: the baseline is -3.27 MiB and the link succeeds there, so the guard fails if `.text` grows by more than about 1.7 MiB.
+  Raise it only after a link and emulator run prove the larger size (record it here).
 
 ## Measurements
 
@@ -26,6 +28,14 @@ which is `3.27 MiB` past the 128 MiB boundary (`headroom_mib = -3.27 MiB`).
 | --- | --- | --- | --- | --- | --- |
 | Baseline (`main` @ `2ee30a2`) | 137,646,704 | 131.27 | -3.27 | 146,880,709 | `18ae5f086d860c2a536f3d0191f9aa51c6c223d841aa004ff1ccaf551a038296` |
 | `+ -Wl,--gc-sections` | 137,646,704 | 131.27 | -3.27 | 146,880,709 | `18ae5f086d860c2a536f3d0191f9aa51c6c223d841aa004ff1ccaf551a038296` |
+
+## What the metric means (corrected 2026-12-04)
+"Headroom" here is `128 MiB - .text size`, an informational distance, **not** the real overflow limit. The M3 link already has `.text` past
+128 MiB with zero `relocation truncated to fit` (ADR 0004: 344 linker veneers, no failure), because ld inserts veneers for far `bl`
+targets. The earlier statement "about 10 MiB of headroom" (in project notes) is **not supported** by this measurement and should be
+treated as UNVERIFIED. The true limit (the size at which a call or reference cannot be veneered, or ld stub groups fail) has not been found;
+finding it needs a build with deliberately more code. Measured before the audio, input and INI work merged (baseline `2ee30a2`); the
+numbers must be re-measured on the current `main`.
 
 ## Findings
 
