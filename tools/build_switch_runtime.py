@@ -26,7 +26,7 @@ LINK_DIR = REPO_ROOT / "build/switch/m3"
 LINK_TARGET = "sims2_m3"
 COMPILER = "aarch64-none-elf-gcc"
 COMPILER_PATH = "/opt/devkitpro/devkitA64/bin:/usr/local/bin:/usr/bin:/bin"
-EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c", "zipmount.c"})
+EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c"})
 EXCLUDED_RENDER = frozenset({"s2r_vulkan.c", "s2r_vkdriver.c"})
 GIGABYTES_PER_JOB = 0.6
 MACHINE_FLAGS = ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE", "-D__SWITCH__"]
@@ -131,6 +131,12 @@ def object_path(source):
     return OUT_DIR / "obj" / ("%s.o" % relative(source).replace("/", "__"))
 
 
+def stale_objects(obj_dir, sources):
+    """Objects in obj_dir that no current source produces."""
+    wanted = {object_path(source).name for source in sources}
+    return sorted(path for path in Path(obj_dir).glob("*.o") if path.name not in wanted)
+
+
 def ensure_mojoshader_patched():
     """Apply the repo's reviewed MojoShader patch when the profile file is not the pinned one."""
     import prepare_dependencies
@@ -201,6 +207,8 @@ def sweep(jobs, context, image):
         (OUT_DIR / name).mkdir(parents=True, exist_ok=True)
     prefix = docker_prefix(context, image)
     builder = ObjectBuilder(prefix, compiler_version(prefix), header_digest())
+    for stale in stale_objects(OUT_DIR / "obj", runtime_sources()):
+        stale.unlink()
     with ThreadPoolExecutor(job_count(jobs)) as pool:
         reports = dict(pool.map(builder.build, runtime_sources()))
     return {path: result_text(report) for path, report in reports.items()}

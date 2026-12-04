@@ -16,10 +16,10 @@ import build_switch_runtime as R
 from switch_toolchain import DEFAULT_CONTEXT
 
 SNAPSHOT = R.REPO_ROOT / "switch/m3_compile_sweep.json"
-MUST_INCLUDE = ("android/host/core.c", "android/render/s2r_gles.c", "reference/mojoshader/mojoshader.c")
-MUST_EXCLUDE = ("android/host/android_main.c", "android/host/perf_hint.c", "android/host/guest_mem_posix.c",
-                "android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c",
+MUST_INCLUDE = ("android/host/core.c", "android/render/s2r_gles.c", "reference/mojoshader/mojoshader.c",
                 "android/launcher/native/zipmount.c")
+MUST_EXCLUDE = ("android/host/android_main.c", "android/host/perf_hint.c", "android/host/guest_mem_posix.c",
+                "android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c")
 REQUIRED_FLAGS = (
     "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -D__SWITCH__ -DVOID_GUEST_BASE_RUNTIME -O2 "
     "-std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -DRECOMP_TRACE -D_setjmp=setjmp "
@@ -112,7 +112,19 @@ def check_cache_reuse():
             sys.exit("cache: a missing object matches")
 
 
+def check_stale_objects():
+    """Objects of sources that left the sweep (a deleted stub) must not reach the link's wildcard."""
+    with tempfile.TemporaryDirectory() as folder:
+        obj = Path(folder)
+        (obj / "switch__runtime__gone.c.o").write_bytes(b"old")
+        (obj / "android__host__core.c.o").write_bytes(b"new")
+        stale = R.stale_objects(obj, [R.REPO_ROOT / "android/host/core.c"])
+        if [path.name for path in stale] != ["switch__runtime__gone.c.o"]:
+            sys.exit("stale objects not found: %s" % stale)
+
+
 def main():
+    check_stale_objects()
     check_cache_reuse()
     check_sources()
     check_flags()
