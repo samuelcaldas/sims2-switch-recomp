@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Compile the Win32 compat host runtime (android/host, android/render, MojoShader) for Horizon.
+
+Sources are compiled one by one with devkitA64 GCC inside the Docker toolchain image; the repo is
+mounted read-only at /src, objects and the object cache live under build/switch/runtime. The
+report maps each repo-relative source to "pass" or "fail: <first error line>". Nothing produced
+here is ever committed.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import build_android as B
+from switch_toolchain import DEFAULT_CONTEXT, DEFAULT_IMAGE, require_docker
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = REPO_ROOT / "build/switch/runtime"
+GEN_DIR = REPO_ROOT / "build/switch/gen"
+COMPILER = "aarch64-none-elf-gcc"
+COMPILER_PATH = "/opt/devkitpro/devkitA64/bin:/usr/local/bin:/usr/bin:/bin"
+EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c", "zipmount.c"})
+EXCLUDED_RENDER = frozenset({"s2r_vulkan.c", "s2r_vkdriver.c"})
+GIGABYTES_PER_JOB = 0.6
+MACHINE_FLAGS = ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE", "-D__SWITCH__"]
+HOST_FLAGS = MACHINE_FLAGS + [
+    "-DVOID_GUEST_BASE_RUNTIME", "-O2", "-std=gnu11", "-Wall", "-Wno-unused-function",
+    "-Wno-unused-variable", "-DRECOMP_TRACE", "-D_setjmp=setjmp", "-D_longjmp=longjmp",
+    "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno",
+    "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host",
+    "-I/opt/devkitpro/libnx/include", "-isystem", "/opt/devkitpro/portlibs/switch/include"]
+RENDER_FLAGS = ["-Iandroid/render", "-Ireference/mojoshader", "-Ibuild/switch/gen"]
+MOJO_EXTRA_FLAGS = ["-O2", "-w", "-Ireference/mojoshader", "-Iandroid/runtime"]
+MOJO_PATCHED_FILE = "profiles/mojoshader_profile_glsl.c"
+
+# Runs inside the container: compile one file, print a JSON result with the first error line.
+CONTAINER_SCRIPT = r'''
+import json, subprocess, sys
+command, output = json.loads(sys.argv[1]), sys.argv[2]
+done = subprocess.run(command + ["-o", output], capture_output=True, text=True)
+print(json.dumps({"returncode": done.returncode, "stderr": done.stderr[-4000:]}))
+'''
+
+
+def relative(path):
+    return Path(path).resolve().relative_to(REPO_ROOT).as_posix()
+
+
+def glob_c(directory, excluded):
+    return [path for path in sorted(directory.glob("*.c")) if path.name not in excluded]
+
+
+def runtime_sources():
+    """Absolute paths of every runtime source compiled for the Switch (see the M3 plan, Task 6)."""
+    host = [path for path in B.host_sources() if path.name not in EXCLUDED_HOST]
+    mojo = [REPO_ROOT / B.MOJO_DIR / name for name in B.MOJO_SOURCES]
+    switch = [path for folder in ("compat", "runtime") for path in glob_c(REPO_ROOT / "switch" / folder, ())]
+    return host + glob_c(REPO_ROOT / "android/render", EXCLUDED_RENDER) + mojo + switch
+
+
+def host_flags():
+    """Flags for host and render sources, repo-root relative (the container's working dir is /src)."""
+    return list(HOST_FLAGS)
+
+
+def mojo_flags():
+    """Machine flags, the -D flags of the Android MojoShader build, and the include path."""
+    return MACHINE_FLAGS + [flag for flag in B.MOJO_FLAGS if flag.startswith("-D")] + MOJO_EXTRA_FLAGS
+
+
+def flags_for(source):
+    relative_path = relative(source)
+    if relative_path.startswith(B.MOJO_DIR + "/"):
+        return mojo_flags()
+    return host_flags() + (RENDER_FLAGS if relative_path.startswith("android/render/") else [])
+
+
+def header_digest():
+    """SHA-256 over every header and the generated shader include a runtime source may read."""
+    folders = [REPO_ROOT / name for name in ("android", "switch/compat", "reference/mojoshader")]
+    paths = sorted(path for folder in folders if folder.is_dir() for path in folder.rglob("*.h"))
+    paths += [GEN_DIR / "s2r_builtins.inc"]
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.name.encode() + path.read_bytes())
+    return digest.hexdigest()
+
+
+def cache_key(source_bytes, flags, compiler_version, headers):
+    digest = hashlib.sha256()
+    for part in (source_bytes, " ".join(flags).encode(), compiler_version.encode(), headers.encode()):
+        digest.update(len(part).to_bytes(8, "big"))
+        digest.update(part)
+    return digest.hexdigest()
+
+
+def first_error_line(stderr):
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    errors = [line for line in lines if "error" in line]
+    return (errors or lines or ["compiler failed without output"])[0]
+
+
+def result_text(report):
+    return "pass" if report["returncode"] == 0 else "fail: " + first_error_line(report["stderr"])
+
+
+def ensure_mojoshader_patched():
+    """Apply the repo's reviewed MojoShader patch when the profile file is not the pinned one."""
+    import prepare_dependencies
+    manifest = json.loads((REPO_ROOT / "dependencies.json").read_text(encoding="utf-8"))
+    expected = manifest["mojoshader"]["patched_files"][MOJO_PATCHED_FILE]
+    data = (REPO_ROOT / B.MOJO_DIR / MOJO_PATCHED_FILE).read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() == expected:
+        return False
+    prepare_dependencies.prepare("mojoshader", "dlmalloc")
+    return True
+
+
+def docker_prefix(context, image):
+    user = "%d:%d" % (os.getuid(), os.getgid())
+    return ["docker", "--context", context, "run", "--rm", "-u", user, "-w", "/src",
+            "-e", "PATH=" + COMPILER_PATH, "-v", "%s:/src:ro" % REPO_ROOT,
+            "-v", "%s:/out" % OUT_DIR, image]
+
+
+def compiler_version(prefix):
+    done = subprocess.run(prefix + [COMPILER, "--version"], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit("cannot query compiler version: " + done.stderr.strip())
+    return done.stdout.splitlines()[0]
+
+
+class ObjectBuilder:
+    """Compile one source through the cache or the container; returns (repo-relative path, report)."""
+
+    def __init__(self, prefix, version, headers):
+        self.prefix, self.version, self.headers = prefix, version, headers
+
+    def build(self, source):
+        flags = flags_for(source)
+        key = cache_key(source.read_bytes(), flags, self.version, self.headers)
+        cached = OUT_DIR / "cache" / (key + ".json")
+        if cached.is_file():
+            return relative(source), json.loads(cached.read_text())
+        report = self.compile(source, flags, key)
+        cached.write_text(json.dumps(report))
+        return relative(source), report
+
+    def compile(self, source, flags, key):
+        command = [COMPILER] + flags + ["-c", "/src/" + relative(source)]
+        run = self.prefix + ["python3", "-c", CONTAINER_SCRIPT, json.dumps(command),
+                             "/out/obj/%s.o" % relative(source).replace("/", "__")]
+        done = subprocess.run(run, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise SystemExit("docker run failed for %s: %s" % (source, done.stderr.strip()))
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def job_count(requested):
+    """Requested jobs, capped by available RAM at an estimated 0.6 GB RSS per job."""
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return max(1, min(requested, int(int(line.split()[1]) / (1024 * 1024) / GIGABYTES_PER_JOB)))
+    return max(1, requested)
+
+
+def sweep(jobs, context, image):
+    """Compile every runtime source; return {repo-relative path: result text} and the reports."""
+    require_docker(context)
+    B.render_builtins()
+    for name in ("obj", "cache"):
+        (OUT_DIR / name).mkdir(parents=True, exist_ok=True)
+    prefix = docker_prefix(context, image)
+    builder = ObjectBuilder(prefix, compiler_version(prefix), header_digest())
+    with ThreadPoolExecutor(job_count(jobs)) as pool:
+        reports = dict(pool.map(builder.build, runtime_sources()))
+    return {path: result_text(report) for path, report in reports.items()}
+
+
+def parse_arguments(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compile-only", action="store_true", help="compile and report (the only mode so far)")
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--require-clean", action="store_true")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--image", default=DEFAULT_IMAGE)
+    return parser.parse_args(argv)
+
+
+def main(argv):
+    arguments = parse_arguments(argv)
+    B.OUT, B.RENDER_GEN = REPO_ROOT / "build/switch", GEN_DIR
+    patched = ensure_mojoshader_patched()
+    context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
+    results = sweep(arguments.jobs, context, arguments.image)
+    failures = sorted(path for path, text in results.items() if text != "pass")
+    if arguments.report:
+        arguments.report.parent.mkdir(parents=True, exist_ok=True)
+        arguments.report.write_text(json.dumps(results, indent=1, sort_keys=True) + "\n")
+    print("mojoshader patch applied: %s; files %d, pass %d, fail %d"
+          % (patched, len(results), len(results) - len(failures), len(failures)))
+    return 1 if arguments.require_clean and failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
