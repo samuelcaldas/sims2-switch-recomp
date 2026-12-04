@@ -2,7 +2,7 @@
 
 Status: **spike design, draft for owner review**. Date: 2026-12-04.
 Parent spec: [Nintendo Switch port design](2026-12-03-nintendo-switch-port-design.md) (M2 milestone).
-Companion plan: `docs/superpowers/plans/2026-12-04-switch-m2-spike.md`.
+Companion plan: [M2 spike implementation plan](../plans/2026-12-04-switch-m2-spike.md).
 
 M2 is a **spike, not a playable build**. Nothing in this document claims that the Switch
 target runs the game, renders, or has passed any hardware gate. No hardware run has been made.
@@ -56,7 +56,7 @@ must be verified before it is relied on).
 
 | # | Finding | Mark | Source |
 |---|---|---|---|
-| 1 | The name `virtmemReserve` is not declared in the pinned libnx. The API is `virtmemAddReservation(void *mem, size_t size)`, returning `VirtmemReservation *`, with `virtmemRemoveReservation` and `virtmemFindAslr`. | VERIFIED-HDR | `reference/libnx/nx/include/switch/kernel/virtmem.h:26,54,61`; grep for `virtmemReserve` in `reference/libnx/nx` found nothing |
+| 1 | The name `virtmemReserve` is not declared in the pinned libnx. The API is `virtmemAddReservation(void *mem, size_t size)`, returning `VirtmemReservation *`, with `virtmemRemoveReservation` and `virtmemFindAslr`. `virtmemAddReservation` makes no svc call: it appends `[mem, mem+size)` to libnx's own list so libnx's allocator skips that range. It returns NULL unless `virtmemLock` is held by the caller. A non-NULL result proves nothing about kernel placement. | VERIFIED-HDR and VERIFIED-SRC | `reference/libnx/nx/include/switch/kernel/virtmem.h:26,54,61`; `reference/libnx/nx/source/kernel/virtmem.c:232-245`; grep for `virtmemReserve` in `reference/libnx/nx` found nothing |
 | 2 | `svcMapPhysicalMemory(void *address, u64 size)` and `svcUnmapPhysicalMemory(void *address, u64 size)` exist (`[3.0.0+]`). | VERIFIED-HDR | `svc.h:881,888` |
 | 3 | `InfoType_SystemResourceSizeTotal` exists (`[3.0.0+]`). No libnx source sets a SystemResource size, so the NRO's pool size is not controlled by the NRO. | VERIFIED-HDR (enum); VERIFIED-SRC (no setter found in `reference/libnx/nx`) | `svc.h:201`; grep |
 | 4 | Where the SystemResource size and address width come from. The most likely source is the host title's NPDM, not the NRO. | INFERRED | Not checked |
@@ -82,11 +82,10 @@ must be verified before it is relied on).
 | 24 | `reference/libnx` is pinned at `7644c9b2`, which is tag `v4.12.0` in the main checkout (`git describe --tags`). The earlier recon reading of `v4.10.0-12` is not reproduced here; it is treated as a checkout or tag artifact (INFERRED). The worktree's `reference/libnx` is not initialised. | VERIFIED-SRC (pin and tag); INFERRED (cause of the earlier reading) | `dependencies.json`; `git -C reference/libnx describe --tags` |
 | 25 | `reference/mojoshader` is not initialised in the main checkout. Its 25 dependent files are an M3 concern, not M2. | VERIFIED-SRC | `git submodule status` (leading `-`) |
 | 26 | Compile recon: 37 of 77 host and render sources compile clean with stub headers; 40 fail on POSIX, dl, signal, unwind, Android, Vulkan and Linux-only APIs. Those counts are the M3 backlog. | VERIFIED-RECON (stub run, no link) | recon logs in `/tmp/switch-m2-recon-compile` (ephemeral, not committed) |
-| 27 | The M2 slice does not compile or link `android/host` or `android/render`. | VERIFIED-SRC (scope of the plan) | plan Tasks 1-12 |
+| 27 | The M2 slice does not compile or link `android/host` or `android/render`. | VERIFIED-SRC (scope of the plan) | plan Tasks 1-13 |
 | 28 | The Sims2EP9.exe is in the user's supplied archive (listing only; not extracted). M2 does not need it. | VERIFIED-RECON (listing) | archive listing, not extracted |
 
-Open items that block any GO (all are checked in the plan, Tasks 1 and 9):
-findings 4, 7, 9 and 10 (plan Tasks 1, 10 and 11).
+Open items that block any GO: findings 4, 7, 9 and 10. The plan checks them in Tasks 2, 3, 11 and 12.
 
 ## Approaches considered
 
@@ -188,7 +187,7 @@ Result is GREEN or RED per check. These are build and logic checks, not evidence
 - If keys are not supplied, the gate is recorded as NOT RUN, never as passed.
 
 ### Hardware-only (owner's Switch, title takeover, pre-registered)
-- The probe reports the ASLR and Alias bounds, `virtmemAddReservation` result, and one mapped page.
+- The probe reports the ASLR and Alias bounds, and whether one `svcMapPhysicalMemory` page is mapped at the candidate base. The `virtmemAddReservation` result is reported as libnx bookkeeping only and is not used as evidence of placement.
 - The window self-test passes on the chosen base, with pool count restored after the cycle.
 - The run log records the NRO SHA-256, the launch path (which title was taken over), and the applet type.
 - Pass criteria are written in `docs/adr/0003-switch-m2-hardware-gate.md` before the run.
@@ -235,7 +234,7 @@ An emulator pass alone is never reported as a GO.
 - **Exit 4 (VERIFIED-SRC, finding 21).** Not reproduced; the plan reproduces it once on purpose with a fake stream and records it.
 - **Compiler (UNVERIFIED, finding 16).** GCC on generated code is untested. The synthetic unit is the first test.
 - **libnx version record (finding 24).** The pinned revision is tag `v4.12.0` in the main checkout. Headers used in the compile gates come from `reference/libnx` after the worktree is initialised, not from the image.
-- **Doc comment conflict (finding 18).** Fixed in the plan (Task 3) before any backend code uses the pool.
+- **Doc comment conflict (finding 18).** Fixed in the plan (Task 5) before any backend code uses the pool.
 
 ## Left to the builder
 - Exact file names inside `switch/probe/` and `switch/gen_probe/`, and the marker strings beyond the ones named here.
