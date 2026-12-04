@@ -61,6 +61,14 @@ change to Android behaviour.
     that was not run is NOT RUN and never a pass. Do not claim gameplay, performance, hardware or
     compatibility results.
 
+## 2a. Language (owner decision, 2026-12-04)
+
+Switch code is written in **C** (`-std=gnu11`), matching `android/host`, `android/render` and the
+generated code. C++ is not used for the port's own logic; it appears only where a third-party
+dependency requires it (as in the Android build's `glslang` and texture converter). Object-style
+design (SOLID, small interfaces, dependency injection) is expressed with structs and function-pointer
+tables, as in `switch/platform/svc_port.h`. Revisit only on a new owner decision.
+
 ## 3. Switch input model (owner decisions)
 
 - Handheld: the built-in touch screen is the primary pointer; Joy-Con buttons map as in
