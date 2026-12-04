@@ -82,6 +82,22 @@ static int mprotect(void *p,size_t n,int prot) {
 static int madvise(void *p,size_t n,int advice) {
     ++calls[6];calls[7]=(uint32_t)n;return 0;
 }
+/* guest_mem.h over the fixture's OS stubs, as guest_mem_posix.c issues them. */
+#define EADDRINUSE 98
+typedef enum { GUEST_MEM_NONE, GUEST_MEM_R, GUEST_MEM_RW, GUEST_MEM_RX, GUEST_MEM_RWX } guest_mem_prot;
+static const int guest_mem_host_prot[] = { PROT_NONE, PROT_READ, PROT_READ | PROT_WRITE, PROT_READ, PROT_READ | PROT_WRITE };
+static void *guest_mem_reserve(void *want, size_t span) {
+    return mmap(want, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) == want ? want : NULL;
+}
+static int guest_mem_commit(void *p, size_t n, guest_mem_prot prot) { return mprotect(p, n, guest_mem_host_prot[prot]); }
+static int guest_mem_map_file(void *p, size_t n, int fd, uint64_t off, guest_mem_prot prot, int shared) {
+    return mmap(p, n, guest_mem_host_prot[prot], (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)off) == MAP_FAILED ? -1 : 0;
+}
+/* Zero and revoke, modelled with the fixture's madvise and mprotect stubs. */
+static int guest_mem_decommit(void *p, size_t n) {
+    if (madvise(p, n, MADV_DONTNEED)) return -1;
+    return mprotect(p, n, PROT_NONE);
+}
 '''
 WRAPPERS = r'''
 __declspec(dllexport) uint32_t *test_words(void) { return words; }

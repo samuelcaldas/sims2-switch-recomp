@@ -11,8 +11,12 @@
 3. With an arm-linux-gnueabi cc1/as/ld and qemu-arm on the host, both are also
    built for ARM32 (VOID_GUEST_SEGMENTED) and run under qemu-arm; otherwise
    that step is reported as skipped, never as passed.
-4. tools/check_guest_mem.py.
+4. The VM fixtures of tools/check_vm_host_pages.py (simulated 4 KiB and
+   16 KiB host pages) and tools/check_memory_metadata.py (metadata, queries,
+   user-top walk) are built natively from the current memory.c and must pass.
+5. tools/check_guest_mem.py.
     python3 tools/check_guest_mem_routing.py"""
+import ctypes
 import re
 import shutil
 import subprocess
@@ -36,6 +40,9 @@ ARM_LIBC = Path('/usr/arm-linux-gnueabi/lib')
 ARM_CC1 = Path('/usr/libexec/gcc-cross/arm-linux-gnueabi/15/cc1')
 ARM_TOOLS = ('arm-linux-gnueabi-cpp-15', 'arm-linux-gnueabi-as', 'arm-linux-gnueabi-ld', 'qemu-arm')
 RUN_TIMEOUT = 1800
+SIMULATED_PAGES = (4096, 16384)
+HEAPS_MARK = '/* ---------------------------------------------------------------- heaps */'
+METADATA_EXPORTS = (('alloc', 4), ('claim', 3), ('free', 3), ('protect', 3), ('query', 1), ('map', 3), ('unmap', 1))
 
 
 def branch_is_segmented(stack):
@@ -80,7 +87,7 @@ def raw_call_violations(text):
 
 def require_pass(label, ran):
     tail = '\n'.join(ran.stdout.strip().splitlines()[-4:])
-    print(f'{label}: exit {ran.returncode}\n{tail}')
+    print(f'{label}: exit {ran.returncode}\n{tail}', flush=True)
     if ran.returncode != 0 or not ran.stdout.rstrip().endswith('PASS'):
         sys.exit(f'{label} failed')
 
@@ -138,17 +145,59 @@ def run_arm(work):
                      subprocess.run(['qemu-arm', str(binary)], capture_output=True, text=True, timeout=RUN_TIMEOUT))
 
 
+def vm_slice():
+    text = MEMORY.read_text(encoding='utf-8')
+    return text[text.index('#define PAGES'):text.index(HEAPS_MARK)]
+
+
+def run_page_fixture(work):
+    import check_vm_host_pages as pages
+    calls = ''.join(f'if (check({n}u)) {{ printf("{n}: line %u\\n", check({n}u)); return 1; }}\n'
+                    for n in SIMULATED_PAGES)
+    source = work / 'vm_host_pages.c'
+    source.write_text(('#define VM_FIXTURE 1\n' + pages.FIXTURE + pages.COMMON + vm_slice() + pages.CASES + pages.EXTRA)
+                      .replace('__declspec(dllexport)', '') +
+                      '\nint printf(const char *, ...);\nint main(void) {\n' + calls + 'return 0;\n}\n')
+    subprocess.run(['cc', '-O1', '-w', '-fno-builtin', str(source), '-o', str(work / 'vm_host_pages')], check=True)
+    ran = subprocess.run([str(work / 'vm_host_pages')], capture_output=True, text=True)
+    if ran.returncode:
+        sys.exit('check_vm_host_pages fixture failed: ' + ran.stdout.strip())
+    print('check_vm_host_pages fixture: simulated 4 KiB and 16 KiB hosts pass', flush=True)
+
+
+def run_metadata_fixture(work):
+    import check_memory_metadata as metadata
+    from check_virtual_query import function
+    top = re.search(r'^#define GUEST_USER_TOP (\S+)', (ROOT / 'android/host/host.h').read_text(encoding='utf-8'), re.M)[1]
+    kernel = (ROOT / 'android/host/kernel32.c').read_text(encoding='utf-8')
+    source, library = work / 'memory_metadata.c', work / 'memory_metadata.so'
+    source.write_text((metadata.PRELUDE + '\n#define GUEST_USER_TOP ' + top + '\n' + vm_slice() +
+                       function(kernel, 'WINAPI_EXPORT(K32, GetSystemInfo, 1)') + metadata.WRAPPERS)
+                      .replace('__declspec(dllexport)', '__attribute__((visibility("default")))'))
+    subprocess.run(['cc', '-O2', '-w', '-fno-builtin', '-fPIC', '-shared', '-nostdlib', str(source),
+                    '-o', str(library)], check=True)
+    lib = ctypes.CDLL(str(library))
+    lib.test_words.restype = ctypes.POINTER(ctypes.c_uint32)
+    for name, count in METADATA_EXPORTS:
+        getattr(lib, 'test_' + name).argtypes = [ctypes.c_uint32] * count
+        getattr(lib, 'test_' + name).restype = ctypes.c_uint32
+    print(f'check_memory_metadata fixture: {len(metadata.exercise(lib))} operations pass', flush=True)
+
+
 def main():
     violations = raw_call_violations(MEMORY.read_text(encoding='utf-8'))
     if violations:
         sys.exit('raw guest mapping calls in memory.c:\n  ' + '\n  '.join(violations))
-    print('memory.c: no raw mmap/munmap/mprotect/madvise outside marked segmented regions')
+    print('memory.c: no raw mmap/munmap/mprotect/madvise outside marked segmented regions', flush=True)
     if not DLMALLOC.is_file():
         sys.exit('dlmalloc missing: git submodule update --init reference/dlmalloc && '
                  'python3 tools/prepare_dependencies.py dlmalloc')
     with tempfile.TemporaryDirectory() as tmp:
         run_host(Path(tmp))
         run_arm(Path(tmp))
+        sys.path.insert(0, str(ROOT / 'tools'))
+        run_page_fixture(Path(tmp))
+        run_metadata_fixture(Path(tmp))
     subprocess.run([sys.executable, str(ROOT / 'tools/check_guest_mem.py')], check=True)
     print('guest_mem routing checks passed')
 
