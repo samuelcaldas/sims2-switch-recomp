@@ -4,6 +4,7 @@ import signal
 import subprocess
 import threading
 import time
+import traceback
 
 import tq_execute
 from tq_context import Context
@@ -56,18 +57,22 @@ def kill_orphan(pid):
         os.killpg(pid, signal.SIGKILL)
 
 
+def failure_result(job, reason, summary=None):
+    """A `fail` result document for a job that did not complete normally."""
+    return {"id": job["id"], "kind": job["kind"], "verdict": "fail", "exit_code": None,
+            "reason": reason, "started": tq_execute.iso(job.get("started_epoch", time.time())),
+            "seconds": 0.0, "queued_seconds": 0.0, "worktree": job["worktree"], "git": {},
+            "inputs": {}, "cached": False, "cache_key": "", "summary": summary or {},
+            "log": "build/queue/logs/%s.log" % job["id"]}
+
+
 def recover_orphans(context):
     """Jobs left `running` by a dead worker become fail/worker-restarted."""
     with context.store.lock():
         running = [job for job in context.store.list_jobs() if job["state"] == "running"]
     for job in running:
         kill_orphan(job.get("pid"))
-        result = {"id": job["id"], "kind": job["kind"], "verdict": "fail", "exit_code": None,
-                  "reason": "worker-restarted", "started": tq_execute.iso(job.get("started_epoch", time.time())),
-                  "seconds": 0.0, "queued_seconds": 0.0, "worktree": job["worktree"], "git": {},
-                  "inputs": {}, "cached": False, "cache_key": "", "summary": {},
-                  "log": "build/queue/logs/%s.log" % job["id"]}
-        finish_job(context, job, result)
+        finish_job(context, job, failure_result(job, "worker-restarted"))
 
 
 class Worker:
@@ -83,8 +88,15 @@ class Worker:
             job = self.context.store.load_job(identifier)
             job.update(state="running", started_epoch=time.time())
             self.context.store.save_job(job)
-        result = tq_execute.execute(self.context, job, self.probe, load_wait_seconds)
-        finish_job(self.context, job, result)
+        finish_job(self.context, job, self.execute_or_fail(job, load_wait_seconds))
+
+    def execute_or_fail(self, job, load_wait_seconds):
+        """Architectural boundary of a job thread: any bug becomes fail/internal-error, never a stuck job."""
+        try:
+            return tq_execute.execute(self.context, job, self.probe, load_wait_seconds)
+        except Exception as error:  # noqa: BLE001 - recorded in the result and traceback printed, not swallowed
+            traceback.print_exc()
+            return failure_result(job, "internal-error", {"error": "%s: %s" % (type(error).__name__, error)})
 
     def running_documents(self):
         return [self.context.store.load_job(name) for name in list(self.threads)]

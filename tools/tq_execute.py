@@ -10,7 +10,7 @@ from tq_errors import NotRunnable
 from tq_parsers import Outcome, parse_outcome
 from tq_runner import RunSpec, run_process
 
-UNCACHED_REASONS = ("timeout", "worker-restarted", "cancelled")
+UNCACHED_REASONS = ("timeout", "worker-restarted", "cancelled", "internal-error")
 
 
 def iso(epoch):

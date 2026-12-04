@@ -8,6 +8,8 @@ from tq_context import make_context
 from tq_commands import submit_job, cancel_job, wait_for_job, result_exit_code
 from tq_worker import Worker, recover_orphans
 from tq_errors import InvalidInput
+from unittest import mock
+import tq_execute
 
 SLEEP_SCRIPT = """import os, subprocess, sys, time
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -165,3 +167,16 @@ class EmulatorSecurityTest(WorkerCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InternalErrorTest(WorkerCase):
+    def test_exception_in_a_job_becomes_fail_internal_error_and_is_never_cached(self):
+        accepted = submit_job(self.context, "docs_check", str(self.main), {})
+        with mock.patch.object(tq_execute, "execute", side_effect=RuntimeError("git diff failed")):
+            self.worker.run_job(accepted["id"])
+        result = self.context.store.load_result(accepted["id"])
+        self.assertEqual((result["verdict"], result["reason"]), ("fail", "internal-error"))
+        self.assertIn("git diff failed", result["summary"]["error"])
+        self.assertEqual(self.context.store.load_job(accepted["id"])["state"], "done")
+        again = submit_job(self.context, "docs_check", str(self.main), {})
+        self.assertFalse(again["cached"])
