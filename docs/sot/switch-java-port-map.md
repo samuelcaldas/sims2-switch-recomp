@@ -201,3 +201,40 @@ Characterization table (Java line refs are TouchLayer.java; coverage per the leg
 | X6 | text field tap asks for text input (`:412`) | `TOUCH_EVENT_TEXT_REQUESTED` | NOT TESTED (emitted; consumed by item 5 text input) |
 
 Rows marked NOT TESTED are ported code without a pinning test yet; they are not claimed as parity.
+
+### GamepadLayer.java -> `switch/app/pad_mapper.[ch]`
+
+Check: `tools/check_switch_pad_mapper.py` (probe `pad_mapper_check.c`). The mapper emits `pad_event`s
+(click, back, key, scroll, settings, help, camera, pointer warp); the Switch glue maps them to
+`touch_recognizer_controller_click`, `touch_recognizer_back`, `touch_recognizer_controller_key`,
+`touch_recognizer_controller_scroll` and the `nativeTouchCamera` / `nativeMouseWarp` natives
+(`s2_touch_camera`, `void_input_mouse_move`). Sticks arrive `+y` up and are flipped once so the Java
+arithmetic is unchanged.
+
+**Spec mismatch recorded, not silently chosen:** the launcher spec says docked uses the *right* stick
+for the cursor and the left stick for the camera, with ZR/ZL clicking. The binding rules (section 3)
+and the task say left stick pointer, right stick camera, triggers zoom, which is also what
+`GamepadLayer.java` does. The code follows the rules and the Java; the launcher spec needs the owner's
+correction.
+
+| Row | Java behaviour | C | Coverage |
+|---|---|---|---|
+| P1..P5 | `normalize`: flat clamped to [0.16, 0.95], `((abs - flat) / (1 - flat))^2`, sign kept, non-finite gives 0 (`:25-30`) | `pad_normalize_axis` | TESTED (0.16 edge, 0.58 gives 0.25, flat clamps both ways, NaN, infinity) |
+| P6..P8 | pointer speed 0.55 screen/s, left stick, +y down (`:61-95`) | `move_pointer` | TESTED (libnx +y up is flipped) |
+| P9 | tick dt clamped to 50 ms (`:92`) | `frame_seconds` | TESTED |
+| P10 | pointer clamped to [0.002, 0.998] | `move_pointer` | TESTED |
+| P11..P13 | acceleration (no Java equivalent): multiplier 1 to 2 over 500 ms of hold, never slows while held, resets when the stick centres | `acceleration` | TESTED; DEVIATION by owner decision, constants are the builder's, tuned in M5 (INFERRED values) |
+| P14 | L3 slow speed 0.12; acceleration off while slow | `move_pointer` | TESTED |
+| P15, P16 | right stick camera `-rx * 0.45 * dt`, `-ry * 0.45 * dt`; input also warps the pointer (`:93`) | `move_camera` | TESTED |
+| P17 | R3 tilt: dx = dy = 0, pitch `ry * dt` | same | TESTED |
+| P18, P19 | R1/L1 turn `0.9 * dt`, ZR/ZL zoom `1.2 * dt` (digital on Switch) | same | TESTED |
+| P20 | opposite inputs cancel, no event | same | TESTED |
+| P21..P27 | A left click, X right click, B back, Y key `P` (0x50), Plus settings, Minus help; fire on press only, no repeat (`:50-60`) | `handle_pressed` | TESTED |
+| P28 | clicks use the current pointer position | same | TESTED |
+| P29..P31 | D-pad up/left scroll +1, down/right -1, 150 ms debounce (`:70`) | `emit_scroll` | TESTED (149 ignored, 150 allowed, backwards time clamped) |
+| P32..P34 | handheld: no left-stick pointer, no A/X clicks (touch is the pointer); B, camera, D-pad still work | `pad_mapper_update` | TESTED; DEVIATION (owner input model) |
+| P35 | mode change resets acceleration | same | TESTED |
+| P36, P37 | `pad_mapper_release` forgets held buttons; invalid frames ignored | same | TESTED |
+| X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L1/R1 always turn the camera |
+| X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital) |
+| X9 | pointer drawing (`onDraw`), device hot-plug listener | none | NOT PORTED (overlay / adapter) |
