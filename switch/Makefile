@@ -9,6 +9,10 @@ OUTPUT_DIR ?= /out
 OBJECT_DIR := /tmp/sims2-obj
 TARGET     ?= sims2
 SOURCE_DIR ?= src
+APP_TITLE   ?= The Sims 2 (Switch spike)
+APP_AUTHOR  ?= Owner TBD
+APP_VERSION ?= 0.1.0-spike
+APP_ICON    ?= assets/icon.jpg
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
 # The default app also links the guest_mem backend and the generated-code window exerciser.
 ifeq ($(SOURCE_DIR),src)
