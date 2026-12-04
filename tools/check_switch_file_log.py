@@ -37,7 +37,7 @@ static void fake_flush(void *ctx) {
 
 int main(void) {
     struct fake_fs fs = {0};
-    struct file_log_sink sink = { &fs, fake_write, fake_flush };
+    struct file_log_sink sink = { &fs, fake_write, fake_flush, NULL, NULL };
     struct file_log log;
 
     /* 0 lines */

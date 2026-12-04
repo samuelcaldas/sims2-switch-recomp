@@ -274,3 +274,9 @@ from the main checkout as independent copies (reflink when the filesystem suppor
 ```sh
 python3 tools/prepare_worktree.py --main-root /path/to/main --worktree .
 ```
+
+## Cache Policy
+
+Only `pass` verdicts are stored in the result cache (`tq_execute.is_cacheable`);
+`fail` (including `build-error`) and `not_run` results are never cached so
+environment fixes take effect immediately without `--no-cache`.

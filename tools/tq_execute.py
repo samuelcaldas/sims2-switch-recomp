@@ -121,6 +121,6 @@ def run_checked(context, job, probe, result):
 
 
 def is_cacheable(result, job):
-    if result["verdict"] == "not_run" or result["reason"] in UNCACHED_REASONS:
+    if result["verdict"] != "pass" or result["reason"] in UNCACHED_REASONS:
         return False
     return tq_kinds.is_cacheable(job["kind"], job["args"])

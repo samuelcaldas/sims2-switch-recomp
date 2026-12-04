@@ -10,6 +10,8 @@ struct file_log_sink {
     void *ctx;
     int (*write_fn)(void *ctx, const char *data, size_t len);
     void (*flush_fn)(void *ctx);
+    void (*lock_fn)(void *ctx);
+    void (*unlock_fn)(void *ctx);
 };
 
 struct file_log {

@@ -29,18 +29,24 @@ static void write_raw(struct file_log *log, const char *data, size_t len, int do
 
 void file_log_write(struct file_log *log, const char *line)
 {
-    if (!log || log->disabled || !line)
+    if (!log || !line)
         return;
-    size_t len = strlen(line);
-    size_t needed = len + 1;
-    if (log->written + needed > log->max_bytes) {
-        write_raw(log, TRUNC_LINE, sizeof(TRUNC_LINE) - 1, 1);
-        log->disabled = 1;
-        return;
+    if (log->sink && log->sink->lock_fn)
+        log->sink->lock_fn(log->sink->ctx);
+    if (!log->disabled) {
+        size_t len = strlen(line);
+        size_t needed = len + 1;
+        if (log->written + needed > log->max_bytes) {
+            write_raw(log, TRUNC_LINE, sizeof(TRUNC_LINE) - 1, 1);
+            log->disabled = 1;
+        } else {
+            write_raw(log, line, len, 0);
+            if (!log->disabled)
+                write_raw(log, "\n", 1, 1);
+        }
     }
-    write_raw(log, line, len, 0);
-    if (!log->disabled)
-        write_raw(log, "\n", 1, 1);
+    if (log->sink && log->sink->unlock_fn)
+        log->sink->unlock_fn(log->sink->ctx);
 }
 
 void file_log_close(struct file_log *log)
@@ -67,7 +73,7 @@ static void posix_flush(void *ctx)
     fsync(fileno(fp));
 }
 
-static const struct file_log_sink posix_sink = { NULL, posix_write, posix_flush };
+static const struct file_log_sink posix_sink = { NULL, posix_write, posix_flush, NULL, NULL };
 
 static void rotate_prev(const char *path)
 {

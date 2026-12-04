@@ -228,6 +228,8 @@ def watch(source, timeout, marker, clock=time.monotonic, soak=0):
 
 
 def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None):
+    if not Path(nro).is_file():
+        raise ValueError("NRO must be an existing regular file: %s" % nro)
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
     process = subprocess.Popen(docker_command(context, image, name, nro, keys, sdmc, archive),
