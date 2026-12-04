@@ -1,0 +1,90 @@
+# 0002 Switch M2 window facts
+
+Status: **spike record, not playable**. Date: 2026-12-04. Local only.
+Spec: [M2 spike design](../superpowers/specs/2026-12-04-switch-m2-spike-design.md). Plan:
+[M2 spike plan](../superpowers/plans/2026-12-04-switch-m2-spike.md).
+
+This ADR records the facts the M2 spike relies on, with their evidence marks. It claims no
+hardware result and no gameplay. Marks: **VERIFIED-HDR** (read in the pinned headers),
+**VERIFIED-SRC** (read in repo or libnx source), **VERIFIED-RECON** (primary doc read by the
+recon, not re-read), **VERIFIED-MEASURED** (measured by a command), **INFERRED** (reasoned, not
+checked), **UNVERIFIED** (not checked; must be verified before it is relied on).
+`tools/check_switch_m2_facts.py` checks the ADR keywords and the pinned libnx headers.
+
+## Fact table (spec findings 1-32)
+
+| # | Finding | Mark | Source |
+|---|---|---|---|
+| 1 | The name `virtmemReserve` is not declared in the pinned libnx. The API is `virtmemAddReservation(void *mem, size_t size)`, returning `VirtmemReservation *`, with `virtmemRemoveReservation` and `virtmemFindAslr`. `virtmemAddReservation` makes no svc call: it appends `[mem, mem+size)` to libnx's own list so libnx's allocator skips that range. It returns NULL unless `virtmemLock` is held by the caller. A non-NULL result proves nothing about kernel placement. | VERIFIED-HDR and VERIFIED-SRC | `reference/libnx/nx/include/switch/kernel/virtmem.h:26,54,61`; `reference/libnx/nx/source/kernel/virtmem.c:232-245`; grep for `virtmemReserve` in `reference/libnx/nx` found nothing |
+| 2 | `svcMapPhysicalMemory(void *address, u64 size)` and `svcUnmapPhysicalMemory(void *address, u64 size)` exist (`[3.0.0+]`). | VERIFIED-HDR | `svc.h:881,888` |
+| 3 | `InfoType_SystemResourceSizeTotal` exists (`[3.0.0+]`). No libnx source sets a SystemResource size, so the NRO's pool size is not controlled by the NRO. | VERIFIED-HDR (enum); VERIFIED-SRC (no setter found in `reference/libnx/nx`) | `svc.h:201`; grep |
+| 4 | Where the SystemResource size and address width come from. The most likely source is the host title's NPDM, not the NRO. | INFERRED | Not checked |
+| 5 | libnx reads the Alias region at startup and subtracts `AliasRegionExtraSize`. | VERIFIED-SRC | `reference/libnx/nx/source/kernel/virtmem.c:157-167` |
+| 6 | The 36-bit ASLR fallback ends at `0x1000000000`, below the window base `0x2000000000`. | VERIFIED-RECON | `virtmem.c` fallback (recon read) |
+| 7 | Whether `0x2000000000` lies inside the 39-bit ASLR region, and inside the Alias region, on the target firmware. | UNVERIFIED | No primary source read; switchbrew Memory_layout 2.0.0+ numbers not fetched |
+| 8 | `svcMapMemory` cannot back the window (2.0.0+ destination limited to the Stack region). | VERIFIED-RECON | switchbrew SVC page, fetched by recon; not re-read here |
+| 9 | `svcMapPhysicalMemory` can map pages at a chosen address only inside the Alias range, 4 KiB aligned, drawing SystemResource. | VERIFIED-RECON for the restrictions; UNVERIFIED that the Alias range reaches the window | switchbrew SVC page (recon) |
+| 10 | Whether a remapped page reads zero, and whether the default permission of mapped pages is RW. | UNVERIFIED | Not checked |
+| 11 | No svc maps a file. File views must become read-into-committed-pages copies. | INFERRED | Absence in `svc.h` list |
+| 12 | `svcSetMemoryPermission` cannot express RX or W-only and does not free backing. | VERIFIED-RECON (svc semantics); INFERRED (no page-discard svc) | recon |
+| 13 | `VOID_GUEST_BASE` is `#ifndef`-guarded (on aarch64). A Switch build can override it with `-D` without editing the shared header. | VERIFIED-HDR | `android/runtime/recomp_types.h:43-46` |
+| 14 | `ADDR(va)` is `(uintptr_t)(uint32_t)(va) + (uintptr_t)VOID_GUEST_BASE`, a compile-time constant. A runtime base needs a per-access global load and a header change. | VERIFIED-HDR | `recomp_types.h:290` |
+| 15 | The lifter tools (`tools/liftlib.py`, `tools/lift_sims2.py`) contain no literal `0x2000000000` and no `VOID_GUEST_BASE`. Several `tools/check_*.py` harnesses hard-code `0x2000000000` as a host test base. `generated/` now exists in the main checkout (finding 29); an embedded-literal grep of it is a Task 8 step. | VERIFIED-SRC (tools); UNVERIFIED (generated output literal grep) | grep of `tools/` |
+| 16 | Generated code uses GNU-compatible constructs (`__builtin_expect`, statement expressions, `__attribute__`, labels and goto, setjmp), with no x86 intrinsics or inline asm. GCC compilation of 3 real generated files succeeded (finding 30); the full set is not yet compiled. | VERIFIED-RECON (grep); VERIFIED-MEASURED (3 files); UNVERIFIED (full set) | recon grep of `recomp_types.h` and `recomp_sse_ext.h` |
+| 17 | The generated runtime uses no thread-local storage. | VERIFIED-RECON | grep of `android/runtime` and `memory.c` |
+| 18 | `switch/platform/page_pool.h` says the M2 backend drives `svcMapMemory`. That conflicts with finding 8. The comment must change to `svcMapPhysicalMemory`. | VERIFIED-HDR | `page_pool.h` lines 5-8 |
+| 19 | `android/host/guest_mem.h` declares `guest_mem_reset`. The M0-M1 plan's interface list omits it; the header is authoritative. | VERIFIED-HDR | `guest_mem.h` |
+| 20 | Runner exit codes: 0 marker, 2 invalid input, 3 timeout, 4 emulator exited without marker. `watch(process, timeout)` is a pure stream reader and can be tested with a fake process. | VERIFIED-SRC | `tools/run_switch_emulator.py:22-25,66-80` |
+| 21 | Exit 4 has never been reproduced end to end. | VERIFIED-SRC (ADR 0001 "Unverified") | `docs/adr/0001-switch-emulator-acceptance.md` |
+| 22 | The current NRO prints `SIMS2_SWITCH_BOOT_OK` from `main()` before any window code runs, so it proves boot and the SVC log channel only. | VERIFIED-SRC | `switch/src/main.c` |
+| 23 | The emulator runs in Ryujinx `SoftwarePageTable` mode. Its svc fidelity (`svcMapPhysicalMemory`, virtmem placement, ASLR, `0x2000000000`) is unverified. | VERIFIED-SRC (mode); UNVERIFIED (fidelity) | ADR 0001; `tools/run_switch_emulator.py` |
+| 24 | `reference/libnx` is pinned at `7644c9b2`, which is tag `v4.12.0` in the main checkout (`git describe --tags`). The earlier recon reading of `v4.10.0-12` is not reproduced here; it is treated as a checkout or tag artifact (INFERRED). The worktree's `reference/libnx` is not initialised; it is a committed submodule already approved and merged to main, so initialising it in the worktree needs no new approval. | VERIFIED-SRC (pin and tag); INFERRED (cause of the earlier reading) | `dependencies.json`; `git -C reference/libnx describe --tags` |
+| 25 | `reference/mojoshader` is not initialised in the main checkout. Its 25 dependent files are an M3 concern, not M2. | VERIFIED-SRC | `git submodule status` (leading `-`) |
+| 26 | Compile recon: 37 of 77 host and render sources compile clean with stub headers; 40 fail on POSIX, dl, signal, unwind, Android, Vulkan and Linux-only APIs. Those counts are the M3 backlog. | VERIFIED-RECON (stub run, no link) | recon logs in `/tmp/switch-m2-recon-compile` (ephemeral, not committed) |
+| 27 | The M2 slice does not compile or link `android/host` or `android/render`; the host runtime globals and functions that generated code needs are provided as stubs (Task 11). | VERIFIED-SRC (scope of the plan) | plan Tasks 1-14 |
+| 28 | The owner supplied the original EXE and `ijl15.dll` (`original/Sims2EP9.exe`, SHA-256 verified); the lifter has produced `generated/` from them. M2 never reads the EXE itself. | VERIFIED-RECON | owner-supplied, hashes checked by the controller |
+| 29 | `generated/` in the main checkout: 434 `.c` files in `sims2-x86` (~489 MB), plus `dispatch/` (3.8 MB) and `ijl15-x86/` (8.6 MB); 519 MB total; local and git-ignored. | VERIFIED-MEASURED | `/tmp/switch-gen-measure/REPORT.md` (ephemeral) |
+| 30 | devkitA64 GCC 15.2.0 compiled 3 sampled real generated files (150 KB, 1.1 MB, 2.7 MB) with no errors and no clang-isms, using the Android `GENERATED_FLAGS` translated for GCC (`-fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno -fvisibility=hidden -ffunction-sections -O2 -w -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY -Iandroid/runtime` plus `-fPIE -mtp=soft -march=armv8-a+crc+crypto -mtune=cortex-a57 -specs=switch.specs -D__SWITCH__`). Undefined symbols seen: `sub_*`, host globals (`g_m g_x87 g_fp_bias g_icall_trace g_icall_from recomp_yield_hook`), `void_lift_trap`, `void_resolve`, `memset`. | VERIFIED-MEASURED (3 of 434 files) | same report, `run.sh` |
+| 31 | Full build estimate: ~3400 CPU-s (~5 min on 16 cores, ~10 GB RAM at 16 jobs); `.text` ~110-125 MB; data and bss ~5 MB. | INFERRED (extrapolated from 3 samples) | same report |
+| 32 | AArch64 direct branches reach +-128 MB, so a ~125 MB `.text` may need linker veneers; not tested. An NRO this large is plausible only in application / title-takeover mode (nx-hbloader v2.0.0 ~3.2 GB; library applet ~442 MB), and code size counts against application memory. | INFERRED; UNVERIFIED (veneers, loader limits) | not checked |
+
+## Contract conformance
+
+`android/host/guest_mem.h` declares `guest_mem_reset`, and says reset returns the memory to the
+host. The Switch backend conforms: reset is **decommit then recommit** of the range
+(`svcUnmapPhysicalMemory` then `svcMapPhysicalMemory`), so the pages are returned to the host and
+come back zero-filled by the backend's own memset (it does not rely on zero-on-remap, finding 10).
+There is no contract deviation.
+
+The NOT approved fallback is a written deviation: reset = zero-fill, the pages stay mapped, and the
+memory is NOT returned to the host. It needs owner approval before M2 is declared a pass. It is not
+used.
+
+## Backend decisions
+
+- A `commit` of size 0 returns -1 with `EINVAL`. The header does not specify this case, so the
+  backend picks the fail-fast reading.
+- The window is virtual only; only demand-committed pages draw physical memory.
+- Placement claims come only from `svcMapPhysicalMemory` success and the probe's region values,
+  never from `virtmemAddReservation` (finding 1).
+
+## Unverified before GO
+
+| Finding | What is unverified | Checked by |
+|---|---|---|
+| 4 | SystemResource size and address width source (likely the host title's NPDM) | Task 3 (probe reports the value), Task 13 (hardware) |
+| 7 | `0x2000000000` inside the 39-bit ASLR and Alias regions on target firmware | Task 3 (placement validator and probe), Task 13 (hardware) |
+| 9 | Alias range reaches the window for `svcMapPhysicalMemory` | Task 3 (probe), Task 13 (hardware) |
+| 10 | Remapped pages read zero; default permission of mapped pages | Task 3 (probe permission report), Task 12 (emulator, EMULATOR-ONLY), Task 13 (hardware) |
+| 32 | Linker veneers for ~125 MB `.text`, loader limits in title takeover | Task 11 (link), Task 13 (hardware) |
+
+Note: Tasks 3, 11, 12 and 13 are the plan's tasks. No emulator result is a hardware result; a NOT
+RUN emulator row keeps this check red.
+
+## Generated build measurements
+
+Pending (Task 8). Nothing measured yet.
+
+## Link results
+
+Pending (Task 11). Nothing linked yet.
