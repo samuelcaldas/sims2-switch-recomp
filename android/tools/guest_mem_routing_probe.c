@@ -114,6 +114,14 @@ static void file_views(void)
     expect("private view write stays private", MEM8(view) == FILE_BYTE && file_byte(fd) == WRITTEN_BYTE);
     expect("unmap private view", void_vm_unmap_file(view));
     view = void_vm_map_file(fd, 0, FILE_SIZE, 1, 1);
+#if !VOID_GUEST_SEGMENTED
+    /* As Win32 and the 16 KiB path: a view is not decommitted, only unmapped. */
+    last_error = 0;
+    int refused = view && !void_vm_free(view, GUEST_PAGE, MEM_DECOMMIT_);
+    expect("view decommit refused", refused && last_error == ERROR_INVALID_ADDRESS_);
+    expect("refused view decommit keeps view", refused && !faults(view, 1) && MEM8(view) == WRITTEN_BYTE &&
+        file_byte(fd) == WRITTEN_BYTE);
+#endif
     int decommitted = view && void_vm_free(view, GUEST_PAGE, MEM_DECOMMIT_);
     int recommitted = decommitted && void_vm_alloc(view, GUEST_PAGE, MEM_COMMIT_, PAGE_READWRITE_) == view;
     /* Informational: decommitting a file view has no Win32 equivalent. */

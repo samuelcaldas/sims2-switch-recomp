@@ -78,6 +78,7 @@ static uint32_t host_page = GUEST_PAGE;
  * anonymous commits remain demand-zero without touching their data pages. */
 #define RESERVED_DIRTY 0xFFFFu
 #define HOST_OWNED 3u
+#define VIEW_GRANULE 2u               /* granule_used of a mapped file view's base */
 
 #if VOID_GUEST_SEGMENTED
 static const struct { uint32_t base, size; } image_holds[] = {
@@ -600,14 +601,14 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
         for (uint32_t p = first; p <= last; ++p) {
             if (page_state[p] == ST_FREE) { pthread_mutex_unlock(&vm_lock); void_set_last_error(ERROR_INVALID_ADDRESS_); return 0; }
         }
+        /* A mapped view is released by UnmapViewOfFile; decommitting it
+         * cannot be emulated by zeroing a shared file on recommit. */
+        for (uint32_t p = first; p <= last; ++p) if (granule_used[page_alloc[p]] == VIEW_GRANULE) {
+            pthread_mutex_unlock(&vm_lock);
+            void_set_last_error(ERROR_INVALID_ADDRESS_);
+            return 0;
+        }
         if (host_page > GUEST_PAGE) {
-            /* A mapped view is released by UnmapViewOfFile; decommitting it
-             * cannot be emulated by zeroing a shared file on recommit. */
-            for (uint32_t p = first; p <= last; ++p) if (granule_used[page_alloc[p]] == 2) {
-                pthread_mutex_unlock(&vm_lock);
-                void_set_last_error(ERROR_INVALID_ADDRESS_);
-                return 0;
-            }
             if (!host_protect_range(first, last, ST_RESERVE, 0)) {
                 pthread_mutex_unlock(&vm_lock);
                 void_set_last_error(ERROR_INVALID_PARAMETER_);
@@ -750,7 +751,13 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
     }
     alloc_file_backed[base >> 16] = 1;
     set_pages(base >> 12, span >> 12, ST_COMMIT, (uint16_t)(writable ? PAGE_READWRITE_ : PAGE_READONLY_), base >> 12);
-    if (host_page > GUEST_PAGE) granule_used[base >> 16] = 2;
+    /* guest_mem_decommit remaps anonymous memory, so views must refuse decommit
+     * wherever it is used; ARM32 4 KiB decommit keeps the view (madvise). */
+#if VOID_GUEST_SEGMENTED
+    if (host_page > GUEST_PAGE) granule_used[base >> 16] = VIEW_GRANULE;
+#else
+    granule_used[base >> 16] = VIEW_GRANULE;
+#endif
     pthread_mutex_unlock(&vm_lock);
     return base;
 }
