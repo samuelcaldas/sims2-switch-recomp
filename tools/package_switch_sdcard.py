@@ -1,34 +1,40 @@
 """Stage a Nintendo Switch SD card skeleton for the hardware gate (never touches real SD)."""
 import argparse
 import hashlib
+import re
 import shutil
 import sys
 from pathlib import Path
 
-DEFAULT_INI = """\
-; The Sims 2 Switch Hardware Gate Configuration (sdmc:/switch/sims2/sims2.ini)
-; Edit paths/options below before launching via title takeover.
-[paths]
-game_zip = sdmc:/switch/sims2/game/The-Sims-2-apkvision.zip
-game_index = sdmc:/switch/sims2/game/game.zmi
-userdata = sdmc:/switch/sims2/userdata
-logs = sdmc:/switch/sims2/logs
-
-[display]
-width = 1280
-height = 720
-"""
+ROOT = Path(__file__).resolve().parent.parent
+INI_SOURCE = ROOT / "switch" / "launcher" / "ini_parse.c"
+STRING_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 README_TEXT = """\
-The Sims 2 Switch Hardware Gate Staging Kit
-==========================================
-1. Copy the contents of this staging folder to the root of your exFAT SD card
-   (so sdmc:/switch/sims2/sims2_m3.nro is present).
-2. Place your own game data zip at sdmc:/switch/sims2/game/ and generate/copy
-   game.zmi if required.
-3. Launch via title takeover (hold R while launching a game, NOT applet mode).
-4. Inspect sdmc:/switch/sims2/logs/ and sims2-status.txt after exit.
+The Sims 2 Switch Hardware Gate Staging Kit (spike, not playable)
+================================================================
+1. Copy the switch/sims2 folder of this staging tree to the root of your exFAT SD
+   card, so sdmc:/switch/sims2/sims2_m3.nro exists.
+2. Put your own stored game ZIP at sdmc:/switch/sims2/game.zip and its index at
+   sdmc:/switch/sims2/game/game.zmi (build it with
+   python3 -I tools/build_switch_zip_index.py --zip <ZIP> --out <DIR>/game.zmi).
+   Put Sims2EP9.exe and ijl15.dll where docs/sot/switch.md says.
+3. sims2.ini here already has data = zip; edit it only if you know why.
+4. Launch via title takeover (not applet mode). After exit, read
+   sdmc:/switch/sims2/sims2-status.txt. No log directory is verified yet; the SIMS2_SWITCH_*
+   markers go through svcOutputDebugString, which needs an emulator or a debugger to read.
 """
+
+
+def default_ini_text():
+    """The app's own default ini (single source: switch/launcher/ini_parse.c) with data = zip."""
+    source = INI_SOURCE.read_text(encoding="utf-8")
+    literal = source.split("launcher_default_ini[] =")[1].split(";\n")[0]
+    parts = STRING_LITERAL.findall(literal)
+    text = "".join(bytes(part, "utf-8").decode("unicode_escape") for part in parts)
+    if "data = folder" not in text:
+        raise SystemExit("ERROR: launcher default ini no longer has 'data = folder'; update the kit")
+    return text.replace("data = folder", "data = zip")
 
 
 def sha256_file(path):
@@ -57,16 +63,15 @@ def main(argv=None):
 
     base = args.out / "switch" / "sims2"
     (base / "game").mkdir(parents=True, exist_ok=True)
-    (base / "logs").mkdir(parents=True, exist_ok=True)
     (base / "userdata").mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(args.nro, base / "sims2_m3.nro")
-    (base / "sims2.ini").write_text(DEFAULT_INI, encoding="utf-8")
+    (base / "sims2.ini").write_text(default_ini_text(), encoding="utf-8")
     (base / "README.txt").write_text(README_TEXT, encoding="utf-8")
 
     if args.game_zip is not None and args.include_private:
         print("WARNING: staging private game zip; DO NOT redistribute this staging tree", file=sys.stderr)
-        shutil.copy2(args.game_zip, base / "game" / args.game_zip.name)
+        shutil.copy2(args.game_zip, base / "game.zip")
 
     manifest_lines = []
     for item in sorted(base.rglob("*")):
