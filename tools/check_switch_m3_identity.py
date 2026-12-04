@@ -8,6 +8,7 @@ temporary directory shared by both sides. A file that cannot be preprocessed is 
 The Android NDK identity is never claimed: it is always reported NOT RUN.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -58,6 +59,17 @@ def export_base(base, folder):
     if archive.returncode != 0:
         raise PreprocessError("git archive %s failed" % base)
     subprocess.run(["tar", "-x", "-C", str(folder)], input=archive.stdout, check=True)
+    overlay_submodule(folder)
+
+
+def overlay_submodule(folder):
+    """git archive skips submodule contents; MojoShader is not edited here, so both sides use the working tree copy."""
+    target = Path(folder) / "reference/mojoshader"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_dir() and not target.is_symlink() and not any(target.iterdir()):
+        target.rmdir()   # git archive leaves an empty directory for the submodule
+    if not target.exists():
+        target.symlink_to(REPO_ROOT / "reference/mojoshader")
 
 
 def preprocess(source, cwd, stub_dir):
@@ -65,7 +77,7 @@ def preprocess(source, cwd, stub_dir):
     stubbed = []
     for _ in range(MAX_STUBS):
         done = subprocess.run(["cc", *PREPROCESS_FLAGS, "-I" + str(stub_dir), source], cwd=cwd,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
         if done.returncode == 0:
             return done.stdout, stubbed
         missing = MISSING_HEADER.search(done.stderr)
@@ -124,6 +136,22 @@ class IdentityTests(unittest.TestCase):
             verdict, _ = compare_file("bad.c", folder, folder)
         self.assertEqual(verdict, "skipped")
         self.assertEqual(1, 1 if verdict != "same" else 0)
+
+    def test_missing_header_is_stubbed_in_any_locale(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as stubs:
+            (Path(folder) / "a.c").write_text('#include <nothere.h>\nint x;\n')
+            previous = os.environ.get("LC_ALL")
+            os.environ["LC_ALL"] = "pt_BR.UTF-8"
+            try:
+                _, stubbed = preprocess("a.c", folder, stubs)
+            finally:
+                os.environ.pop("LC_ALL") if previous is None else os.environ.update(LC_ALL=previous)
+        self.assertEqual(stubbed, ["nothere.h"])
+
+    def test_submodule_sources_come_from_the_working_tree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            overlay_submodule(folder)
+            self.assertTrue((Path(folder) / "reference/mojoshader/mojoshader.h").is_file())
 
 
 def main():
