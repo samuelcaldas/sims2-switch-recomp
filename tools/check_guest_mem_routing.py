@@ -131,7 +131,7 @@ def build_arm(program, work):
     output = work / (program.stem + '.arm')
     subprocess.run(['arm-linux-gnueabi-ld', '-static', '-o', str(output), str(ARM_LIBC / 'crt1.o'),
                     str(ARM_LIBC / 'crti.o'), str(ARM_GCC / 'crtbeginT.o'), *objects, '-L' + str(ARM_GCC),
-                    '-L' + str(ARM_LIBC), '--start-group', '-lc', '-lgcc', '-lgcc_eh', '-lm', '--end-group',
+                    '-L' + str(ARM_LIBC), '--start-group', '-lc', '-lgcc', '-lgcc_eh', '-latomic', '-lm', '--end-group',
                     str(ARM_GCC / 'crtend.o'), str(ARM_LIBC / 'crtn.o')], check=True)
     return output
 
