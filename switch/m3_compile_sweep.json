@@ -87,5 +87,7 @@
  "switch/runtime/switch_exception.c": "pass",
  "switch/runtime/switch_milestone.c": "pass",
  "switch/runtime/switch_platform.c": "pass",
+ "switch/runtime/switch_trace.c": "pass",
+ "switch/runtime/switch_trace_query.c": "pass",
  "switch/runtime/switch_zipmount_stub.c": "pass"
 }
