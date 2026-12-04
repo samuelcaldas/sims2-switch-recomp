@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Android NDK r27c (27.2.12479018) from official Google repository.
 ARG NDK_URL=https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
-ARG NDK_SHA256=59c2f6dc96743b5daf5c526b36c7706d837f2f2b0d8a8d8d0a27a0b6c4a4e21a
+ARG NDK_SHA256=59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc
 RUN curl -fsSL "${NDK_URL}" -o /tmp/ndk.zip \
     && echo "${NDK_SHA256}  /tmp/ndk.zip" | sha256sum -c - \
     && unzip -q /tmp/ndk.zip -d /opt \
