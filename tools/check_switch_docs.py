@@ -16,7 +16,7 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
                   "2026-12-04-switch-m3-host-runtime.md",
                   "2026-12-04-switch-m3-host-runtime-design.md",
-                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md")
+                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md", "sot/test-queue.md")
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"
 ADR_INDEX_REQUIRED = ("0002-switch-m2-window-facts.md", "0003-switch-m2-hardware-gate.md",
                       "0004-switch-m3-host-runtime-facts.md")
@@ -28,7 +28,9 @@ SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
                 # M2 spike status labels.
                 "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER",
                 # M3 status labels.
-                "M3 spike, not playable", "--sdmc", "chunk", "Android NDK identity: NOT RUN")
+                "M3 spike, not playable", "--sdmc", "chunk", "Android NDK identity: NOT RUN",
+                # Test queue pointer and daemon start command.
+                "test-queue.md", "tools/tq.py ensure-daemon")
 # Phrases that were true before M3 and must not survive in the source of truth.
 SOT_FORBIDDEN = ("NOT RUN (owner keys not supplied)", "is not a runnable image",
                  "one handle per page", "no Switch backend yet", "not yet wired to libnx")

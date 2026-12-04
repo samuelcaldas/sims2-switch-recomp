@@ -116,6 +116,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | Platform header / guards | `python3 tools/check_platform_header.py`, `python3 tools/check_platform_guards.py` |
 | guest_mem and routing | `python3 tools/check_guest_mem.py`, `python3 tools/check_guest_mem_routing.py` |
 | page_pool | `python3 tools/check_page_pool.py` |
+| Test queue worker (host) | `python3 tools/check_tq.py` |
 | M2 window facts vs pinned libnx | `python3 tools/check_switch_m2_facts.py` |
 | M2 placement and Switch guest_mem (host) | `python3 tools/check_guest_mem_placement.py`, `python3 tools/check_guest_mem_switch.py` |
 | M2 svc adapter and platform compile (Docker) | `python3 tools/check_switch_m2_compile.py` |
@@ -193,6 +194,13 @@ JNI-equivalent entries are **not yet "used"** by gameplay. Real touch input, con
 swkbd were not exercised (the emulator injected no input: `touches=0 buttons=0x0`). UNVERIFIED:
 swkbd inside the homebrew takeover, touch density, fling curve, acceleration and pointer constants,
 and the neighbourhood-recovery adapters on the emulator (host-tested only).
+
+## Test queue
+Slow jobs (Docker builds, emulator runs, check suites) are meant to go through the test queue
+([test-queue.md](test-queue.md)) so they run one at a time, identical runs are cached and agents read a
+pre-processed JSON result instead of raw logs. Start the worker with
+`python3 tools/tq.py ensure-daemon`, then `python3 tools/tq.py submit KIND --arg KEY=VALUE --wait 300`.
+Emulator results stay EMULATOR-ONLY and a job that did not run is NOT RUN, never a pass.
 
 ## Known gaps (NOT verified)
 - Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view
