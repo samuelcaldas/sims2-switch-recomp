@@ -282,3 +282,19 @@ and reading back the report. Emulator evidence is EMULATOR-ONLY.
 - **Test Queue:** `tools/tq.py` (protocol in `docs/sot/test-queue.md`) serializes Docker builds, emulator runs, and `check_switch_all.py`.
 - **Worktree helper and Android env:** `tools/prepare_worktree.py` seeds Switch object caches (independent copies, never hardlinks) and submodules into new worktrees; `docker/android-verify` pins the Android NDK r27c verification image (task 02).
 - **Emulator debug tools (task 06, ADR 0008):** `tools/run_switch_emulator.py --out DIR --input-script FILE` and `tools/switch_symbolize.py` (map-file symbolization of `SIMS2_SWITCH_STOP` offsets). Screenshot capture is NOT included (owner approval pending).
+
+## SDMC File Log (`switch/launcher/file_log.c/.h`) — WIRED (launcher)
+
+Wired in `switch/launcher/startup_libnx.c` (`launcher_startup` + `emit`): when
+`[debug] log = true` in `sims2.ini`, every `SIMS2_SWITCH_*` marker emitted by the
+launcher is mirrored to `sdmc:/switch/sims2/sims2-log.txt` (rotating the
+previous run's log to `sims2-log.prev.txt`, `fflush` + `fsync` per marker line
+only, capped at 1 MiB with `LOG TRUNCATED`, non-fatal on write failure).
+Host-tested in `tools/check_switch_file_log.py`; hardware/emulator verification
+is **UNVERIFIED** (pendrive with game zip unplugged).
+
+**Limit:** only markers emitted by the launcher are mirrored. Runtime markers
+(`SIMS2_SWITCH_BOOT_OK`, `SIMS2_SWITCH_FIRST_PRESENT`, emitted from
+`switch/runtime/switch_milestone.c` and the M3 code) are NOT in the file yet, so
+a console run cannot yet show whether the game reached its first present from
+the log alone.

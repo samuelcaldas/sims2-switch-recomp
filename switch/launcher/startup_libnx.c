@@ -2,13 +2,18 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <switch.h>
+#include "file_log.h"
 #include "file_system_posix.h"
 #include "startup_libnx.h"
 #include "status_report.h"
 
+static struct file_log g_file_log;
+
 static void emit(const char *line)
 {
     svcOutputDebugString(line, strlen(line));
+    if (strncmp(line, "SIMS2_SWITCH_", 13) == 0)
+        file_log_write(&g_file_log, line);
 }
 
 static void report_configuration(const struct launcher_preflight *result)
@@ -64,9 +69,14 @@ bool launcher_startup(struct launcher_config *config)
     struct file_system files = file_system_posix_table(&posix);
     bool ready = launcher_prepare(&files, LAUNCHER_GAME_ROOT, LAUNCHER_GAME_ARCHIVE,
                                  LAUNCHER_GAME_INDEX, &result);
+    if (result.config.log)
+        (void)file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH);
     report_configuration(&result);
-    if (!ready)
-        return startup_failed(&files, &result);
+    if (!ready) {
+        bool ok = startup_failed(&files, &result);
+        file_log_close(&g_file_log);
+        return ok;
+    }
     *config = result.config;
     return true;
 }
