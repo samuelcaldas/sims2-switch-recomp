@@ -30,3 +30,14 @@ and `tools/build_android.py` targets Windows-hosted NDK paths.
 | `check_vm_host_pages.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
 | `check_signal_chain.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
 | `check_platform_guards.py` (identity) | SKIPPED | Needs ARM64 NDK target compile |
+
+## Results (VERIFIED in `sims2-android-verify:latest` via `tools/run_android_verify.py`)
+
+| Check | Status | Notes |
+| --- | --- | --- |
+| `tools/check_zig_build.py` | PASS | `PASS: debug policy, unchanged compiler flags, process exclusion, crash release, two slots` |
+| `tools/check_guest_mem_routing.py` | PASS on `main`; FAIL in a fresh worktree | On `main`: `guest_mem routing checks passed`. In a fresh worktree it stops at `dlmalloc missing: git submodule update --init reference/dlmalloc && python3 tools/prepare_dependencies.py dlmalloc` (uninitialised submodule, an environment gap, not a `memory.c` defect). An earlier version of this table reported the preceding success line of the same run as the failure reason; `run_android_verify.py` now takes the reason from stderr on failure. |
+| `tools/check_platform_guards.py` | PASS | `PASS` |
+| `tools/check_memory_metadata.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
+| `tools/check_vm_host_pages.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
+| `tools/check_signal_chain.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
