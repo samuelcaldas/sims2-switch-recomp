@@ -19,6 +19,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 import switch_toolchain  # noqa: E402
+import tq_smoke_cli  # noqa: E402
 from tq_paths import main_checkout  # noqa: E402
 
 TQ = [sys.executable, str(TOOLS / "tq.py")]
@@ -45,7 +46,8 @@ def tq(environment, *arguments):
 
 
 def queue_environment(directory):
-    return dict(os.environ, TQ_ROOT=str(directory), TQ_MAX_LOAD="1000")
+    # TQ_MAIN_CHECKOUT: the smoke daemon must run this tree's code, not the main checkout's older tq.py.
+    return dict(os.environ, TQ_ROOT=str(directory), TQ_MAX_LOAD="1000", TQ_MAIN_CHECKOUT=str(ROOT))
 
 
 def stop_daemon(environment, pid):
@@ -109,6 +111,14 @@ def smoke_recovery(environment, directory):
         stop_daemon(environment, tq(environment, "status")[1]["daemon"])
 
 
+def smoke_cli_files(base):
+    work, home = Path(base) / "cli-repo", Path(base) / "cli-home"
+    work.mkdir()
+    home.mkdir()
+    tq_smoke_cli.smoke_cli_commands(expect, work, home, dict(os.environ, TQ_ROOT=str(work / "queue")))
+    print("cli commands OK (install-local --cli, print-config, install-service print only)")
+
+
 def emulator_skip_reason(directory):
     try:
         switch_toolchain.require_docker(os.environ.get("SIMS2_DOCKER_CONTEXT", switch_toolchain.DEFAULT_CONTEXT))
@@ -143,6 +153,7 @@ def main():
                            ("recovery", smoke_recovery)):
             directory = Path(base) / name
             step(queue_environment(directory), directory)
+        smoke_cli_files(base)
     print("test queue OK")
 
 
