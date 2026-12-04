@@ -1,6 +1,6 @@
 # Nintendo Switch launcher and mode profiles — design
 
-Status: **draft, awaiting approval**. Date: 2026-12-03.
+Status: **draft, owner answered open questions (2026-12-03); awaiting final approval**. Date: 2026-12-03.
 Parent spec: `2026-12-03-nintendo-switch-port-design.md` (this is its M4/M5 front end).
 Do not implement before the parent's M2 spike (guest memory) and M3 (EGL/GLES first frame) have results.
 
@@ -44,9 +44,9 @@ generations and a clean-session guard; settings read by the game through `sims2_
 | Update check | Removed; updates ship as a new `.nro`. |
 | Cleanup | Kept: lists cache/backups sizes with a confirm step. |
 | Backup/restore | Kept: SD file copy, two generations, clean-session guard, same rules as Android. |
-| Languages | Default from `setGetSystemLanguage`; manual override; the 21 game languages stay, launcher UI starts with en, pt-BR and the game's most-used set (open question). |
+| Languages | Default from `setGetSystemLanguage`; manual override; the 21 game languages stay, launcher UI languages: en, pt-BR, es, fr, de, ru, pl. |
 | Performance HUD | Kept, off by default, toggle in settings and a controller shortcut. |
-| Theme | Reuse accent/background colours from `android/port.json` via a generated constants header. |
+| Theme | Reuse the `android/port.json` tokens via a generated constants header; see Visual identity. |
 
 ## Handheld vs docked
 - Detect with `appletGetOperationMode()` at start and `AppletHookType_OnOperationMode` while running.
@@ -102,12 +102,30 @@ wrong-hash files, backup rotation with a failed session, mode-change transition 
 (handheld->docked->handheld, repeated events idempotent). Emulator smoke (per parent ADR) checks the
 boot marker and a mode-switch script if the emulator can fake docked mode (unverified).
 
-## Open questions for the owner
-- Which launcher UI languages for v1 (the game has 21; proposal: en, pt-BR, es, fr, de, ru, pl)?
-- Is a settings sheet per mode enough, or should "same for both" be an option?
-- Should the docked pointer mode support gyro or touch-pad-style stick acceleration?
-- Launcher visuals: match Android's green theme, or a plainer Switch-style look for v1?
+## Decisions by the owner
+1. Launcher UI languages v1: **en, pt-BR, es, fr, de, ru, pl** (proposal approved). The game keeps its 21 languages.
+2. **One profile sheet per mode is enough**; no "same for both" option.
+3. Docked pointer mode: **no gyro**; analog sticks only, with **acceleration** (speed ramps with stick deflection and hold time; curve and constants are the builder's, tuned in M5, covered by host tests).
+4. Visual identity **follows The Sims 2's look**.
+
+## Visual identity (research and calls)
+Research summary: web sources are thin. They agree the TS2 interface is a deep blue scheme (shared by The Sims 1-3,
+dropped in The Sims 4), with the green plumbob diamond as the brand mark; no reliable source names the UI font, and the
+original assets are proprietary. The port's own `android/port.json` theme already encodes this identity:
+background gradient `#102544` -> `#07172E`, accent `#74D84F`, accent dark `#327F29`, primary fill `#173923`.
+- Reuse those exact tokens (generated into a constants header from `android/port.json`, single source of truth).
+- Draw the plumbob as a procedural vector (faceted diamond, green); do **not** ship or extract EA artwork, logos or the
+  game's font; no assets from the user's game files are read by the launcher.
+- Typeface: an open-licensed sans (e.g. Noto Sans / Open Sans, license recorded in `dependencies.json` and notices) with
+  CJK/Thai coverage deferred to the languages actually shipped; claim no equivalence to the original font.
+- Controller focus uses the green accent; large hit targets for handheld touch; legible at 720p handheld and 1080p docked.
+- Honest limit: this is "TS2-inspired", not a pixel match; a closer match needs owner-supplied reference screenshots.
+
+Sources: [TS2 UI Mock-Ups](https://direct.modthesims.info/d/666110/ts2-ui-mock-ups.html),
+[Wood UserInterface mod page](https://modthesims.info/d/221492/),
+[Sims 2 logo notes](https://www.designyourway.net/blog/sims-logo/),
+[EA forum: TS2 loading screen aesthetics](https://forums.ea.com/discussions/the-sims-2-en/suggestion-for-improving-the-aesthetics-of-the-loadingstartup-screen-in-ts2/11907569).
 
 ## Left to the builder
 UI library choice (own widgets vs vendored), JSON parser, exact widget layout, controller shortcut map,
-and the numeric defaults of each profile after M5 measurements.
+stick acceleration curve, and the numeric defaults of each profile after M5 measurements.
