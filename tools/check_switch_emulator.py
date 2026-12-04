@@ -223,6 +223,31 @@ def check_sdmc_command_and_script():
     assert command[-1] == script
 
 
+def check_zip_mount():
+    import run_switch_emulator as runner
+    nro, keys, sdmc, archive = Path("/tmp/a.nro"), Path("/tmp/k"), Path("/tmp/sd"), Path("/tmp/game.zip")
+    without = runner.docker_command("c", "i", "n", nro, keys, sdmc=sdmc)
+    assert not [arg for arg in without if "sdmc-zip" in arg], "zip mounted without --zip"
+    command = runner.docker_command("c", "i", "n", nro, keys, sdmc=sdmc, archive=archive)
+    mounts = [arg for arg in command if arg.endswith(":/sdmc-zip/game.zip:ro")]
+    assert mounts == ["/tmp/game.zip:/sdmc-zip/game.zip:ro"], mounts
+    script = command[-1]
+    assert "ln -s /sdmc-zip/game.zip /tmp/ryu/sdcard/switch/sims2/game.zip" in script
+    assert script.index("sdmc-zip") < script.index("exec Ryujinx")
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        good = root / "game.zip"
+        good.write_bytes(b"PK")
+        make_sdmc(root, "withindex")
+        (root / "withindex" / runner.ZIP_INDEX).write_bytes(b"ZMI1")
+        runner.validate_zip(good, root / "withindex")
+        expect_value_error("zip without index", lambda: runner.validate_zip(good, make_sdmc(root, "noindex")))
+        expect_value_error("missing zip", lambda: runner.validate_zip(root / "absent.zip", root / "withindex"))
+        link = root / "link.zip"
+        link.symlink_to(good)
+        expect_value_error("symlinked zip", lambda: runner.validate_zip(link, root / "withindex"))
+
+
 def check_runner_never_reads_files():
     source = RUNNER.read_text()
     assert len(re.findall(r"(?<![\w.])open\(", source)) == 1, "runner must open only the log file"
@@ -238,6 +263,7 @@ def main():
     check_soak()
     check_log_tee()
     check_sdmc_command_and_script()
+    check_zip_mount()
     check_runner_never_reads_files()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")
