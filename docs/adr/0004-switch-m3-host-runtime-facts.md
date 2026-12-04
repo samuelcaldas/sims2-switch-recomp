@@ -91,6 +91,35 @@ Task 0 probes, run 2026-12-04 on base eb2fd61, nothing committed. Mark: VERIFIED
   Only a benign `_GNU_SOURCE redefined` warning appears for host files.
 - No owner input was needed; Tasks 6 and 11a may start.
 
+## Memory paths
+
+Task 4. Which `android/host/memory.c` paths are compiled and called on aarch64 Switch
+(`VOID_GUEST_SEGMENTED 0`, selected by `recomp_types.h` for `__aarch64__`).
+
+| Function (`memory.c`) | Compiled on aarch64 | Reaches host mapping calls | Mark |
+|---|---|---|---|
+| `host_map_new` (raw `mmap`, `MAP_FIXED_NOREPLACE`) | no (segmented ARM32 only) | none: not in the preprocessed output | VERIFIED-MEASURED (preprocess) |
+| `guest_protect`, `guest_discard`, `guest_release`, `guest_map_view`, `guest_zero_pages` (raw variants) | no (segmented ARM32 only) | none | VERIFIED-MEASURED |
+| `guest_protect`, `guest_discard`, `guest_release`, `guest_map_view`, `guest_zero_pages` (non-segmented block) | yes | `guest_mem_commit`, `guest_mem_decommit`, `guest_mem_map_file`, `guest_mem_reset` only | VERIFIED-SRC |
+| any call of `mmap`, `munmap`, `mprotect`, `madvise` in preprocessed `memory.c` | host preprocess (x86_64 desktop) and `aarch64-none-elf-gcc -E -D__SWITCH__` in `sims2-switch-toolchain`: 0 calls | `tools/check_switch_m3_memory_paths.py` PASS | VERIFIED-MEASURED |
+
+`tools/check_guest_mem_routing.py` scans the source text of `memory.c` (outside
+`GUEST_MEM_SEGMENTED_BEGIN/END` regions inside `#if VOID_GUEST_SEGMENTED`) and builds the host
+programs; it does not preprocess for aarch64. The new check complements it on the preprocessed text.
+No guarded edit of `memory.c` is needed, so Task 7 may reject `MAP_FIXED` once this check stays green.
+The aarch64 preprocess uses empty stand-ins for `sys/mman.h` and `sys/prctl.h` (newlib lacks them until
+the `switch/compat` headers exist); the real headers take precedence once present.
+
+Backend decisions (Task 4, `switch/platform/guest_mem_switch.c`):
+
+- Re-commit of already committed pages keeps their contents and makes no port call; only new pages are
+  mapped and zero-filled. A later failure undoes only the runs this call mapped.
+- Horizon pages stay read-write: no fault handler, no hardware protection. `GUEST_MEM_NONE`, `R` and `RW`
+  are accepted; `RX` and `RWX` stay `ENOTSUP` (`host_prot` maps execute to read).
+- `guest_mem_map_file` supports private views only (`shared != 0` is `EINVAL`): the range is committed,
+  `pread` copies the file, the tail past end-of-file is zero, and a read error decommits the range.
+  A view is a copy, so later file changes are not visible (INFERRED to be acceptable for the two read-only images).
+
 ## Compile sweep
 
 NOT RUN (Tasks 6-10 fill this section).

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 #define PAGE_BYTES 4096u
 #define POOL_PAGES 8u
@@ -126,7 +127,8 @@ static void check_commit_sizes(uint8_t *base)
     expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0 && mapped_count == 1, "commit 1 page");
     expect(guest_mem_decommit(base, PAGE_BYTES) == 0 && mapped_count == 0, "decommit 1 page");
     expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW) == 0 && mapped_count == 4, "commit 4 pages");
-    expect_fail(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW), EEXIST, "overlapping commit -> EEXIST");
+    clear_log();
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0 && call_count == 0, "overlapping commit is a no-op");
     expect(guest_mem_decommit(base, 4 * PAGE_BYTES) == 0 && mapped_count == 0, "decommit 4 pages");
 }
 
@@ -191,6 +193,78 @@ static void check_reset(uint8_t *base)
     expect(guest_mem_decommit(base, 2 * PAGE_BYTES) == 0, "second decommit still succeeds");
 }
 
+static void check_recommit_keeps_contents(uint8_t *base)
+{
+    expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit 4 pages");
+    memset(base, PATTERN, 4 * PAGE_BYTES);
+    clear_log();
+    expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_R) == 0, "recommit read-only");
+    expect(call_count == 0 && mapped_count == 4, "recommit makes no port call");
+    for (size_t index = 0; index < 4 * PAGE_BYTES; index++)
+        expect(base[index] == PATTERN, "contents kept after recommit");
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_NONE) == 0, "recommit NONE accepted");
+    expect(guest_mem_decommit(base, 4 * PAGE_BYTES) == 0, "cleanup");
+}
+
+static void check_partial_overlap_commit(uint8_t *base)
+{
+    expect(guest_mem_commit(base + 2 * PAGE_BYTES, 2 * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit middle");
+    memset(base + 2 * PAGE_BYTES, 0xCD, 2 * PAGE_BYTES);
+    memset(base, 0xEE, 2 * PAGE_BYTES);
+    memset(base + 4 * PAGE_BYTES, 0xEE, 4 * PAGE_BYTES);
+    clear_log();
+    expect(guest_mem_commit(base, 8 * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit around committed pages");
+    expect(call_count == 6 && mapped_count == 8, "exactly 6 new maps");
+    expect(base[2 * PAGE_BYTES] == 0xCD && base[4 * PAGE_BYTES - 1] == 0xCD, "committed pages keep contents");
+    expect(base[0] == 0 && base[2 * PAGE_BYTES - 1] == 0 && base[4 * PAGE_BYTES] == 0 && base[8 * PAGE_BYTES - 1] == 0,
+           "new pages are zero");
+    expect(guest_mem_decommit(base, 8 * PAGE_BYTES) == 0, "cleanup");
+}
+
+static void check_partial_failure_rolls_back_only_new(uint8_t *base)
+{
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "pre-committed page");
+    memset(base, 0xCD, PAGE_BYTES);
+    maps_until_failure = 2;
+    expect_fail(guest_mem_commit(base, 6 * PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "third new page fails");
+    maps_until_failure = NEVER;
+    expect(mapped_count == 1 && base[0] == 0xCD, "only this call's pages rolled back");
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "cleanup");
+}
+
+static int temporary_file(size_t length)
+{
+    char name[] = "/tmp/guest_mem_switch_check_XXXXXX";
+    int descriptor = mkstemp(name);
+    expect(descriptor >= 0, "temporary file");
+    unlink(name);
+    for (size_t index = 0; index < length; index++) {
+        uint8_t byte = (uint8_t)(index % 251 + 1);
+        expect(write(descriptor, &byte, 1) == 1, "write temporary file");
+    }
+    return descriptor;
+}
+
+static void check_map_file(uint8_t *base)
+{
+    enum { FILE_BYTES = 5000 };
+    int descriptor = temporary_file(FILE_BYTES);
+    expect(guest_mem_map_file(base, 2 * PAGE_BYTES, descriptor, 0, GUEST_MEM_R, 0) == 0, "map_file private");
+    for (size_t index = 0; index < FILE_BYTES; index++)
+        expect(base[index] == (uint8_t)(index % 251 + 1), "file bytes copied");
+    for (size_t index = FILE_BYTES; index < 2 * PAGE_BYTES; index++)
+        expect(base[index] == 0, "tail past end-of-file is zero");
+    expect(mapped_count == 2, "two pages committed");
+    expect(guest_mem_decommit(base, 2 * PAGE_BYTES) == 0, "cleanup");
+    expect(guest_mem_map_file(base, PAGE_BYTES, descriptor, 100, GUEST_MEM_R, 0) == 0, "map_file at offset");
+    expect(base[0] == (uint8_t)(100 % 251 + 1), "offset honoured");
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "cleanup offset");
+    close(descriptor);
+    expect_fail(guest_mem_map_file(base, PAGE_BYTES, -1, 0, GUEST_MEM_R, 0), EBADF, "bad fd -> EBADF");
+    expect(mapped_count == 0, "range decommitted after read error");
+    expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_R, 1), EINVAL, "shared -> EINVAL");
+}
+
 static void check_rejections(uint8_t *base)
 {
     expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_R, 1), EINVAL, "shared map_file -> EINVAL");
@@ -222,6 +296,10 @@ int main(void)
     check_decommit_idempotent(base);
     check_zero_after_recommit(base);
     check_reset(base);
+    check_recommit_keeps_contents(base);
+    check_partial_overlap_commit(base);
+    check_partial_failure_rolls_back_only_new(base);
+    check_map_file(base);
     check_rejections(base);
     check_release(base);
     puts("guest_mem_switch checks passed");

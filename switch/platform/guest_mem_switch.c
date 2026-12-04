@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "../../android/host/guest_mem.h"
 #include "guest_base.h"
@@ -106,16 +107,61 @@ static int map_and_zero(void *address, size_t pages)
     return 0;
 }
 
+/* Pages from address on that are not yet mapped, up to limit. */
+static size_t unmapped_run_length(const void *address, size_t limit)
+{
+    size_t length = 0;
+    while (length < limit && !page_pool_is_mapped(state.pool, page_number(address) + length))
+        length++;
+    return length;
+}
+
+static size_t mapped_run_length(const void *address, size_t limit)
+{
+    size_t length = 0;
+    while (length < limit && page_pool_is_mapped(state.pool, page_number(address) + length))
+        length++;
+    return length;
+}
+
+static void undo_run(void *address, size_t pages)
+{
+    int saved_errno = errno;
+    roll_back_pages(address, pages, pages);
+    errno = saved_errno;
+}
+
+static int commit_new_run(void *address, size_t pages)
+{
+    int booked = page_pool_map(state.pool, page_number(address), pages);
+    if (booked != 0)
+        return fail(-booked);
+    return map_and_zero(address, pages);
+}
+
+/* Maps only pages not yet committed; a later failure undoes just the runs this call mapped. */
+static int commit_pages(void *address, size_t pages)
+{
+    size_t skipped = mapped_run_length(address, pages);
+    if (skipped == pages)
+        return 0;
+    void *start = page_at(address, skipped);
+    size_t run = unmapped_run_length(start, pages - skipped);
+    if (commit_new_run(start, run) != 0)
+        return -1;
+    if (commit_pages(page_at(start, run), pages - skipped - run) == 0)
+        return 0;
+    undo_run(start, run);
+    return -1;
+}
+
 int guest_mem_commit(void *addr, size_t size, guest_mem_prot prot)
 {
     if (prot == GUEST_MEM_RX || prot == GUEST_MEM_RWX)
         return fail(ENOTSUP);
     if (!range_is_valid(addr, size))
         return fail(EINVAL);
-    int booked = page_pool_map(state.pool, page_number(addr), size / PAGE_SIZE_BYTES);
-    if (booked != 0)
-        return fail(-booked);
-    return map_and_zero(addr, size / PAGE_SIZE_BYTES);
+    return commit_pages(addr, size / PAGE_SIZE_BYTES);
 }
 
 static int unmap_one_page(void *address)
@@ -165,13 +211,38 @@ int guest_mem_release(void *addr, size_t size)
     return 0;
 }
 
+/* Reads up to size bytes at offset; the remainder past end-of-file is zeroed. Returns 0 or -1 with errno. */
+static int read_file_into(uint8_t *destination, size_t size, int fd, uint64_t offset)
+{
+    size_t done = 0;
+    while (done < size) {
+        ssize_t count = pread(fd, destination + done, size - done, (off_t)(offset + done));
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count < 0)
+            return -1;
+        if (count == 0)
+            break;
+        done += (size_t)count;
+    }
+    memset(destination + done, 0, size - done);
+    return 0;
+}
+
+/* Private views are copies: Horizon pages stay read-write, so prot only has to be accepted. */
 int guest_mem_map_file(void *addr, size_t size, int fd, uint64_t offset, guest_mem_prot prot, int shared)
 {
-    (void)addr; (void)size; (void)fd; (void)offset;
     if (shared != 0)
         return fail(EINVAL);
-    (void)prot; /* RX and RWX are unsupported; file views need a file-backed svc path the spike lacks. */
-    return fail(ENOTSUP);
+    if (prot == GUEST_MEM_RX || prot == GUEST_MEM_RWX)
+        return fail(ENOTSUP);
+    if (guest_mem_commit(addr, size, GUEST_MEM_RW) != 0)
+        return -1;
+    if (read_file_into(addr, size, fd, offset) == 0)
+        return 0;
+    int saved_errno = errno;
+    guest_mem_decommit(addr, size);
+    return fail(saved_errno);
 }
 
 size_t guest_mem_page_size(void)
