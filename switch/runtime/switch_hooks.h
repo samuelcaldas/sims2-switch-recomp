@@ -20,6 +20,9 @@ void switch_milestone_import(const char *key);
 /* The first terminal event prints "SIMS2_SWITCH_STOP <reason> <detail>"; returns 1 for it, 0 afterwards. */
 int switch_milestone_stop(const char *reason, const char *detail);
 
+/* Marker "SIMS2_SWITCH_FIRST_PRESENT frame=1" from the present path; returns 1 the first time only. */
+int switch_milestone_first_present(void);
+
 /* Publish g_void_guest_base into g_mem_base; call after the window is bound and before guest code runs. */
 void void_switch_publish_guest_base(void);
 

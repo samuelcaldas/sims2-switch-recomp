@@ -28,9 +28,13 @@ PROBE_HEADING = "## Probe results (EMULATOR-ONLY)"
 EMULATOR_HEADING = "## Emulator results (EMULATOR-ONLY)"
 EMULATOR_RUNS = ("run1", "run2", "run3")
 STOP_REASONS = ("unimplemented-import", "trap", "exception", "first-file-open", "guest-exit",
-                "host-stage-failed")
+                "host-stage-failed", "renderer-failed")
+# Gate ruling 2026-12-04 (spec "Ruling: first-present gate"): every run must print the first-present line;
+# a run that presented and then stopped records its STOP line, one that did not stop records "none".
+FIRST_PRESENT = r"SIMS2_SWITCH_FIRST_PRESENT frame=1"
+NO_STOP = "none"
 MIN_STACK_BYTES = 64 * 1024 * 1024 - 64 * 1024
-ROW_COLUMNS = ("run", "exit", "sha", "entry", "stage", "stop", "imports", "thread", "backing")
+ROW_COLUMNS = ("run", "exit", "sha", "entry", "stage", "stop", "present", "imports", "thread", "backing")
 INDEX_LINK = "0004-switch-m3-host-runtime-facts.md"
 
 
@@ -93,6 +97,9 @@ def check_emulator_row(run, cells):
     assert stack, "%s: no GAME_THREAD line" % run
     assert int(stack.group(1)) >= MIN_STACK_BYTES, "%s: game thread stack too small" % run
     assert re.fullmatch(r"SIMS2_SWITCH_BACKING live=\d+ peak=\d+", row["backing"]), "%s: no BACKING line" % run
+    assert re.fullmatch(FIRST_PRESENT, row["present"]), "%s: no SIMS2_SWITCH_FIRST_PRESENT line" % run
+    if row["stop"] == NO_STOP:
+        return row
     reason = re.fullmatch(r"SIMS2_SWITCH_STOP (\S+)( .*)?", row["stop"])
     assert reason and reason.group(1) in STOP_REASONS, "%s: STOP line has no spec reason" % run
     return row

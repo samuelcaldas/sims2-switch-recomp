@@ -178,6 +178,18 @@ static void test_format(void)
     CHECK(switch_milestone_format(buffer, sizeof buffer, "T", "a", NULL) == 3 && strcmp(buffer, "T a") == 0);
 }
 
+static void test_first_present(void)
+{
+    begin();
+    CHECK(switch_milestone_first_present() == 1);
+    CHECK(switch_milestone_first_present() == 0);
+    CHECK(count_prefix("SIMS2_SWITCH_FIRST_PRESENT") == 1);
+    CHECK(has_line("SIMS2_SWITCH_FIRST_PRESENT frame=1"));
+    CHECK(switch_milestone_stopped() == 0);
+    CHECK(switch_milestone_stop("renderer-failed", "OpenGL ES: no config") == 1);
+    CHECK(has_line("SIMS2_SWITCH_STOP renderer-failed OpenGL ES: no config"));
+}
+
 int main(void)
 {
     switch_milestone_bind(&recording);
@@ -190,6 +202,7 @@ int main(void)
     test_precedence();
     test_concurrency();
     test_format();
+    test_first_present();
     puts(failures ? "switch milestone check FAILED" : "switch milestone check OK");
     return failures != 0;
 }

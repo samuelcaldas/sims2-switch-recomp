@@ -330,17 +330,21 @@ Measured on 2026-12-04 in the pinned Ryujinx 1.3.31 emulator (Docker) with `sims
 
 Probe-development notes (recorded because they are corrections, not results): the first emulator run printed `chunk_map=1369` and the second `4953`; both were probe bugs (a 2 MiB alignment source of NULL was ruled out by the printed source pointer, and `virtmemFindAslr` returned NULL because the caller did not hold `virtmemLock`). The fixed probe takes the lock; only the third run's value is recorded above.
 
+## Ruling: first-present gate (2026-12-04)
+
+Owner goal: the real game running in the emulator. The guest already passes `GUEST_ENTRY` and reaches its first `IDirect3D9::CreateDevice`, so a STOP line alone no longer measures progress. The M3 end point is now **the game presents its first frame through the Switch renderer**: `SIMS2_SWITCH_FIRST_PRESENT frame=1`, printed once from the present path (`void_android_frame_presented` in `switch/runtime/switch_platform.c`), in three fresh runs (`--marker SIMS2_SWITCH_FIRST_PRESENT`). No frame checksum is required. The STOP mechanism stays; `renderer-failed` is a new reason (from `void_android_renderer_failed`, before the renderer's `_exit(1)`), so every exit the NRO controls prints exactly one STOP line. The gate rows gain a `FIRST_PRESENT` column; `NOT REACHED` there keeps `tools/check_switch_m3_facts.py` red. EMULATOR-ONLY, never a hardware claim; status: spike, not playable.
+
 ## Emulator results (EMULATOR-ONLY)
 
 Measured on 2026-12-04 in the pinned Ryujinx 1.3.31 emulator (Docker, fresh container per run), `sims2_m3.nro` built at the Task 14b commit, `--sdmc` a private directory holding copies of `Sims2EP9.exe` and `ijl15.dll`, deleted afterwards. Only `SIMS2_` log lines were read. These are emulator results, never hardware results. Status: spike, not playable.
 
-Columns: run, runner exit code, NRO SHA-256, GUEST_ENTRY, last HOST_STAGE, STOP line, count of IMPORT lines, GAME_THREAD line, last BACKING line (peak live chunks).
+Columns: run, runner exit code, NRO SHA-256, GUEST_ENTRY, last HOST_STAGE, STOP line (`none` when the run presented without stopping), FIRST_PRESENT line (gate ruling below), count of IMPORT lines, GAME_THREAD line, last BACKING line (peak live chunks).
 
-| run | exit | NRO SHA-256 | GUEST_ENTRY | last HOST_STAGE | STOP | IMPORT lines | GAME_THREAD | BACKING |
-|---|---|---|---|---|---|---|---|---|
-| run1 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
-| run2 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
-| run3 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+| run | exit | NRO SHA-256 | GUEST_ENTRY | last HOST_STAGE | STOP | FIRST_PRESENT | IMPORT lines | GAME_THREAD | BACKING |
+|---|---|---|---|---|---|---|---|---|---|
+| run1 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | NOT REACHED | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+| run2 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | NOT REACHED | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+| run3 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | NOT REACHED | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
 
 **Result: the guest entry point is reached (`0xA08248A3`, all three runs, identical), but no `SIMS2_SWITCH_STOP` line is printed.** The runner hit its 600 s timeout (exit 3) in every run; the facts check stays RED (STOP NOT REACHED, exit code 3), as the plan requires. M3 is not reached.
 

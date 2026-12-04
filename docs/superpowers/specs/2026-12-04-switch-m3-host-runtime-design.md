@@ -214,13 +214,16 @@ emulator gate           SIMS2_SWITCH_GUEST_ENTRY then SIMS2_SWITCH_STOP <reason>
   (what libnx recorded, finding 25).
 - `SIMS2_SWITCH_BACKING live=<n> peak=<n>`: live and peak code-memory chunks, printed on every heartbeat.
 - `SIMS2_SWITCH_STOP <reason> <detail>`, exactly once, where reason is one of `unimplemented-import`,
-  `trap`, `exception`, `first-file-open`, `guest-exit`, `host-stage-failed`. The first terminal event
+  `trap`, `exception`, `first-file-open`, `guest-exit`, `host-stage-failed`, `renderer-failed` (the
+  renderer could not start or was lost; detail is the renderer's reason). The first terminal event
   wins (one mutex-protected latch shared by all threads); the guest thread then parks (heartbeat
   continues on the main thread so the runner can tell a hang from a stop). Precedence: the import thunk
   logs `[void] unimplemented import <key>` before it calls `void_lift_trap`, and the log sink turns that
   line into `STOP unimplemented-import`, so that reason wins over the `trap` that follows; a trap with no
   preceding import line is `STOP trap <va>`; a host fault delivered to the exception hook is `STOP
   exception pc=<hex> far=<hex>`.
+- `SIMS2_SWITCH_FIRST_PRESENT frame=1`: printed once, from the present path (`void_android_frame_presented`
+  after the backend present of the first frame). Not a STOP: the game keeps running.
 - `SIMS2_LOG <line>`: every `void_log` line is also forwarded to `svcOutputDebugString`. **Rate rule
   (one rule, in spec and plan):** two independent budgets, 500 lines before `SIMS2_SWITCH_GUEST_ENTRY`
   and 2,000 lines after it; a line over its budget is dropped silently and counted; marker lines and the
@@ -320,6 +323,17 @@ emulator gate           SIMS2_SWITCH_GUEST_ENTRY then SIMS2_SWITCH_STOP <reason>
   the own process), the real handle-table limit, the memory budget with the image and pool committed,
   and placement. They join ADR 0003 when the owner runs the hardware gate. M3 adds no hardware claim.
 
+### Ruling: first-present gate (2026-12-04)
+The owner's goal is the real game running in the emulator. Reaching `GUEST_ENTRY` and a STOP line no longer
+shows progress towards it: the guest already passes entry and stops at its first `IDirect3D9::CreateDevice`.
+The M3 end point therefore becomes **the game presents its first frame through the Switch renderer**: three
+fresh runs of `sims2_m3.nro` with `--marker SIMS2_SWITCH_FIRST_PRESENT` each print
+`SIMS2_SWITCH_FIRST_PRESENT frame=1` (a checksum of the frame is NOT required). The STOP-line mechanism
+stays for every defined stop reason (`renderer-failed` added, so a renderer that cannot start ends in exactly
+one STOP line instead of a bare `_exit(1)`); the gate row records the STOP line, or `none` when the run
+presented without stopping. A run without the first-present line (`NOT REACHED`) keeps the facts check red.
+EMULATOR-ONLY; never a hardware claim; status stays spike, not playable.
+
 ## Go/no-go
 **Status today: spike, not playable.** Emulator bring-up (ADR 0004 "M3 bring-up iterations",
 EMULATOR-ONLY, NOT hardware): the guest reaches its first `IDirect3D9::CreateDevice`, where the renderer
@@ -331,8 +345,8 @@ M3 is reached (in the emulator only) if all hold:
 2. `sims2_m3.nro` links with the patched generated set, no duplicate and no undefined symbols beyond
    the reviewed snapshot.
 3. Host tests are green, and every touched `android/` file passes the desktop-stand-in identity check.
-4. Emulator gate: three runs reach `SIMS2_SWITCH_GUEST_ENTRY` and end in the same `SIMS2_SWITCH_STOP`
-   line, labelled EMULATOR-ONLY.
+4. Emulator gate (ruling above): three runs reach `SIMS2_SWITCH_GUEST_ENTRY` and print
+   `SIMS2_SWITCH_FIRST_PRESENT frame=1`, with the same STOP line or `none` in each, labelled EMULATOR-ONLY.
 5. The owner has approved, or rejected with an alternative, the chunk-granular reset deviation, and has
    acknowledged the UTC offset 0 decision.
 

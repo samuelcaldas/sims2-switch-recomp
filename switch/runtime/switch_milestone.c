@@ -34,7 +34,7 @@ static void default_emit(const char *line) { printf("%s\n", line); }
 
 static milestone_mutex state_lock = MILESTONE_MUTEX_INIT;
 static struct milestone_sink sink = { default_emit };
-static int stopped, entered;
+static int stopped, entered, presented;
 static unsigned logged_before, logged_after, dropped, import_count;
 static char imports[IMPORT_LIMIT][KEY_CAPACITY];
 
@@ -119,6 +119,17 @@ int switch_milestone_stop(const char *reason, const char *detail)
     return first;
 }
 
+int switch_milestone_first_present(void)
+{
+    lock(&state_lock);
+    int first = !presented;
+    presented = 1;
+    if (first)
+        emit_marker("SIMS2_SWITCH_FIRST_PRESENT", "frame=1", NULL);
+    unlock(&state_lock);
+    return first;
+}
+
 int switch_milestone_stopped(void)
 {
     lock(&state_lock);
@@ -185,7 +196,7 @@ void switch_log_line(const char *line)
 void switch_milestone_reset_for_test(void)
 {
     lock(&state_lock);
-    stopped = entered = 0;
+    stopped = entered = presented = 0;
     logged_before = logged_after = dropped = import_count = 0;
     unlock(&state_lock);
 }
