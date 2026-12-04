@@ -10,7 +10,14 @@ OBJECT_DIR := /tmp/sims2-obj
 TARGET     ?= sims2
 SOURCE_DIR ?= src
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
-OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES))
+# The default app also links the guest_mem backend and the generated-code window exerciser.
+ifeq ($(SOURCE_DIR),src)
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c gen_probe/window_exerciser.c
+endif
+OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
+              $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
+GENERATED_FLAGS := -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY \
+                   -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno -Wno-unused-function
 
 APP_TITLE   := Sims 2
 APP_AUTHOR  := sims2-port
@@ -31,6 +38,14 @@ clean:
 $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/%.o: platform/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/window_exerciser.o: gen_probe/window_exerciser.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) $(GENERATED_FLAGS) -c $< -o $@
 
 $(OUTPUT_DIR)/$(TARGET).elf: $(OBJECTS)
 	@mkdir -p $(OUTPUT_DIR)
