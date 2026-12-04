@@ -70,6 +70,8 @@ void void_perf_hint_start(int32_t game, int32_t render, int64_t target)
 
 void void_perf_hint_report(int64_t actual, int64_t target) { (void)actual; (void)target; }
 
+void void_android_frame_presented(void) {}
+
 void void_android_renderer_failed(const char *reason, int lost, int recorded)
 {
     (void)lost; (void)recorded;

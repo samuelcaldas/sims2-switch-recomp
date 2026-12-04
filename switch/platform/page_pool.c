@@ -83,6 +83,14 @@ size_t page_pool_free_count(const page_pool *pool)
     return pool->free_count;
 }
 
+int page_pool_is_mapped(const page_pool *pool, uint64_t virtual_page)
+{
+    if (pool == NULL)
+        return 0;
+    size_t position = lower_bound(pool, virtual_page);
+    return position < pool->mapped_count && pool->mappings[position].virtual_page == virtual_page;
+}
+
 int page_pool_map(page_pool *pool, uint64_t virtual_page, size_t count)
 {
     if (count == 0 || range_wraps(virtual_page, count))

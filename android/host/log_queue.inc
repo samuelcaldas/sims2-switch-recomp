@@ -226,6 +226,9 @@ static void log_va(const char *fmt, va_list ap)
 #if VOID_PLATFORM_IS_ANDROID
     __android_log_write(ANDROID_LOG_INFO, "Sims2", line);
 #endif
+#if VOID_PLATFORM_IS_SWITCH
+    switch_log_line(line);
+#endif
 }
 
 void void_log_open(const char *path)

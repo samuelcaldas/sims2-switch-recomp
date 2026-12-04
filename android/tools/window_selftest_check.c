@@ -1,6 +1,7 @@
 /* Host checks for the window self-test, driven through a fake svc_port and a fake exerciser.
  * Each scenario runs in a forked child because the backend binds once per process. */
 #include "window_selftest.h"
+#include "backing_config.h"
 #include "guest_base.h"
 
 #include <errno.h>
@@ -15,6 +16,7 @@
 #define TEST_BYTES (4u * PAGE_BYTES)
 #define LOG_CAPACITY 64u
 #define LINE_CAPACITY 8u
+#define CHUNK_BYTES SWITCH_CHUNK_BYTES
 
 struct scenario {
     const char *stage;       /* expected failing stage name, NULL for full success */
@@ -23,14 +25,12 @@ struct scenario {
     const char *fail_kind;   /* port call kind to fail, NULL for none */
     int fail_ordinal;
     int wrong_fill_ordinal;  /* fill call that returns a wrong sum */
-    int dirty_map_ordinal;   /* map call that dirties the previous page */
     int null_port;
 };
 
 static const char *const SUCCESS_LOG[] = {
-    "prepare", "reserve", "map", "map", "map", "map", "fill", "unmap", "unmap", "unmap", "unmap",
-    "map", "map", "map", "map", "fill", "unmap", "unmap", "unmap", "unmap",
-    "map", "map", "map", "map", "unmap", "unmap", "unmap", "unmap", "release",
+    /* The 4 test pages share one 2 MiB chunk: one map or unmap per commit or decommit; reset keeps the chunk. */
+    "prepare", "reserve", "map", "fill", "unmap", "map", "fill", "unmap", "release",
 };
 #define SUCCESS_LENGTH (sizeof SUCCESS_LOG / sizeof SUCCESS_LOG[0])
 
@@ -71,9 +71,10 @@ static int fake_reserve(void *want, size_t span, void **out_base)
     reserve_want = want;
     if (injected("reserve", ordinal))
         return -ENOMEM;
-    window = mmap(NULL, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    window = mmap(NULL, span + CHUNK_BYTES, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (window == MAP_FAILED)
         return -ENOMEM;
+    window = (uint8_t *)(((uintptr_t)window + CHUNK_BYTES - 1) & ~(uintptr_t)(CHUNK_BYTES - 1));
     *out_base = window;
     return 0;
 }
@@ -92,8 +93,7 @@ static int fake_map(void *address, size_t size)
     if (injected("map", ordinal))
         return -ENOMEM;
     expect(mprotect(address, size, PROT_READ | PROT_WRITE) == 0, "map protection");
-    if (ordinal == active->dirty_map_ordinal)
-        ((uint8_t *)address)[-1] = 0xAB;
+    memset(address, 0xEE, size); /* stale source memory: the backend must zero committed pages */
     return 0;
 }
 
@@ -114,7 +114,7 @@ static int fake_prepare(size_t pages)
     int ordinal = next_ordinal("prepare");
     if (injected("prepare", ordinal))
         return -ENOMEM;
-    return pages == 4 ? 0 : -EINVAL;
+    return pages == CHUNK_BYTES / PAGE_BYTES ? 0 : -EINVAL;
 }
 
 static uint64_t fake_fill(uintptr_t guest_va, size_t length)
@@ -136,7 +136,7 @@ static void fake_emit(const char *line)
     snprintf(lines[line_count++], sizeof lines[0], "%s", line);
 }
 
-static const struct svc_port FAKE_PORT = {fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw, fake_prepare};
+static const struct svc_port FAKE_PORT = {fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw, fake_prepare, NULL};
 
 static size_t expected_log_length(const struct scenario *scenario)
 {
@@ -185,21 +185,17 @@ static void run_scenario(const struct scenario *scenario)
 }
 
 static const struct scenario SCENARIOS[] = {
-    {NULL, NULL, 0, NULL, 0, 0, 0, 0},
-    {"bind", NULL, 0, NULL, 0, 0, 0, 1},
-    {"bind", "prepare", 1, "prepare", 1, 0, 0, 0},
-    {"reserve", "reserve", 1, "reserve", 1, 0, 0, 0},
-    {"commit", "map", 1, "map", 1, 0, 0, 0},
-    {"fill", "fill", 1, NULL, 0, 1, 0, 0},
-    {"decommit", "unmap", 1, "unmap", 1, 0, 0, 0},
-    {"recommit", "map", 5, "map", 5, 0, 0, 0},
-    {"zero_after_recommit", "map", 8, NULL, 0, 0, 8, 0},
-    {"refill", "fill", 2, NULL, 0, 2, 0, 0},
-    {"reset", "unmap", 5, "unmap", 5, 0, 0, 0},
-    {"reset", "map", 9, "map", 9, 0, 0, 0},
-    {"zero_after_reset", "map", 12, NULL, 0, 0, 12, 0},
-    {"final_decommit", "unmap", 9, "unmap", 9, 0, 0, 0},
-    {"release", "release", 1, "release", 1, 0, 0, 0},
+    {NULL, NULL, 0, NULL, 0, 0, 0},
+    {"bind", NULL, 0, NULL, 0, 0, 1},
+    {"bind", "prepare", 1, "prepare", 1, 0, 0},
+    {"reserve", "reserve", 1, "reserve", 1, 0, 0},
+    {"commit", "map", 1, "map", 1, 0, 0},
+    {"fill", "fill", 1, NULL, 0, 1, 0},
+    {"decommit", "unmap", 1, "unmap", 1, 0, 0},
+    {"recommit", "map", 2, "map", 2, 0, 0},
+    {"refill", "fill", 2, NULL, 0, 2, 0},
+    {"final_decommit", "unmap", 2, "unmap", 2, 0, 0},
+    {"release", "release", 1, "release", 1, 0, 0},
 };
 #define SCENARIO_COUNT (sizeof SCENARIOS / sizeof SCENARIOS[0])
 

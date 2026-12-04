@@ -48,6 +48,13 @@ class BuildCommandTests(unittest.TestCase):
         self.assertIn("-c", command)
 
 
+class VariantDefaultTests(unittest.TestCase):
+    def test_default_variant_is_raw_and_cache_stays_in_gen(self):
+        self.assertEqual(tool.parse_arguments([]).variant, "raw")
+        self.assertEqual(tool.DEFAULT_OUT.name, "gen")
+        self.assertIsNone(tool.parse_arguments([]).out)
+
+
 class SelectSampleTests(unittest.TestCase):
     FIXTURE = ["a%d.c" % index for index in range(9)]
 

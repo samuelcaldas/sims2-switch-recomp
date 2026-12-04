@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "backing_config.h"
 #include "svc_port_libnx.h"
 #include <switch.h>
 
@@ -16,7 +17,10 @@ int stub_open_handles, stub_map_owner_calls, stub_unmap_owner_calls;
 void *stub_last_source;
 void *stub_last_reservation_base;
 u64 stub_last_find_size;
+u64 stub_last_size;
 
+#define CHUNK SWITCH_CHUNK_BYTES
+#define CHUNK_PAGES (CHUNK / 4096)
 #define GIB 0x40000000ull
 #define FOUR_GIB (4 * GIB)
 /* Regions as measured in the emulator (EMULATOR-ONLY, ADR 0002). */
@@ -61,8 +65,8 @@ Result svcGetInfo(u64 *out, InfoType type, Handle handle, u64 sub_type)
 }
 Result svcCreateCodeMemory(Handle *out, void *source, u64 size)
 {
-    (void)size;
     stub_last_source = source;
+    stub_last_size = size;
     *out = next_handle++;
     stub_open_handles++;
     return 0;
@@ -103,7 +107,7 @@ static void test_prepare_requires_hinted_syscalls(void)
     const struct svc_port *port = svc_port_libnx();
     stub_code_memory_hinted = false;
     captured_count = 0;
-    assert(port->prepare_backing(4) == -ENOSYS);
+    assert(port->prepare_backing(CHUNK_PAGES) == -ENOSYS);
     assert(captured_count == 1 && strstr(captured, "svcCreateCodeMemory not hinted"));
     stub_code_memory_hinted = true;
     assert(port->prepare_backing(0) == -EINVAL);
@@ -114,7 +118,7 @@ static void test_map_failure_logged_once_and_handle_closed(void)
     const struct svc_port *port = svc_port_libnx();
     stub_map_result = 0xdc01;
     captured_count = 0;
-    assert(port->map_pages((void *)0x1000, 4096) == -EIO);
+    assert(port->map_pages((void *)CHUNK, CHUNK) == -EIO);
     assert(captured_count == 1);
     assert(strstr(captured, "svcControlCodeMemory") != NULL);
     assert(strstr(captured, "0xdc01") != NULL);
@@ -122,25 +126,24 @@ static void test_map_failure_logged_once_and_handle_closed(void)
     stub_map_result = 0;
 }
 
-static void test_map_unmap_pairs_pages_with_distinct_sources(void)
+static void test_map_unmap_pairs_chunks_with_distinct_sources(void)
 {
     const struct svc_port *port = svc_port_libnx();
     captured_count = 0;
-    assert(port->map_pages((void *)0x1000, 4096) == 0);
+    stub_map_owner_calls = stub_unmap_owner_calls = 0;
+    assert(port->map_pages((void *)(1 * CHUNK), CHUNK) == 0);
     void *first_source = stub_last_source;
-    assert(port->map_pages((void *)0x2000, 4096) == 0);
-    assert(stub_last_source != first_source);
-    assert(stub_open_handles == 2 && stub_map_owner_calls >= 2);
-    assert(port->map_pages((void *)0x3000, 2 * 4096) == 0);
-    assert(stub_open_handles == 4);
-    assert(port->map_pages((void *)0x5000, 4096) == -ENOMEM);
-    assert(port->unmap_pages((void *)0x7000, 4096) == -ENOENT);
-    assert(port->unmap_pages((void *)0x1000, 4096) == 0);
-    assert(port->unmap_pages((void *)0x2000, 4096) == 0);
-    assert(port->unmap_pages((void *)0x3000, 2 * 4096) == 0);
-    assert(stub_open_handles == 0 && stub_unmap_owner_calls == 4);
-    assert(port->map_pages((void *)0x1000, 4096) == 0);
-    assert(port->unmap_pages((void *)0x1000, 4096) == 0);
+    assert((uintptr_t)first_source % CHUNK == 0 && stub_last_size == CHUNK);
+    assert(port->map_pages((void *)(2 * CHUNK), CHUNK) == 0);
+    assert(stub_last_source != first_source && stub_open_handles == 2);
+    assert(port->map_pages((void *)(3 * CHUNK), CHUNK) == -ENOMEM);
+    assert(port->map_pages((void *)(3 * CHUNK), 2 * CHUNK) == -EINVAL);
+    assert(port->unmap_pages((void *)(7 * CHUNK), CHUNK) == -ENOENT);
+    assert(port->unmap_pages((void *)(1 * CHUNK), CHUNK) == 0);
+    assert(port->unmap_pages((void *)(2 * CHUNK), CHUNK) == 0);
+    assert(stub_open_handles == 0 && stub_unmap_owner_calls == 2 && stub_map_owner_calls == 2);
+    assert(port->map_pages((void *)(1 * CHUNK), CHUNK) == 0);
+    assert(port->unmap_pages((void *)(1 * CHUNK), CHUNK) == 0);
     assert(port->set_rw((void *)0x1000, 4096) == 0);
     assert(captured_count == 1 && strstr(captured, "pool exhausted"));
 }
@@ -148,17 +151,17 @@ static void test_map_unmap_pairs_pages_with_distinct_sources(void)
 static void test_other_failures_named(void)
 {
     const struct svc_port *port = svc_port_libnx();
-    assert(port->map_pages((void *)0x1000, 4096) == 0);
+    assert(port->map_pages((void *)CHUNK, CHUNK) == 0);
     stub_unmap_result = 0x1234;
     stub_permission_result = 0x5678;
     captured_count = 0;
-    assert(port->unmap_pages((void *)0x1000, 4096) == -EIO);
+    assert(port->unmap_pages((void *)CHUNK, CHUNK) == -EIO);
     assert(strstr(captured, "svcControlCodeMemory") && strstr(captured, "0x1234"));
     assert(port->set_rw((void *)0x1000, 4096) == -EIO);
     assert(strstr(captured, "svcSetMemoryPermission") && strstr(captured, "0x5678"));
     assert(captured_count == 2);
     stub_unmap_result = stub_permission_result = 0;
-    assert(port->unmap_pages((void *)0x1000, 4096) == 0);
+    assert(port->unmap_pages((void *)CHUNK, CHUNK) == 0);
 }
 
 static void test_runtime_base_skips_overlapping_candidates(void)
@@ -171,11 +174,23 @@ static void test_runtime_base_skips_overlapping_candidates(void)
     captured_count = 0;
     assert(port->reserve_va(NULL, FOUR_GIB, &base) == 0);
     assert(base == (void *)0x400000000ull && stub_last_reservation_base == base);
-    assert(stub_last_find_size == FOUR_GIB);
+    assert(stub_last_find_size == FOUR_GIB + CHUNK);
     assert(captured_count == 1 && strstr(captured, "SIMS2_SWITCH_WINDOW_BASE 0x400000000"));
     assert(port->reserve_va(NULL, FOUR_GIB, &base) == -EBUSY);
     assert(port->release_va(base, FOUR_GIB) == 0);
     assert(port->release_va(base, FOUR_GIB) == -EINVAL);
+}
+
+static void test_runtime_base_is_chunk_aligned(void)
+{
+    const struct svc_port *port = svc_port_libnx();
+    static const u64 unaligned[] = {0x400001000ull, 0};
+    void *base = NULL;
+    stub_aslr_candidates = unaligned;
+    assert(port->reserve_va(NULL, FOUR_GIB, &base) == 0);
+    assert(base == (void *)0x400200000ull && (uintptr_t)base % CHUNK == 0);
+    assert(stub_last_reservation_base == base);
+    assert(port->release_va(base, FOUR_GIB) == 0);
 }
 
 static void test_runtime_base_fails_closed(void)
@@ -215,7 +230,7 @@ static void test_default_sink_is_debug_string(void)
     const struct svc_port *port = svc_port_libnx();
     svc_port_libnx_set_log(NULL);
     stub_map_result = 0x1;
-    assert(port->map_pages((void *)0x1000, 4096) == -EIO);
+    assert(port->map_pages((void *)CHUNK, CHUNK) == -EIO);
     assert(stub_debug_string_calls == 1);
     stub_map_result = 0;
 }
@@ -224,11 +239,12 @@ int main(void)
 {
     svc_port_libnx_set_log(capture_line);
     test_prepare_requires_hinted_syscalls();
-    prepare(4);
+    prepare(2 * CHUNK_PAGES);
     test_map_failure_logged_once_and_handle_closed();
-    test_map_unmap_pairs_pages_with_distinct_sources();
+    test_map_unmap_pairs_chunks_with_distinct_sources();
     test_other_failures_named();
     test_runtime_base_skips_overlapping_candidates();
+    test_runtime_base_is_chunk_aligned();
     test_runtime_base_fails_closed();
     test_explicit_want_is_still_validated();
     test_default_sink_is_debug_string();

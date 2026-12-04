@@ -195,8 +195,13 @@ WINAPI_EXPORT(K32, GetTimeZoneInformation, 1)
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
+#if VOID_PLATFORM_IS_SWITCH
+    MEM32(out) = (uint32_t)(int32_t)(-(switch_utc_offset_seconds(now) / 60));   /* Bias, minutes */
+    void_utf8_to_gw("UTC", out + 4, 32);
+#else
     MEM32(out) = (uint32_t)(int32_t)(-(tm.tm_gmtoff / 60));   /* Bias, minutes */
     void_utf8_to_gw(tm.tm_zone ? tm.tm_zone : "UTC", out + 4, 32);
+#endif
     return 0;                                                 /* TIME_ZONE_ID_UNKNOWN */
 }
 
@@ -216,7 +221,11 @@ WINAPI_EXPORT(K32, FileTimeToLocalFileTime, 2)
     struct tm tm;
     localtime_r(&now, &tm);
     uint64_t t = MEM32(ARG(0)) | ((uint64_t)MEM32(ARG(0) + 4) << 32);
+#if VOID_PLATFORM_IS_SWITCH
+    t += (uint64_t)((int64_t)switch_utc_offset_seconds(now) * 10000000ll);
+#else
     t += (uint64_t)((int64_t)tm.tm_gmtoff * 10000000ll);
+#endif
     MEM32(ARG(1)) = (uint32_t)t;
     MEM32(ARG(1) + 4) = (uint32_t)(t >> 32);
     return 1;
