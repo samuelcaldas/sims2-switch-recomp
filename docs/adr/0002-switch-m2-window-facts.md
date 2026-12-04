@@ -125,7 +125,47 @@ from these 3 files beyond finding 31's INFERRED ~110-125 MB.
 
 ## Link results
 
-Pending (Task 11). Nothing linked yet.
+Task 11, 2026-12-04. All 445 `generated/**/*.c` files compiled and linked with devkitA64 15.2.0 plus
+`switch/gen_probe/host_runtime_stubs.c`, via `python3 tools/check_switch_m2_link.py` (docker-dev; link done by
+`switch/Makefile` with `FULL_LINK=1`, `-Wl,--no-gc-sections`, `-lm`). Compile-and-link only; the generated code is
+never executed in M2.
+
+**VERIFIED-MEASURED** (this run, 16 jobs, cold cache):
+
+| Quantity | Value |
+|---|---|
+| Compile, wall clock (445 files, 0 cache hit) | 768 s (12.8 min); sum of per-file wall 11,496 CPU-s |
+| Peak per-job RSS (largest file) | 1,300 MB (above the tool's 0.6 GB/job budget; no OOM at 16 jobs) |
+| Peak host RAM use | about 7.6 GB (MemAvailable 13.2 GB at start, 5.6 GB minimum, sampled every 5 s) |
+| `build/switch/gen/obj` | 445 objects, 282,065,424 B (270 MB) |
+| Summed object `.text` | 122,822,572 B |
+| Linked ELF `.text` / data / bss | 129,223,250 B (section `.text` 0x760d408 = 123.9 MB) / 1,905,080 B / 4,201,024 B |
+| ELF / NRO size | 160,143,984 B / 131,160,261 B |
+| Defined generated functions in ELF | 118,061 `sub_*` (equals the distinct `sub_*` count of Task 8) |
+| Relocation overflow | none (`relocation truncated to fit` absent) |
+| Veneers | none: 0 veneer/stub symbols in `nm`; `.text` is 118 MiB, under the 128 MiB AArch64 BL/B reach |
+| Undefined symbols in the linked ELF (`nm -u`) | 0 (snapshot `switch/m2_undefined_symbols.txt` is empty) |
+
+Findings from getting there:
+
+- The Task 8 sample flags were not enough for the full set: 58 files failed with an implicit declaration of
+  `_setjmp` (newlib does not declare bionic's `_setjmp`/`_longjmp`). `tools/build_switch_generated.py` now passes
+  `-D_setjmp=setjmp -D_longjmp=longjmp`; newlib's `setjmp` does not save the signal mask either. This changes the
+  cache key, so every object was rebuilt. Generated code was not edited.
+- Host-runtime symbols the full set needs, beyond Task 8's list: `g_mm`, `g_seg_cs/ds/es/fs/gs/ss`,
+  `void_fpu_remainder`, `void_cpuid`, `void_rdtsc`, `recomp_eh_push`, `recomp_eh_pop`. All are stubbed (trap or
+  zero data). The libm calls (`sin cos tan atan2 pow log frexp ldexp`) needed `-lm`; `memcpy`, `memset`, `setjmp` come from newlib.
+- Without `--no-gc-sections` the first link "passed" at 3 MB because nothing references the generated code and
+  section GC dropped all of it, hiding both the missing `-lm` and any range problem. The check links the full set.
+- Because ELF-level `nm -u` is empty after a successful link, the snapshot gate is currently a regression tripwire
+  only: it fails if a weak or otherwise undefined symbol appears, or if a `void_`, `sub_` or `s2_` symbol does.
+  Link success itself (no hard undefined references) is the stronger evidence of resolution.
+- The exerciser still uses the Task 9 compile; its object in `build/switch/gen/obj` is skipped at link.
+
+**EMULATOR-ONLY** (pinned Ryujinx, `SoftwarePageTable`, owner keys via a hard link of the key file into a private
+directory, no copy or read): the 131 MB `sims2_m2.nro` loads and prints `SIMS2_SWITCH_BOOT_OK` (runner exit 0).
+Waiting for `SIMS2_SWITCH_WINDOW_OK` for 120 s timed out (exit 3), consistent with the Task 3 probe (candidate
+base outside the 36-bit space); no hardware result and no window claim. The NRO is a spike artefact, not playable.
 
 ## Task 3 probe results (EMULATOR-ONLY)
 
