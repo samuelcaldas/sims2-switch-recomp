@@ -17,7 +17,7 @@
  * debug.s2.shadercache: "off" always assembles; "check" assembles every
  * repeat too and compares the token stream with the remembered one. */
 #include "host.h"
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
 
@@ -84,7 +84,7 @@ static int asm_mode(void)
     static int mode = -1;   /* 0 off, 1 on, 2 check */
     if (mode < 0) {
         mode = 1;
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
         char value[92] = "";
         __system_property_get("debug.s2.shadercache", value);
         if (!strcmp(value, "off") || !strcmp(value, "0")) mode = 0;
