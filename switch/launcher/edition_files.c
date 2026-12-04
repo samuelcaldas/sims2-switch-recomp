@@ -24,7 +24,7 @@ static enum launcher_file_status open_file(struct edition_source *source, const 
         return LAUNCHER_FILE_IO;
     source->descriptor = open(location, O_RDONLY | O_NONBLOCK);
     if (source->descriptor < 0)
-        return errno == ENOENT ? LAUNCHER_FILE_MISSING : LAUNCHER_FILE_IO;
+        return (errno == ENOENT || errno == ENOTDIR) ? LAUNCHER_FILE_MISSING : LAUNCHER_FILE_IO;
     if (fstat(source->descriptor, &status) || !S_ISREG(status.st_mode))
         return LAUNCHER_FILE_IO;
     *size = status.st_size;
@@ -34,9 +34,13 @@ static enum launcher_file_status open_file(struct edition_source *source, const 
 static enum launcher_file_status describe(void *user, const char *path, uint64_t *size)
 {
     struct edition_source *source = user;
-    source->entry = source->mount ? zm_find(source->mount, path) : NULL;
+    source->entry = NULL;
+    enum launcher_file_status loose = open_file(source, path, size);
+    if (loose != LAUNCHER_FILE_MISSING || !source->mount)
+        return loose;
+    source->entry = zm_find(source->mount, path);
     if (!source->entry)
-        return source->mount ? LAUNCHER_FILE_MISSING : open_file(source, path, size);
+        return LAUNCHER_FILE_MISSING;
     if (source->entry->flags & ZM_SIDECAR)
         return LAUNCHER_FILE_IO;
     *size = source->entry->size;

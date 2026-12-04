@@ -42,7 +42,8 @@ static void limits(void)
     assert(ini_parse(&config, &report, bounds, sizeof bounds) == INI_OK && report.invalid == 1);
 }
 
-static void loose_files(const struct file_system *files, const char *root)
+static void loose_files(const struct file_system *files, const char *root,
+                        const char *archive, const char *index)
 {
     const char *exe = legacy_requirements[0].path;
     const char *dll = legacy_requirements[1].path;
@@ -51,6 +52,8 @@ static void loose_files(const struct file_system *files, const char *root)
     assert(files->write_atomic(files->user, exe, "", 0) == FILE_OK);
     assert(files->write_atomic(files->user, dll, "wrong", 5) == FILE_OK);
     assert(!launcher_validate_legacy(root, NULL, NULL, result));
+    assert(result[0] == LAUNCHER_FILE_EMPTY && result[1] == LAUNCHER_FILE_HASH);
+    assert(!launcher_validate_legacy(root, archive, index, result));
     assert(result[0] == LAUNCHER_FILE_EMPTY && result[1] == LAUNCHER_FILE_HASH);
 }
 
@@ -86,6 +89,6 @@ int main(int argc, char **argv)
     assert(files.read_file(files.user, LAUNCHER_STATUS_FILE, saved, sizeof saved, &bytes) == FILE_OK);
     assert(bytes == size && !memcmp(text, saved, size));
     assert(!launcher_prepare(&files, argv[1], NULL, NULL, &result) && !result.defaults_written);
-    loose_files(&files, argv[1]);
+    loose_files(&files, argv[1], argv[2], argv[3]);
     return 0;
 }
