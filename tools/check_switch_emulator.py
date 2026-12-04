@@ -4,6 +4,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -75,8 +76,86 @@ def check_base_image_pinned():
         assert DIGEST_MARK in line, "base image not pinned by digest: %s" % line
 
 
+class FakeSource:
+    """Non-blocking LineSource: yields items in order, then EOF. TIMEOUT items advance the clock."""
+
+    def __init__(self, items, tick_on_timeout=False, then=None):
+        self.items = list(items)
+        self.then = then
+        self.now = 0.0
+        self.tick_on_timeout = tick_on_timeout
+
+    def clock(self):
+        if not self.tick_on_timeout:
+            self.now += 1
+        return self.now
+
+    def next_line(self, wait_seconds):
+        import run_switch_emulator as runner
+        item = self.items.pop(0) if self.items else (self.then or runner.EOF)
+        if item is runner.TIMEOUT and self.tick_on_timeout:
+            self.now += 1
+        return item
+
+
+def heartbeats(count):
+    return ["SIMS2_SWITCH_HEARTBEAT %d\n" % number for number in range(1, count + 1)]
+
+
+def watch_fake(items, timeout, soak=0, then=None):
+    import run_switch_emulator as runner
+    source = FakeSource(items, tick_on_timeout=soak > 0, then=then)
+    return runner.watch(source, timeout, "M", source.clock, soak)
+
+
+def check_watch_marker_and_exit():
+    import run_switch_emulator as runner
+    assert watch_fake(["boot", "M"], 5) == 0, "marker not detected"
+    assert watch_fake([runner.EOF], 5) == 4, "EOF without marker must return 4"
+    assert watch_fake([], 3, then=runner.TIMEOUT) == 3, "endless TIMEOUT must return 3"
+
+
+def check_watch_real_thread_timeout():
+    import run_switch_emulator as runner
+    read_fd, write_fd = os.pipe()
+    source = runner.ThreadLineSource(os.fdopen(read_fd))
+    started = time.monotonic()
+    try:
+        code = runner.watch(source, 0.2, "M")
+        elapsed = time.monotonic() - started
+    finally:
+        os.close(write_fd)
+        source.close()
+    assert code == 3, "silent pipe must time out, got %d" % code
+    assert elapsed < 2, "watch took %.2f s, expected under 2 s" % elapsed
+
+
+def check_count_heartbeats():
+    import run_switch_emulator as runner
+    lines = ["x SIMS2_SWITCH_HEARTBEAT 1", "SIMS2_SWITCH_HEARTBEAT 2", "", "SIMS2_SWITCH_HEARTBEAT"]
+    assert runner.count_heartbeats(lines) == 2, "only lines starting with the prefix count"
+
+
+def check_soak():
+    import run_switch_emulator as runner
+    assert watch_fake(["M"] + heartbeats(8), 5, 10, runner.TIMEOUT) == 4, "8 of 9 must fail"
+    assert watch_fake(["M"] + heartbeats(9), 5, 10, runner.TIMEOUT) == 0, "9 of 9 must pass"
+    assert watch_fake(["M"] + heartbeats(3) + [runner.EOF], 5, 10) == 4, "EOF in soak must fail"
+
+
+def check_log_tee():
+    import run_switch_emulator as runner
+    assert not runner.is_allowed_log_path(Path("/etc/x.log")), "log outside /tmp accepted"
+    assert runner.is_allowed_log_path(Path("/tmp/switch-m2-x.log")), "log under /tmp rejected"
+
+
 def main():
     check_base_image_pinned()
+    check_watch_marker_and_exit()
+    check_watch_real_thread_timeout()
+    check_count_heartbeats()
+    check_soak()
+    check_log_tee()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")
     with tempfile.TemporaryDirectory() as directory:

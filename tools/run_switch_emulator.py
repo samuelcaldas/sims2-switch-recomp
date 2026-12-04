@@ -1,6 +1,6 @@
 """Boot a Switch NRO in the Ryujinx container and wait for the boot marker.
 
-Exit codes: 0 marker seen, 2 invalid input, 3 timeout, 4 emulator ended without marker.
+Exit codes: 0 marker seen (and soak passed), 2 invalid input, 3 timeout, 4 emulator ended without marker or during soak.
 The keys directory is mounted read-only; key contents are never read or printed here.
 """
 import argparse
@@ -57,57 +57,145 @@ def docker_command(context, image, name, nro, keys):
             image, "sh", "-c", EMULATOR_SCRIPT]
 
 
-def pump_lines(stream, lines):
-    for line in stream:
-        lines.put(line)
-    lines.put(None)
+HEARTBEAT_PREFIX = "SIMS2_SWITCH_HEARTBEAT"
+SOAK_PASS_RATIO = 0.9
+JOIN_SECONDS = 2
+LOG_ROOT = Path("/tmp")
+EOF = object()
+TIMEOUT = object()
 
 
-def watch(process, timeout):
-    """Return the exit code from streaming emulator output until marker, exit or timeout."""
-    lines = queue.Queue()
-    threading.Thread(target=pump_lines, args=(process.stdout, lines), daemon=True).start()
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def is_allowed_log_path(path: Path) -> bool:
+    """True when the log file resolves to a location under /tmp."""
+    return LOG_ROOT in Path(os.path.abspath(path)).parents
+
+
+def count_heartbeats(lines) -> int:
+    """Count lines that start with the heartbeat prefix."""
+    return sum(1 for line in lines if line.startswith(HEARTBEAT_PREFIX))
+
+
+class ThreadLineSource:
+    """LineSource backed by a reader thread feeding a queue; optionally tees lines to a log."""
+
+    def __init__(self, stream, log=None):
+        self.lines = queue.Queue()
+        self.thread = threading.Thread(target=self.pump, args=(stream, log), daemon=True)
+        self.thread.start()
+
+    def pump(self, stream, log):
+        for line in stream:
+            self.lines.put(line)
+            if log is not None:
+                log.write(line)
+                log.flush()
+        self.lines.put(EOF)
+
+    def next_line(self, wait_seconds):
         try:
-            line = lines.get(timeout=POLL_SECONDS)
+            return self.lines.get(timeout=max(wait_seconds, 0))
         except queue.Empty:
-            continue
-        if line is None:
+            return TIMEOUT
+
+    def close(self):
+        self.thread.join(JOIN_SECONDS)
+
+
+def wait_for_marker(source, timeout, marker, clock):
+    """Return None once the marker line is read, else EXIT_NO_MARKER or EXIT_TIMEOUT."""
+    deadline = clock() + timeout
+    while clock() < deadline:
+        line = source.next_line(min(POLL_SECONDS, deadline - clock()))
+        if line is EOF:
             return EXIT_NO_MARKER
-        if BOOT_MARKER in line:
-            return EXIT_OK
+        if line is not TIMEOUT and marker in line:
+            return None
     return EXIT_TIMEOUT
 
 
-def run(context, image, nro, keys, timeout):
+def soak_lines(source, soak, clock):
+    """Collect lines for soak seconds; return None when the stream ended early."""
+    deadline = clock() + soak
+    collected = []
+    while clock() < deadline:
+        line = source.next_line(min(POLL_SECONDS, deadline - clock()))
+        if line is EOF:
+            return None
+        if line is not TIMEOUT:
+            collected.append(line)
+    return collected
+
+
+def judge_soak(source, soak, clock):
+    collected = soak_lines(source, soak, clock)
+    if collected is None:
+        return EXIT_NO_MARKER
+    if count_heartbeats(collected) < int(SOAK_PASS_RATIO * soak):
+        return EXIT_NO_MARKER
+    return EXIT_OK
+
+
+def watch(source, timeout, marker, clock=time.monotonic, soak=0):
+    """Return the exit code: marker (then optional soak), emulator exit, or timeout."""
+    failure = wait_for_marker(source, timeout, marker, clock)
+    if failure is not None:
+        return failure
+    if soak <= 0:
+        return EXIT_OK
+    return judge_soak(source, soak, clock)
+
+
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0):
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
     process = subprocess.Popen(docker_command(context, image, name, nro, keys),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    log = open(log_path, "w") if log_path else None
+    source = ThreadLineSource(process.stdout, log)
     try:
-        return watch(process, timeout)
+        return watch(source, timeout, marker, soak=soak)
     finally:
         subprocess.run(["docker", "--context", context, "kill", name], capture_output=True)
         process.wait()
+        source.close()
+        if log is not None:
+            log.close()
 
 
-def main(argv):
+def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nro", type=Path, required=True)
     parser.add_argument("--keys", type=Path, required=True, help="directory with prod.keys")
     parser.add_argument("--timeout", type=int, required=True, help="seconds")
     parser.add_argument("--image", default=DEFAULT_IMAGE)
-    arguments = parser.parse_args(argv)
+    parser.add_argument("--marker", default=BOOT_MARKER, help="text that signals success")
+    parser.add_argument("--log", type=Path, help="tee emulator output to a file under /tmp")
+    parser.add_argument("--soak", type=int, default=0,
+                        help="seconds to keep reading after the marker; needs 90%% heartbeats")
+    return parser.parse_args(argv)
+
+
+def validate_options(log, soak):
+    """Raise ValueError for a log outside /tmp or a negative soak."""
+    if soak < 0:
+        raise ValueError("soak must not be negative, got %d" % soak)
+    if log is not None and not is_allowed_log_path(log):
+        raise ValueError("log must be under %s: %s" % (LOG_ROOT, log))
+
+
+def main(argv):
+    arguments = parse_arguments(argv)
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
+        validate_options(arguments.log, arguments.soak)
     except ValueError as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
-    code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout)
+    code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
+               arguments.marker, arguments.log, arguments.soak)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
-           EXIT_NO_MARKER: "emulator exited without marker"}[code])
+           EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code
 
 
