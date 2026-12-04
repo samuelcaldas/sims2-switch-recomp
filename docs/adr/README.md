@@ -7,3 +7,4 @@
 - [0005 Switch GLES bring-up facts](0005-switch-gles-bringup-facts.md) · spike record, EMULATOR-ONLY.
 
 - [0006 Switch audio facts](0006-switch-audio-facts.md) · host mixer and EMULATOR-ONLY audout probe.
+- [0007 Switch link headroom](0007-switch-link-headroom.md) · `.text` size report and regression guard; the 128 MiB distance is informational, the true limit is unknown.

@@ -16,5 +16,6 @@
   - [ADR 0005: Switch GLES bring-up facts](adr/0005-switch-gles-bringup-facts.md)
 
 - [Switch audio spike](adr/0006-switch-audio-facts.md)
+- [Switch link headroom](adr/0007-switch-link-headroom.md)
 - [Switch runtime input spike](sot/switch-java-port-map.md#runtime-input-probe-and-replay)
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
