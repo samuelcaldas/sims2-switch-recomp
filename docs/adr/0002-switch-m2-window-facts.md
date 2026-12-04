@@ -88,3 +88,27 @@ Pending (Task 8). Nothing measured yet.
 ## Link results
 
 Pending (Task 11). Nothing linked yet.
+
+## Task 3 probe results (EMULATOR-ONLY)
+
+Probe: `switch/probe/src/probe_window.c`, built as `sims2_probe.nro` (reproducible: two builds gave
+SHA-256 `ab8ee9b69ff7a5ad2d4994fff704e7634ae43b906787ea23b2b7c039a1557b58`). One run in the pinned
+Ryujinx (`SoftwarePageTable`) with owner-side keys, 2026-12-04. This is **EMULATOR-ONLY**, not
+hardware, and the emulator's svc fidelity is unverified (finding 23).
+
+| Line | Value |
+|---|---|
+| `PROBE aslr` | `0x8000000+0xff8000000` (36-bit: ends at `0x1000000000`) |
+| `PROBE alias` | `0x80000000+0x180000000` (ends at `0x200000000`) |
+| `PROBE system_resource_total` | `0` |
+| `PROBE applet_type` | `0` |
+| `PROBE candidate_base` | `0x2000000000` |
+| `PROBE reserve_bookkeeping` | `1` (libnx list only, not placement evidence, finding 1) |
+| `PROBE map_physical` | `0xfa01` (failure; one 4 KiB page at the candidate base) |
+
+Reading (emulator only): the candidate base `0x2000000000` lies outside both the reported ASLR and
+Alias regions, `SystemResourceSizeTotal` is 0, and `svcMapPhysicalMemory` at the base failed. This
+is consistent with findings 7 and 9 being a problem in this configuration (36-bit address space
+for a hbloader-style NRO), but the result code meaning was not decoded here and real hardware may
+differ. Findings 4, 7, 9 stay UNVERIFIED for hardware (Task 13). Finding 10 (zero-on-remap,
+default permission) was not probed: no page was successfully mapped.
