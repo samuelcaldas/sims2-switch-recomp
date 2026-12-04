@@ -6,6 +6,7 @@
 
 #ifdef __SWITCH__
 #include <switch.h>
+#include "svc_port.h"
 typedef Mutex milestone_mutex;
 #define MILESTONE_MUTEX_INIT 0
 static void lock(milestone_mutex *mutex) { mutexLock(mutex); }
@@ -13,6 +14,7 @@ static void unlock(milestone_mutex *mutex) { mutexUnlock(mutex); }
 static void default_emit(const char *line)
 {
     svcOutputDebugString(line, strlen(line));
+    svc_port_emit_marker(line);
     printf("%s\n", line);
 }
 #else
