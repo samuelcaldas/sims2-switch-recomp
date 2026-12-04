@@ -35,6 +35,8 @@ EXTRA_OBJECTS := $(wildcard $(RUNTIME_OBJECT_DIR)/*.o) $(wildcard $(GEN_OBJECT_D
 M3_INCLUDES := -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
 PORTLIBS ?= $(DEVKITPRO)/portlibs/switch
 endif
+.DEFAULT_GOAL := all
+include app.mk
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
               $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
 LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
@@ -47,7 +49,7 @@ APP_VERSION := 0.1.0
 
 ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
-            -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
+            -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime $(APP_CFLAGS) -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
 LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=none
 ifeq ($(M3_LINK),1)
 CFLAGS  += $(M3_INCLUDES)
@@ -59,7 +61,7 @@ ifeq ($(FULL_LINK),1)
 LDFLAGS += -Wl,--no-gc-sections
 LIBMATH := -lm
 endif
-LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH)
+LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH) $(APP_LIBS)
 ifeq ($(M3_LINK),1)
 LIBS     := -L$(PORTLIBS)/lib -L$(LIBNX)/lib -lEGL -lglapi -ldrm_nouveau -lGLESv2 -lz -lstdc++ -lm -lnx
 endif

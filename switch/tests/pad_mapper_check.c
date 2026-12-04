@@ -1,0 +1,380 @@
+/* Host check for pad_mapper (GamepadLayer.java port): response curve, pointer speed, acceleration,
+ * slow modifier, camera, buttons, D-pad debounce, handheld vs docked. */
+#include <math.h>
+
+#include "check_support.h"
+#include "pad_mapper.h"
+
+struct recorder {
+    struct pad_event log[64];
+    int count;
+};
+
+static void record(void *user, const struct pad_event *event)
+{
+    struct recorder *recorder = user;
+    if (recorder->count < 64)
+        recorder->log[recorder->count++] = *event;
+}
+
+struct rig {
+    struct recorder recorder;
+    struct pad_mapper mapper;
+    struct input_frame frame;
+};
+
+static void rig_init(struct rig *rig, enum input_mode mode)
+{
+    rig->recorder.count = 0;
+    pad_mapper_init(&rig->mapper, (struct pad_sink){&rig->recorder, record});
+    input_frame_clear(&rig->frame, 0);
+    rig->frame.mode = mode;
+}
+
+static void step(struct rig *rig, uint64_t at)
+{
+    rig->frame.timestamp_ms = at;
+    CHECK_EQ(pad_mapper_update(&rig->mapper, &rig->frame), INPUT_FRAME_OK);
+}
+
+static int count_kind(const struct rig *rig, enum pad_event_kind kind)
+{
+    int total = 0;
+    for (int index = 0; index < rig->recorder.count; ++index)
+        total += rig->recorder.log[index].kind == kind;
+    return total;
+}
+
+static const struct pad_event *nth(const struct rig *rig, enum pad_event_kind kind, int n)
+{
+    static const struct pad_event missing = {.kind = (enum pad_event_kind)-1};
+    for (int index = 0; index < rig->recorder.count; ++index)
+        if (rig->recorder.log[index].kind == kind && n-- == 0)
+            return &rig->recorder.log[index];
+    return &missing;
+}
+
+static void check_normalize(void) /* rows P1..P5 */
+{
+    CHECK_NEAR(pad_normalize_axis(0.0f, 0.16f), 0.0, 1e-9);
+    CHECK_NEAR(pad_normalize_axis(0.16f, 0.16f), 0.0, 1e-9);
+    CHECK_NEAR(pad_normalize_axis(0.58f, 0.16f), 0.25, 1e-6);
+    CHECK_NEAR(pad_normalize_axis(-0.58f, 0.16f), -0.25, 1e-6);
+    CHECK_NEAR(pad_normalize_axis(1.0f, 0.16f), 1.0, 1e-9);
+    CHECK_NEAR(pad_normalize_axis(0.15f, 0.05f), 0.0, 1e-9); /* flat raised to 0.16 */
+    CHECK_NEAR(pad_normalize_axis(0.97f, 0.99f), 0.16, 1e-5); /* flat lowered to 0.95: (0.02/0.05)^2 */
+    CHECK_NEAR(pad_normalize_axis(NAN, 0.16f), 0.0, 0.0);
+    CHECK_NEAR(pad_normalize_axis(0.5f, INFINITY), 0.0, 0.0);
+}
+
+static void check_pointer_speed_and_direction(void) /* rows P6 P7 P8 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 1000); /* the first frame only sets the clock */
+    rig.frame.left_stick.x = 1.0f;
+    rig.frame.left_stick.y = -1.0f; /* libnx: -y is down on screen */
+    step(&rig, 1050);
+    const struct pad_event *warp = nth(&rig, PAD_EVENT_POINTER_WARP, 0);
+    CHECK_NEAR(warp->x, 0.5 + 0.55 * 0.05, 1e-6);
+    CHECK_NEAR(warp->y, 0.5 + 0.55 * 0.05, 1e-6);
+}
+
+static void check_dt_is_clamped_to_50_ms(void) /* row P9 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f;
+    step(&rig, 5000);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_POINTER_WARP, 0)->x, 0.5 + 0.55 * 0.05, 1e-6);
+}
+
+static void check_pointer_clamps_to_screen(void) /* row P10 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f;
+    for (uint64_t at = 50; at <= 5000; at += 50)
+        step(&rig, at);
+    CHECK_NEAR(rig.recorder.log[rig.recorder.count - 1].x, 0.998, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.left_stick.x = -1.0f;
+    for (uint64_t at = 5050; at <= 15000; at += 50)
+        step(&rig, at);
+    CHECK_NEAR(rig.recorder.log[rig.recorder.count - 1].x, 0.002, 1e-6);
+}
+
+static void check_acceleration_ramps_caps_and_resets(void) /* rows P11 P12 P13 */
+{
+    struct rig rig;
+    double previous_step = 0.0, previous_y = 0.5;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.y = 1.0f; /* up */
+    for (uint64_t at = 20; at <= 400; at += 20) { /* 19 frames: still inside the screen */
+        step(&rig, at);
+        double y = rig.recorder.log[rig.recorder.count - 1].y;
+        CHECK(previous_y - y + 1e-9 >= previous_step); /* never slows down while held */
+        previous_step = previous_y - y;
+        previous_y = y;
+    }
+    CHECK(previous_step > 0.55 * 0.02 * 1.5);
+    CHECK_NEAR(0.5 - rig.recorder.log[0].y, 0.55 * 0.02, 1e-6); /* the first step is unaccelerated */
+    for (uint64_t at = 420; at <= 1200; at += 20)
+        step(&rig, at); /* reaches the top edge, hold time keeps growing */
+    rig.frame.left_stick.y = -1.0f; /* flip direction while held: still at the cap */
+    step(&rig, 1220);
+    CHECK_NEAR(rig.recorder.log[rig.recorder.count - 1].y - PAD_POINTER_MARGIN,
+               0.55 * 0.02 * 2.0, 1e-5); /* literal cap 2.0, not the macro */
+    CHECK_EQ(PAD_ACCEL_RAMP_MS, 500);
+    double before_reset = rig.recorder.log[rig.recorder.count - 1].y;
+    rig.frame.left_stick.y = 0.0f; /* centred: acceleration resets */
+    step(&rig, 1240);
+    rig.recorder.count = 0;
+    rig.frame.left_stick.y = 1.0f;
+    step(&rig, 1260);
+    CHECK_NEAR(before_reset - rig.recorder.log[0].y, 0.55 * 0.02, 1e-6); /* unaccelerated again */
+}
+
+static void check_first_step_after_release_is_unaccelerated(void) /* row P13 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f;
+    for (uint64_t at = 20; at <= 1000; at += 20)
+        step(&rig, at);
+    rig.frame.left_stick.x = 0.0f;
+    step(&rig, 1020);
+    rig.frame.left_stick.x = -1.0f;
+    rig.recorder.count = 0;
+    step(&rig, 1040);
+    CHECK_NEAR(0.998 - rig.recorder.log[0].x, 0.55 * 0.02, 1e-6);
+    step(&rig, 1060);
+    CHECK(rig.recorder.log[0].x - rig.recorder.log[1].x > 0.55 * 0.02); /* ramping again */
+}
+
+static void check_slow_modifier(void) /* row P14 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    rig.frame.button_mask = INPUT_BUTTON_STICK_LEFT;
+    rig.frame.left_stick.x = -1.0f;
+    step(&rig, 0);
+    for (uint64_t at = 20; at <= 1000; at += 20)
+        step(&rig, at);
+    double last = rig.recorder.log[rig.recorder.count - 1].x;
+    double before = rig.recorder.log[rig.recorder.count - 2].x;
+    CHECK_NEAR(before - last, 0.12 * 0.02, 1e-6); /* constant slow speed, no acceleration */
+}
+
+static void check_camera_from_right_stick(void) /* rows P15 P16 P17 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.right_stick.x = 1.0f;
+    step(&rig, 20);
+    const struct pad_event *camera = nth(&rig, PAD_EVENT_CAMERA, 0);
+    CHECK_NEAR(camera->dx, -0.45 * 0.02, 1e-6);
+    CHECK_NEAR(camera->dy, 0.0, 1e-9);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 1); /* camera input also warps (Java moving) */
+    rig.recorder.count = 0;
+    rig.frame.right_stick.x = 0.0f;
+    rig.frame.right_stick.y = 1.0f; /* up */
+    step(&rig, 40);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->dy, 0.45 * 0.02, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_STICK_RIGHT; /* tilt */
+    step(&rig, 60);
+    camera = nth(&rig, PAD_EVENT_CAMERA, 0);
+    CHECK_NEAR(camera->dx, 0.0, 1e-9);
+    CHECK_NEAR(camera->dy, 0.0, 1e-9);
+    CHECK_NEAR(camera->pitch, -1.0 * 0.02, 1e-6);
+}
+
+static void check_turn_and_zoom(void) /* rows P18 P19 P20 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_R | INPUT_BUTTON_ZR;
+    step(&rig, 20);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.9 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->zoom, 1.2 * 0.02, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_L | INPUT_BUTTON_ZL;
+    step(&rig, 40);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, -0.9 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->zoom, -1.2 * 0.02, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_L | INPUT_BUTTON_R | INPUT_BUTTON_ZL | INPUT_BUTTON_ZR;
+    step(&rig, 60);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0); /* opposite inputs cancel */
+}
+
+static void check_buttons_fire_on_press_only(void) /* rows P21..P27 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_A | INPUT_BUTTON_X | INPUT_BUTTON_B | INPUT_BUTTON_Y
+        | INPUT_BUTTON_PLUS | INPUT_BUTTON_MINUS;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 2);
+    CHECK(!nth(&rig, PAD_EVENT_CLICK, 0)->right);
+    CHECK(nth(&rig, PAD_EVENT_CLICK, 1)->right);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CLICK, 0)->x, 0.5, 1e-9);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_BACK), 1);
+    CHECK_EQ(nth(&rig, PAD_EVENT_KEY, 0)->vk, PAD_VK_PAUSE_KEY);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SETTINGS_REQUESTED), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_HELP_NOTICE), 1);
+    rig.recorder.count = 0;
+    step(&rig, 40); /* still held: no repeat */
+    CHECK_EQ(rig.recorder.count, 0);
+    rig.frame.button_mask = 0;
+    step(&rig, 60);
+    rig.frame.button_mask = INPUT_BUTTON_A;
+    step(&rig, 80);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 1);
+}
+
+static void check_click_uses_pointer_position(void) /* row P28 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f;
+    step(&rig, 50);
+    rig.frame.left_stick.x = 0.0f;
+    rig.frame.button_mask = INPUT_BUTTON_A;
+    step(&rig, 100);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CLICK, 0)->x, 0.5 + 0.55 * 0.05, 1e-6);
+}
+
+static void check_dpad_scroll_and_debounce(void) /* rows P29 P30 P31 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 1000);
+    CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 0)->amount, 1);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP | INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 1149); /* a new press within 150 ms of the last scroll is ignored */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 1);
+    rig.frame.button_mask = 0;
+    step(&rig, 1160);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 1300);
+    CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 1)->amount, -1);
+    rig.frame.button_mask = 0;
+    step(&rig, 1310);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 1200); /* time went backwards: clamped to 1310, 10 ms after the last scroll */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 2);
+    rig.frame.button_mask = 0;
+    step(&rig, 1320);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_LEFT;
+    step(&rig, 1500);
+    rig.frame.button_mask = 0;
+    step(&rig, 1510);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_RIGHT;
+    step(&rig, 1700);
+    CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 2)->amount, 1);
+    CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 3)->amount, -1);
+}
+
+static void check_debounce_boundary(void) /* row P31 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 1000);
+    rig.frame.button_mask = 0;
+    step(&rig, 1010);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 1149);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 1);
+    rig.frame.button_mask = 0;
+    step(&rig, 1150 - 1);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 1150);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 2);
+}
+
+static void check_handheld_rows(void) /* rows P32 P33 P34 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_HANDHELD);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f;
+    rig.frame.button_mask = INPUT_BUTTON_A | INPUT_BUTTON_B;
+    step(&rig, 50);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 0); /* touch is the pointer */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 0);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_BACK), 1);
+    rig.frame.right_stick.x = 1.0f;
+    step(&rig, 100);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 0);
+}
+
+static void check_mode_change_resets_acceleration(void) /* row P35 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = -1.0f;
+    for (uint64_t at = 20; at <= 800; at += 20)
+        step(&rig, at);
+    rig.frame.mode = INPUT_MODE_HANDHELD;
+    step(&rig, 820);
+    rig.frame.mode = INPUT_MODE_DOCKED;
+    rig.recorder.count = 0;
+    step(&rig, 840);
+    step(&rig, 860);
+    double first = rig.recorder.log[0].x - rig.recorder.log[1].x;
+    CHECK(first < 0.55 * 0.02 * 1.1); /* unaccelerated again */
+}
+
+static void check_release_and_invalid_frames(void) /* rows P36 P37 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_A;
+    step(&rig, 20);
+    pad_mapper_release(&rig.mapper);
+    rig.recorder.count = 0;
+    step(&rig, 40); /* A is still held: release forgot it, so it counts as a fresh press */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 1);
+    rig.frame.left_stick.x = 2.0f;
+    rig.recorder.count = 0;
+    CHECK_EQ(pad_mapper_update(&rig.mapper, &rig.frame), INPUT_FRAME_BAD_VALUE);
+    CHECK_EQ(rig.recorder.count, 0);
+}
+
+int main(void)
+{
+    check_normalize();
+    check_pointer_speed_and_direction();
+    check_dt_is_clamped_to_50_ms();
+    check_pointer_clamps_to_screen();
+    check_acceleration_ramps_caps_and_resets();
+    check_first_step_after_release_is_unaccelerated();
+    check_slow_modifier();
+    check_camera_from_right_stick();
+    check_turn_and_zoom();
+    check_buttons_fire_on_press_only();
+    check_click_uses_pointer_position();
+    check_dpad_scroll_and_debounce();
+    check_debounce_boundary();
+    check_handheld_rows();
+    check_mode_change_resets_acceleration();
+    check_release_and_invalid_frames();
+    return check_finish("pad_mapper");
+}

@@ -1,4 +1,4 @@
-"""Build the hello-world Switch NRO inside the pinned devkitPro toolchain image."""
+"""Build a Switch NRO inside the pinned devkitPro toolchain image."""
 import argparse
 import os
 import subprocess
@@ -17,10 +17,11 @@ CONTAINER_WORKDIR = CONTAINER_SOURCE + "/switch"
 def docker_command(context, image, output, source="src", target="sims2"):
     """Return the docker run argv: repo read-only at /src, output read-write at /out."""
     user = "%d:%d" % (os.getuid(), os.getgid())
+    make = ["make", "-j4"] if source == "render" else ["make"]
     return ["docker", "--context", context, "run", "--rm", "-u", user,
             "-v", "%s:%s:ro" % (REPO_ROOT, CONTAINER_SOURCE),
             "-v", "%s:%s" % (output, CONTAINER_OUTPUT),
-            "-w", CONTAINER_WORKDIR, image, "make", "OUTPUT_DIR=" + CONTAINER_OUTPUT,
+            "-w", CONTAINER_WORKDIR, image, *make, "OUTPUT_DIR=" + CONTAINER_OUTPUT,
             "SOURCE_DIR=" + source, "TARGET=" + target]
 
 
@@ -29,10 +30,22 @@ def build(context, image, output, source="src", target="sims2"):
     require_docker(context)
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    if source == "render":
+        prepare_renderer(output)
     result = subprocess.run(docker_command(context, image, output, source, target))
     if result.returncode != 0:
         raise SystemExit("switch build failed (exit %d)" % result.returncode)
     return output / (target + ".nro")
+
+
+def prepare_renderer(output):
+    """Prepare the pinned translator and embed the renderer's shared shaders."""
+    import build_android
+    from prepare_dependencies import prepare
+
+    prepare("mojoshader")
+    build_android.RENDER_GEN = output
+    build_android.render_builtins()
 
 
 def main(argv):

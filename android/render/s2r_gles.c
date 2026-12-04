@@ -10,16 +10,23 @@
  * text with the variant constants as #define lines; a variant the library
  * lacks is translated on the device by the same translator. */
 #include "s2r_internal.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "platform_seams.h"
+#endif
 #include "s2r_spec.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <android/native_window.h>
+#endif
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 #ifdef VOID_DESKTOP_TEST
 #include "../host/sims2_settings.h"
@@ -162,7 +169,7 @@ typedef struct gl_state {
     uint32_t next_uid;
     struct { uint64_t key; GLuint name; } samplers[256];
     int sampler_count;
-    struct { gl_fbo_key key; GLuint fbo; } fbos[64];
+    struct { gl_fbo_key key; GLuint fbo; GLenum status; } fbos[64];
     int fbo_count;
     gl_ring uniforms, stream;
     uint8_t last_block[4][4096];
@@ -209,6 +216,30 @@ typedef struct gl_state {
 } gl_state;
 
 static gl_state G;
+/* Render-thread writers, reporter-thread readers; no cache traversal/data race. */
+static _Atomic uint64_t sampler_entries, sampler_creates, sampler_deletes, sampler_overflow;
+static _Atomic uint64_t gles_program_entries, gles_stage_entries;
+static _Atomic uint64_t md_gles_source_bytes;
+
+void s2r_gles_mem_diag_dump(void)
+{
+    if (!void_mem_diag_enabled) return;
+    void_log("[memdiag] host subsystem=gles_shader_cache stage_metadata=%llu program_metadata=%llu source_bytes=%llu driver_bytes=unmeasured",
+        (unsigned long long)(atomic_load(&gles_stage_entries) * sizeof(gl_stage)),
+        (unsigned long long)(atomic_load(&gles_program_entries) * sizeof(gl_program)),
+        (unsigned long long)atomic_load(&md_gles_source_bytes));
+}
+
+void s2r_gles_cache_stats(uint64_t *entries, uint64_t *creates, uint64_t *deletes, uint64_t *overflow,
+    uint64_t *programs, uint64_t *stages)
+{
+    *entries = atomic_load_explicit(&sampler_entries, memory_order_relaxed);
+    *creates = atomic_load_explicit(&sampler_creates, memory_order_relaxed);
+    *deletes = atomic_load_explicit(&sampler_deletes, memory_order_relaxed);
+    *overflow = atomic_load_explicit(&sampler_overflow, memory_order_relaxed);
+    *programs = atomic_load_explicit(&gles_program_entries, memory_order_relaxed);
+    *stages = atomic_load_explicit(&gles_stage_entries, memory_order_relaxed);
+}
 
 static void gl_check(const char *where)
 {
@@ -224,7 +255,11 @@ static int make_surface(void)
 {
     uint32_t serial = 0;
     if (G.surface != EGL_NO_SURFACE) {
+#if VOID_PLATFORM_IS_SWITCH
+        eglMakeCurrent(G.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+#else
         eglMakeCurrent(G.display, G.pbuffer, G.pbuffer, G.context);
+#endif
         eglDestroySurface(G.display, G.surface);
         G.surface = EGL_NO_SURFACE;
     }
@@ -404,6 +439,12 @@ static int gl_init(s2r_device *d)
 {
     (void)d;
     memset(&G, 0, sizeof G);
+#if VOID_PLATFORM_IS_SWITCH
+    if (!eglBindAPI(EGL_OPENGL_ES_API)) {
+        s2r_fail_note("OpenGL ES: eglBindAPI failed (EGL error 0x%04X)", eglGetError());
+        return 0;
+    }
+#endif
     G.display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (G.display == EGL_NO_DISPLAY || !eglInitialize(G.display, NULL, NULL)) {
         LOGGL("eglInitialize failed");
@@ -412,7 +453,10 @@ static int gl_init(s2r_device *d)
     }
     /* RGBA8888 window buffers, as the Direct3D 9 layer asks (d3d9_gl.c) */
     const EGLint attrs[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_SURFACE_TYPE,
-#ifdef VOID_DESKTOP_TEST
+#if VOID_PLATFORM_IS_SWITCH
+        /* switch-mesa exposes a window config without pbuffer support. */
+        EGL_WINDOW_BIT,
+#elif defined(VOID_DESKTOP_TEST)
         EGL_PBUFFER_BIT,
 #else
         EGL_WINDOW_BIT | EGL_PBUFFER_BIT,
@@ -438,6 +482,7 @@ static int gl_init(s2r_device *d)
         s2r_fail_note("OpenGL ES: eglCreateContext for OpenGL ES 3.1 failed (EGL error 0x%04X)", error);
         return 0;
     }
+#if !VOID_PLATFORM_IS_SWITCH
     int pbuffer_width = 16, pbuffer_height = 16;
 #ifdef VOID_DESKTOP_TEST
     s2_physical_size(&pbuffer_width, &pbuffer_height);
@@ -449,12 +494,18 @@ static int gl_init(s2r_device *d)
         s2r_fail_note("OpenGL ES: pbuffer/current failed (EGL error 0x%04X)", eglGetError());
         return 0;
     }
+#endif
     G.thread = gettid();
     uint32_t serial = 0;
     void *first = void_android_window_current(&serial, 1);   /* waits for the first window */
     if (first) ANativeWindow_release((ANativeWindow *)first);
     /* The first window's surface: without it nothing can be shown (a window gone again meanwhile is no failure). */
+#if VOID_PLATFORM_IS_SWITCH
+    if (!make_surface()) return 0;
+    switch_gles_report_context();
+#else
     if (!make_surface() && window_still_current()) return 0;
+#endif
     LOGGL("%s / %s / %s", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION));
     G.has_aniso = has_ext("GL_EXT_texture_filter_anisotropic");
     G.max_aniso = 1;
@@ -562,11 +613,47 @@ static int gl_init(s2r_device *d)
     return 1;
 }
 
+/* Linkers must be joined before their source strings or destinations go away. */
+static void gl_program_cache_clear(void)
+{
+    for (unsigned i = 0; i < 256; ++i) {
+        gl_program *p = G.programs[i];
+        while (p) {
+            gl_program *next = p->next;
+            GLuint linked = atomic_load(&p->linked);
+            if (p->name) glDeleteProgram(p->name);
+            if (linked && linked != p->name) glDeleteProgram(linked);
+            free(p);
+            p = next;
+        }
+        G.programs[i] = NULL;
+        gl_stage *s = G.stages[i];
+        while (s) {
+            gl_stage *next = s->next;
+            if (s->name) glDeleteShader(s->name);
+            free(s->src);
+            free(s);
+            s = next;
+        }
+        G.stages[i] = NULL;
+    }
+}
+
 static void gl_shutdown(s2r_device *d)
 {
     (void)d;
     if (G.display == EGL_NO_DISPLAY) return;
     linkers_stop();
+    gl_program_cache_clear();
+    /* Delete while this context is still current; these are cache samplers only. */
+    for (int i = 0; i < G.sampler_count; ++i) {
+        glDeleteSamplers(1, &G.samplers[i].name);
+        atomic_fetch_add_explicit(&sampler_deletes, 1, memory_order_relaxed);
+    }
+    atomic_store_explicit(&sampler_entries, 0, memory_order_relaxed);
+    atomic_store_explicit(&gles_program_entries, 0, memory_order_relaxed);
+    atomic_store_explicit(&gles_stage_entries, 0, memory_order_relaxed);
+    atomic_store_explicit(&md_gles_source_bytes, 0, memory_order_relaxed);
     eglMakeCurrent(G.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (G.surface != EGL_NO_SURFACE) eglDestroySurface(G.display, G.surface);
     if (G.pbuffer != EGL_NO_SURFACE) eglDestroySurface(G.display, G.pbuffer);
@@ -763,7 +850,19 @@ static void gl_image_mips(s2r_device *d, s2r_image *img)
 static GLuint fbo_for(const gl_fbo_key *k, GLenum *status_out)
 {
     for (int i = 0; i < G.fbo_count; ++i)
-        if (!memcmp(&G.fbos[i].key, k, sizeof *k)) { if (status_out) *status_out = GL_FRAMEBUFFER_COMPLETE; return G.fbos[i].fbo; }
+        if (!memcmp(&G.fbos[i].key, k, sizeof *k)) {
+            GLuint fbo = G.fbos[i].fbo;
+            GLenum status = G.fbos[i].status;
+            /* A copy/present keeps this name while looking up another FBO. Keep
+             * the most recent lookup away from slot zero, the eviction victim. */
+            gl_fbo_key key = G.fbos[i].key;
+            G.fbos[i] = G.fbos[G.fbo_count - 1];
+            G.fbos[G.fbo_count - 1].key = key;
+            G.fbos[G.fbo_count - 1].fbo = fbo;
+            G.fbos[G.fbo_count - 1].status = status;
+            if (status_out) *status_out = status;
+            return fbo;
+        }
     if (G.fbo_count == 64) {
         if (G.cur_fbo == G.fbos[0].fbo) { glBindFramebuffer(GL_FRAMEBUFFER, 0); G.cur_fbo = (GLuint)-1; }
         glDeleteFramebuffers(1, &G.fbos[0].fbo);
@@ -792,6 +891,7 @@ static GLuint fbo_for(const gl_fbo_key *k, GLenum *status_out)
             k->color[2], k->color[3], k->face[0], k->depth_rb, k->samples);
     G.fbos[G.fbo_count].key = *k;
     G.fbos[G.fbo_count].fbo = fbo;
+    G.fbos[G.fbo_count].status = status;
     ++G.fbo_count;
     G.cur_fbo = fbo;
     return fbo;
@@ -1118,9 +1218,11 @@ static gl_stage *stage_get(int pixel, const s2r_lib_shader *lib, uint64_t varian
     s->pixel = pixel; s->lib = lib; s->variant = variant;
     if (!lib) memcpy(s->ff, ff, ff_size);
     s->src = src;
+    if (void_mem_diag_enabled && src) atomic_fetch_add(&md_gles_source_bytes, strlen(src) + 1);
     s->uid = ++G.next_uid;
     s->next = G.stages[bucket];
     G.stages[bucket] = s;
+    atomic_fetch_add_explicit(&gles_stage_entries, 1, memory_order_relaxed);
     return s;
 }
 
@@ -1347,7 +1449,7 @@ static gl_program *program_get(s2r_device *d, const s2r_draw *draw, int wait)
     if (prog) {
         p->name = prog;
         p->next = G.programs[slot];
-        G.programs[slot] = p;
+        G.programs[slot] = p; atomic_fetch_add_explicit(&gles_program_entries, 1, memory_order_relaxed);
         return p;
     }
     if (linkers_ready()) {
@@ -1356,7 +1458,7 @@ static gl_program *program_get(s2r_device *d, const s2r_draw *draw, int wait)
             job->p = p; job->vs = vs->src; job->ps = ps->src; job->key = key;
             atomic_store(&p->link_state, LINK_PENDING);
             p->next = G.programs[slot];
-            G.programs[slot] = p;
+            G.programs[slot] = p; atomic_fetch_add_explicit(&gles_program_entries, 1, memory_order_relaxed);
             pthread_mutex_lock(&L.lock);
             if (L.tail) L.tail->next = job; else L.head = job;
             L.tail = job;
@@ -1368,7 +1470,7 @@ static gl_program *program_get(s2r_device *d, const s2r_draw *draw, int wait)
         }
     }
     uint64_t link_start = s2r_now_ns();
-    if (!stage_compile(vs) || !stage_compile(ps)) { p->next = G.programs[slot]; G.programs[slot] = p; return NULL; }
+    if (!stage_compile(vs) || !stage_compile(ps)) { p->next = G.programs[slot]; G.programs[slot] = p; atomic_fetch_add_explicit(&gles_program_entries, 1, memory_order_relaxed); return NULL; }
     prog = glCreateProgram();
     glAttachShader(prog, vs->name);
     glAttachShader(prog, ps->name);
@@ -1394,7 +1496,7 @@ static gl_program *program_get(s2r_device *d, const s2r_draw *draw, int wait)
     }
     p->name = prog;
     p->next = G.programs[slot];
-    G.programs[slot] = p;
+    G.programs[slot] = p; atomic_fetch_add_explicit(&gles_program_entries, 1, memory_order_relaxed);
     return prog ? p : NULL;
 }
 
@@ -1496,12 +1598,31 @@ static GLuint sampler_for(const uint32_t *ss, uint32_t levels, uint32_t first_le
     float bias;
     memcpy(&bias, &ss[8], 4);
     if (!(bias > -16.0f && bias < 16.0f)) bias = 0.0f;
-    int32_t bias_q = (int32_t)(bias * 64.0f);
     uint64_t key = (uint64_t)mag | (uint64_t)min << 4 | (uint64_t)mip << 8 | (uint64_t)au << 12 | (uint64_t)av << 16 |
-                   (uint64_t)aw << 20 | (uint64_t)(aniso & 31) << 24 | (uint64_t)(max_level & 15) << 29 | (uint64_t)(uint16_t)bias_q << 33;
-    for (int i = 0; i < G.sampler_count; ++i) if (G.samplers[i].key == key) return G.samplers[i].name;
+                   (uint64_t)aw << 20 | (uint64_t)(aniso & 31) << 24 | (uint64_t)(max_level & 15) << 29;
+    /* Bias is deliberately absent: ES has no sampler LOD-bias parameter.
+     * Promote hits so samplers already selected for this draw survive misses. */
+    for (int i = 0; i < G.sampler_count; ++i) if (G.samplers[i].key == key) {
+        GLuint hit = G.samplers[i].name;
+        memmove(&G.samplers[i], &G.samplers[i + 1], (size_t)(G.sampler_count - i - 1) * sizeof G.samplers[0]);
+        G.samplers[G.sampler_count - 1].key = key;
+        G.samplers[G.sampler_count - 1].name = hit;
+        return hit;
+    }
+    if (G.sampler_count == (int)(sizeof G.samplers / sizeof G.samplers[0])) {
+        GLuint retired = G.samplers[0].name;
+        glDeleteSamplers(1, &retired);
+        for (unsigned unit = 0; unit < sizeof G.sampler_unit / sizeof G.sampler_unit[0]; ++unit)
+            if (G.sampler_unit[unit] == retired) G.sampler_unit[unit] = 0;
+        memmove(&G.samplers[0], &G.samplers[1], (size_t)(--G.sampler_count) * sizeof G.samplers[0]);
+        atomic_fetch_sub_explicit(&sampler_entries, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&sampler_deletes, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&sampler_overflow, 1, memory_order_relaxed);
+    }
     GLuint s;
     glGenSamplers(1, &s);
+    if (!s) return 0;
+    atomic_fetch_add_explicit(&sampler_creates, 1, memory_order_relaxed);
     glSamplerParameteri(s, GL_TEXTURE_MAG_FILTER, mag == 1 ? GL_NEAREST : GL_LINEAR);
     GLenum minf;
     int lin = min != 1;
@@ -1519,7 +1640,8 @@ static GLuint sampler_for(const uint32_t *ss, uint32_t levels, uint32_t first_le
         if (!logged++) LOGGL("mip LOD bias %.2f is not applied (no GL ES sampler parameter)", bias);
     }
     if (G.has_aniso && aniso > 1) glSamplerParameterf(s, GL_TEXTURE_MAX_ANISOTROPY_EXT, (float)aniso < G.max_aniso ? (float)aniso : G.max_aniso);
-    if (G.sampler_count < 256) { G.samplers[G.sampler_count].key = key; G.samplers[G.sampler_count].name = s; ++G.sampler_count; }
+    G.samplers[G.sampler_count].key = key; G.samplers[G.sampler_count].name = s; ++G.sampler_count;
+    atomic_fetch_add_explicit(&sampler_entries, 1, memory_order_relaxed);
     return s;
 }
 
@@ -1913,6 +2035,21 @@ static int gl_blit(s2r_device *d, const s2r_target *src, const uint32_t *sr, con
     GLuint tf = t->depth ? fbo_for(&zk, NULL) : target_fbo(dst, &w, &h);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, sf);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, tf);
+    GLenum ss = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
+    GLenum ts = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+    if (ss != GL_FRAMEBUFFER_COMPLETE || ts != GL_FRAMEBUFFER_COMPLETE) {
+        static unsigned logged;
+        if (logged++ < 16)
+            LOGGL("StretchRect incomplete: read=%04X fbo=%u texture=%u rb=%u d3d=%ux%u stored=%ux%u fmt=%u gpu=%u level=%u face=%u depth=%d -> draw=%04X fbo=%u texture=%u rb=%u d3d=%ux%u stored=%ux%u fmt=%u gpu=%u level=%u face=%u depth=%d scene_samples=%u",
+                ss, sf, s->name, s->rb, src->img->d3d_width, src->img->d3d_height, s->width, s->height,
+                src->img->d3dfmt, src->img->gpu, src->level, src->face, s->depth,
+                ts, tf, t->name, t->rb, dst->img->d3d_width, dst->img->d3d_height, t->width, t->height,
+                dst->img->d3dfmt, dst->img->gpu, dst->level, dst->face, t->depth, G.msaa_samples);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        G.cur_fbo = (GLuint)-1;
+        G.raster_valid = 0;
+        return 0;
+    }
     glDisable(GL_SCISSOR_TEST);
     /* rects in each image's stored pixels (the render scale) */
     float ks = s2r_scale_of(src->img), kd = s2r_scale_of(dst->img);

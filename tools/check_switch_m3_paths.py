@@ -45,9 +45,9 @@ const zm_entry *zm_find(const zm_mount *mount, const char *path) { (void)mount; 
 
 def log_slice():
     text = (HOST / "core.c").read_text()
-    start = text.index("static pthread_mutex_t log_lock")
+    start = text.index("static int log_in_signal;")   # the log section now includes log_queue.inc
     end = text.index("/* ------------------------------------------------------------- dispatch */")
-    return '#include "host.h"\n#include <stdatomic.h>\n#include <unistd.h>\n' + text[start:end]
+    return '#include "host.h"\n#include <errno.h>\n#include <stdatomic.h>\n#include <unistd.h>\n' + text[start:end]
 
 
 def build(folder):

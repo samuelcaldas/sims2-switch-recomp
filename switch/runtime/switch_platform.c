@@ -5,6 +5,7 @@
 #include "../../android/render/s2r_internal.h"
 #include "host.h"
 #include "switch_milestone.h"
+#include <GLES3/gl3.h>
 
 void *void_android_window_acquire(uint32_t *serial)
 {
@@ -44,4 +45,22 @@ void void_android_game_exited(int code)
     char text[16];
     snprintf(text, sizeof text, "%d", code);
     switch_milestone_stop("guest-exit", text);
+}
+
+/* The renderer's GLES report seam (switch/render/platform_seams.h), routed into the log channel. */
+void switch_gles_report(const char *line)
+{
+    void_log("%s", line);
+}
+
+static void report_string(const char *tag, GLenum selector)
+{
+    const char *value = (const char *)glGetString(selector);
+    void_log("SIMS2_SWITCH_GLES_%s %s", tag, value ? value : "(unavailable)");
+}
+
+void switch_gles_report_context(void)
+{
+    report_string("GL_VERSION", GL_VERSION);
+    report_string("GL_RENDERER", GL_RENDERER);
 }

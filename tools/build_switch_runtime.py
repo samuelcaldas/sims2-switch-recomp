@@ -36,7 +36,7 @@ HOST_FLAGS = MACHINE_FLAGS + [
     "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno",
     "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host", "-Iswitch/runtime",
     "-I/opt/devkitpro/libnx/include", "-isystem", "/opt/devkitpro/portlibs/switch/include"]
-RENDER_FLAGS = ["-Iandroid/render", "-Ireference/mojoshader", "-Ibuild/switch/gen"]
+RENDER_FLAGS = ["-Iandroid/render", "-Iswitch/render", "-Ireference/mojoshader", "-Ibuild/switch/gen"]
 MOJO_EXTRA_FLAGS = ["-O2", "-w", "-Ireference/mojoshader", "-Iandroid/runtime"]
 MOJO_PATCHED_FILE = "profiles/mojoshader_profile_glsl.c"
 

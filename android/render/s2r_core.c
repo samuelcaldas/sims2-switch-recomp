@@ -17,6 +17,9 @@
  * other renderer or driver takes over inside this process. There is no
  * Direct3D 9 GPU backend and no debug switch back to the old GLES layer. */
 #include "s2r_internal.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "platform_seams.h"
+#endif
 #include "../host/d3d9_texcache.h"
 #include "s2r.h"
 #include "../host/hud.h"
@@ -28,7 +31,9 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/system_properties.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -122,7 +127,12 @@ static char cache_dir[600];
 /* Anything that is not native Vulkan is native OpenGL ES. Never the old layer. */
 static int s2r_native_backend(int backend)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    (void)backend;
+    return S2R_BACKEND_GLES;
+#else
     return backend == S2R_BACKEND_VULKAN ? S2R_BACKEND_VULKAN : S2R_BACKEND_GLES;
+#endif
 }
 
 /* Launcher ids: 1 OpenGL ES, 2 Vulkan on the system driver, 3 Mesa Turnip,
@@ -202,11 +212,17 @@ int s2r_init(d3d_device *mirror)
     static int tried;
     if (tried) return 0;
     tried = 1;
+#if !VOID_PLATFORM_IS_SWITCH
     selected = property_override(selected);
+#endif
     memset(&device, 0, sizeof device);
     device.dev = mirror;
     device.backend_kind = selected;
+#if VOID_PLATFORM_IS_SWITCH
+    device.be = &s2r_gles_backend;
+#else
     device.be = selected == S2R_BACKEND_VULKAN ? &s2r_vulkan_backend : &s2r_gles_backend;
+#endif
     device.gamma_identity = 1;
     for (int i = 0; i < 256; ++i) {
         device.gamma_lut[4 * i] = device.gamma_lut[4 * i + 1] = device.gamma_lut[4 * i + 2] = (uint8_t)i;
@@ -778,13 +794,13 @@ void s2r_present(d3d_device *d, uint64_t game_cpu_ns, uint64_t game_wait_ns, uin
 }
 
 /* ------------------------------------------------------------------ JNI */
-#if !VOID_PLATFORM_IS_SWITCH
 /* GameActivity, before nativeStart: the launcher's renderer (0 retired legacy
  * id, now native OpenGL ES; 1 native OpenGL ES; 2 native Vulkan on the system
  * driver; 3 on Mesa Turnip; 4 on Mesa PanVK), where the APK's libraries were
  * extracted (the app-local drivers and adrenotools), the app cache (program
  * binaries, SPIR-V, the Vulkan pipeline cache). An id outside 0..4 does not
  * change the selection or the Vulkan driver. */
+#if !VOID_PLATFORM_IS_SWITCH
 JNIEXPORT void JNICALL Java_org_sims2_port_GameActivity_nativeRenderer(JNIEnv *env, jclass type, jint mode,
     jstring library_dir, jstring cache)
 {
@@ -811,9 +827,9 @@ JNIEXPORT void JNICALL Java_org_sims2_port_GameActivity_nativeRenderer(JNIEnv *e
 /* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */
 const char *void_app_cache_dir(void) { return cache_dir; }
 
-#if !VOID_PLATFORM_IS_SWITCH
 /* -1 until a device and a live backend both exist. Then 1 native OpenGL ES,
  * 2 Vulkan on the system driver, 3 on Turnip, 4 on PanVK. */
+#if !VOID_PLATFORM_IS_SWITCH
 JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNIEnv *env, jclass type)
 {
     (void)env; (void)type;

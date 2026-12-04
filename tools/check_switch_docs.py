@@ -15,7 +15,8 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "adr/0001-switch-emulator-acceptance.md",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
                   "2026-12-04-switch-m3-host-runtime.md",
-                  "2026-12-04-switch-m3-host-runtime-design.md")
+                  "2026-12-04-switch-m3-host-runtime-design.md",
+                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md")
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"
 ADR_INDEX_REQUIRED = ("0002-switch-m2-window-facts.md", "0003-switch-m2-hardware-gate.md",
                       "0004-switch-m3-host-runtime-facts.md")

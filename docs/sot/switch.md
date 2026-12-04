@@ -118,6 +118,8 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M3 patched generated build and link (Docker) | `python3 tools/check_switch_m3_generated.py`, `python3 tools/check_switch_m3_link.py` |
 | M3 probes and facts | `python3 tools/check_switch_m3_probe.py`, `python3 tools/check_switch_m3_facts.py` (RED until the emulator rows are real), `check_switch_m3_emulator_rows.py` |
 | M3 emulator run (needs `--keys` and `--sdmc`) | `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --timeout 600 --marker SIMS2_SWITCH_STOP` |
+| Java-layer port host checks | `python3 tools/check_switch_input_frame.py`, `check_switch_touch_recognizer.py`, `check_switch_pad_mapper.py`, `check_switch_target_menu.py`, `check_switch_cheat_commands.py`, `check_switch_preferences.py`, `check_switch_neighborhood_recovery.py` |
+| swkbd adapter compile (Docker) | `python3 tools/check_switch_swkbd_compile.py` |
 | These docs | `python3 tools/check_switch_docs.py` |
 
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
@@ -130,6 +132,58 @@ d3d9_shader.c; memory.c changes on purpose for guest_mem and is not identity-com
 passes but the identity comparison could not preprocess the files, so identity coverage is NOT
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
+
+## GLES renderer spike
+
+Status: **spike, not playable**. The standalone renderer NRO links the native GLES backend,
+the D3D9 front end and the patched MojoShader sources against switch-mesa. It calls the
+guest-facing COM methods using a bounded probe arena and thunk dispatcher. It uses a libnx
+window and the inline renderer path, with the game's optional services disabled.
+
+Build with `python3 tools/build_switch.py --source render --target sims2_switch_gles`.
+Run the Dockerised emulator against the resulting NRO with `--marker SIMS2_SWITCH_GLES_FRAME_OK`.
+The marker requires a successful EGL swap and an exact match of three samples from the D3D9
+render target after presenting. The build, pixel verifier and evidence labels are covered by
+`tools/check_switch_gles_*.py`. See [ADR 0005](../adr/0005-switch-gles-bringup-facts.md)
+for **EMULATOR-ONLY** results and remaining gaps.
+
+## Java layer port (input and in-game logic)
+
+Status: **spike, not playable.** The Android Java in-game layer is being ported to pure C under
+`switch/app/` (C only, rules in [switch-java-port-rules.md](switch-java-port-rules.md)). The
+component-by-component parity tables, owner decisions and spec mismatches are in
+[switch-java-port-map.md](switch-java-port-map.md).
+
+Ported and host-tested (system `cc`, fake clocks, fake file system, scripted text input): input
+frame model, touch recogniser (TouchLayer), pad mapper with docked pointer acceleration
+(GamepadLayer), world target menu layout (WorldTargetMenu), cheat commands and text input
+(CheatCommands), preferences with one profile per mode plus userProps.xml display settings
+(GamePreferences), neighbourhood recovery (NeighborhoodRecovery).
+
+Only compile-checked (devkitA64, Docker): the libnx swkbd adapter.
+
+### Host layer and app-layer probe (`switch/host`, `switch/app.mk`, `switch/app_probe`)
+
+`switch/host/` holds the adapters between `switch/app` and the runtime: HID snapshot to
+`input_frame` (`hid_snapshot.c`, libnx reader `hid_libnx.c`), the input bridge that turns recogniser
+and pad events into runtime calls with the same filters as the Android JNI entries
+(`input_bridge.c`, `view_fit.c`), the real-runtime binding `runtime_input_port_host.c`
+(`void_input_*`, `s2_touch_*`), and POSIX file system, SHA-256, UUID, clock and random adapters.
+`switch/app.mk` (included by `switch/Makefile`) builds `switch/app` plus `switch/host` into the
+app-layer probe NRO: `python3 tools/build_switch.py --source app_probe/src --target sims2_app_layer`.
+
+Evidence (EMULATOR-ONLY, Ryujinx 1.3.31, not hardware, not the game): the probe NRO ran the real
+libnx HID read, clock, random, SD-card file round trip, SHA-256 test vector and the scripted
+touch/pad scenarios, and printed `SIMS2_SWITCH_APP_LAYER_OK ea178f82`. The first emulator run failed
+at the file stage (`make_directories` did not create the root); that bug was reproduced by a host
+test and fixed. Host checks: `python3 tools/check_switch_host_layer.py`.
+
+NOT RUN: the game-level gate. `runtime_input_port_host.c` is only syntax-checked against the runtime
+headers; it is not linked into the game NRO and the game does not run on the emulator yet, so the 60
+JNI-equivalent entries are **not yet "used"** by gameplay. Real touch input, controller input and
+swkbd were not exercised (the emulator injected no input: `touches=0 buttons=0x0`). UNVERIFIED:
+swkbd inside the homebrew takeover, touch density, fling curve, acceleration and pointer constants,
+and the neighbourhood-recovery adapters on the emulator (host-tested only).
 
 ## Known gaps (NOT verified)
 - Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view

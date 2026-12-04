@@ -63,7 +63,42 @@ def run_unit_tests():
     assert snapshot_difference(["a"], ["a"]) == ([], [])
     assert overflow_lines("ok\nfoo relocation truncated to fit: X\nbar") == [
         "foo relocation truncated to fit: X"]
+    assert missing_objects([Path("a/x.c"), Path("b/y.c")], {"x.o"}) == ["y"]
+    assert missing_objects([Path("a/x.c")], {"x.o", "z.o"}) == []
+    assert missing_objects([], set()) == []
+    message = incomplete_cache_message(["y", "z"], 5, Path("build/obj"))
+    assert "incomplete" in message and "2 of 5" in message and "y" in message
+    many = incomplete_cache_message(["m%d" % n for n in range(20)], 20, Path("o"))
+    assert "m0" in many and "m19" not in many and "and 10 more" in many
+    assert "build_switch_generated.py" in message and "--all" in message
     print("unit tests OK")
+
+
+PREVIEW_COUNT = 10
+
+
+def missing_objects(sources, present_names):
+    """Stems of generated sources that have no `<stem>.o` among `present_names`."""
+    return [path.stem for path in sources if path.stem + ".o" not in present_names]
+
+
+def incomplete_cache_message(missing, total, object_dir):
+    """Explain an incomplete object set before the linker reports undefined references."""
+    shown = ", ".join(missing[:PREVIEW_COUNT])
+    rest = len(missing) - PREVIEW_COUNT
+    more = " and %d more" % rest if rest > 0 else ""
+    return ("object cache incomplete: %d of %d generated sources have no object in %s (%s%s).\n"
+            "Linking would fail with undefined references. Build them first: "
+            "python3 tools/build_switch_generated.py --all\n"
+            "If you copied a cache from another checkout, make sure its obj/ directory is at "
+            "build/switch/gen/obj and not nested one level deeper." % (len(missing), total, object_dir, shown, more))
+
+
+def require_complete_objects(sources, object_dir):
+    """Exit with a clear message when any generated source lacks an object (rule unchanged: fail)."""
+    missing = missing_objects(sources, {path.name for path in object_dir.iterdir()})
+    if missing:
+        raise SystemExit(incomplete_cache_message(missing, len(sources), object_dir))
 
 
 def container_prefix(context, image, extra_mounts):
@@ -120,12 +155,13 @@ def main(argv):
     run_unit_tests()
     snapshot = [] if arguments.write_snapshot else read_snapshot(SNAPSHOT)
     generated_dir = default_generated_dir().resolve()
-    find_sources(generated_dir)
+    sources = find_sources(generated_dir)
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     require_docker(context)
     ensure_mountpoint()
     if not (GEN_DIR / "obj").is_dir():
         raise SystemExit("no objects in %s; run tools/build_switch_generated.py --all first" % GEN_DIR)
+    require_complete_objects(sources, GEN_DIR / "obj")
     LINK_DIR.mkdir(parents=True, exist_ok=True)
     print("\n".join(overflow_lines(link(context, arguments.image, generated_dir))) or "no overflow/veneer lines")
     observed = undefined_in_elf(context, arguments.image)

@@ -18,7 +18,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PREPROCESS_FLAGS = ["-E", "-P", "-DVOID_DESKTOP_TEST", "-D_GNU_SOURCE", "-Itools/desktop/include",
-                    "-Iandroid/runtime", "-Iandroid/host", "-Iandroid/render", "-Ireference/mojoshader"]
+                    "-Iandroid/runtime", "-Iandroid/host", "-Iandroid/render", "-Ireference/mojoshader",
+                    # __LINE__ only feeds diagnostic strings (memory diagnostics); a Switch guard above a use
+                    # shifts it without changing code, so it is pinned and every other token still compares.
+                    "-Wno-builtin-macro-redefined", "-D__LINE__=0"]
 SNAPSHOT_PATHS = ("android", "reference/mojoshader", "tools/desktop")
 MISSING_HEADER = re.compile(r"fatal error: (\S+): No such file or directory")
 MAX_STUBS = 12
@@ -147,6 +150,15 @@ class IdentityTests(unittest.TestCase):
             finally:
                 os.environ.pop("LC_ALL") if previous is None else os.environ.update(LC_ALL=previous)
         self.assertEqual(stubbed, ["nothere.h"])
+
+    def test_line_numbers_alone_are_not_a_difference(self):
+        # A Switch guard above a __LINE__ use (main's memory diagnostics) shifts only the diagnostic line number.
+        with tempfile.TemporaryDirectory() as left, tempfile.TemporaryDirectory() as right, \
+                tempfile.TemporaryDirectory() as stubs:
+            (Path(left) / "a.c").write_text("int x = __LINE__;\n")
+            (Path(right) / "a.c").write_text("#if 0\n#endif\nint x = __LINE__;\n")
+            self.assertEqual(normalise(preprocess("a.c", left, stubs)[0]),
+                             normalise(preprocess("a.c", right, stubs)[0]))
 
     def test_submodule_sources_come_from_the_working_tree(self):
         with tempfile.TemporaryDirectory() as folder:
