@@ -275,3 +275,9 @@ startup probe uses the same preflight and console code as M3. Its
 validation failure emits `SIMS2_SWITCH_STARTUP_BLOCKED` after writing
 and reading back the report. Emulator evidence is EMULATOR-ONLY.
 [Revised launcher spec](../superpowers/specs/2026-12-03-switch-launcher-design.md#revision-2026-12-04-owner-decision-sims2ini-replaces-the-launcher-ui-in-v1)
+
+## Recent Updates (2026-12-04)
+- **NRO Icon & NACP Metadata:** `switch/assets/icon.jpg` (256x256 baseline JPEG rasterized from the Android adaptive launcher icon) and `APP_TITLE` / `APP_AUTHOR` (`?= Owner TBD`) / `APP_VERSION` / `APP_ICON` defined before `include $(DEVKITPRO)/libnx/switch_rules` in `switch/Makefile`. Verified by `tools/check_switch_nro_icon.py`.
+- **Launcher `sims2.ini`:** `sims2.ini` replaces the launcher UI in v1; when `data=zip` is missing, startup blocks with `SIMS2_SWITCH_STARTUP_BLOCKED`.
+- **Test Queue:** `tools/tq.py` (protocol in `docs/sot/test-queue.md`) serializes Docker builds, emulator runs, and `check_switch_all.py`.
+- **Worktree & Verification Env (02, 06):** `tools/prepare_worktree.py` seeds Switch object caches and submodules into new worktrees; `android-verification-env` pins the Android NDK r27c verification image.
