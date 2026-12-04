@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # a sandboxed client may only write under TQ_ROOT
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import tq_commands as commands
