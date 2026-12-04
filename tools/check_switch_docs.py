@@ -14,7 +14,10 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-03-switch-launcher-design.md", "2026-12-03-nintendo-switch-m0-m1.md",
                   "adr/0001-switch-emulator-acceptance.md")
 SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
-                "NOT verified", "third-party")
+                "NOT verified", "third-party",
+                # Android-visible behaviour change from routing memory.c through guest_mem.
+                "MEM_DECOMMIT of a mapped file view", "ERROR_INVALID_ADDRESS",
+                "heap page release is unchanged")
 
 
 def read_required(path):
