@@ -152,3 +152,19 @@ temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke 
 - **Log path** in results is `build/queue/logs/<id>.log` relative to the queue root's parent; with `TQ_ROOT` the
   files are under `$TQ_ROOT/logs/`. Log lines have the real paths of aliases replaced by `<keys:default>`,
   `<sdmc:name>`, `<zip:name>`.
+
+## 10. Running under each CLI
+
+### 10.1 Design rule
+
+**The daemon runs outside agent sandboxes.** It starts Docker, which the Claude Code and Antigravity
+sandboxes cannot reach (Codex: unverified), and it must outlive any single agent session. Agents are
+clients: they only submit, wait and read through files under the **main checkout's** `build/queue`. An agent
+sandbox therefore needs write access to exactly that directory and nothing else; the client commands
+(`submit`, `wait`, `status`, `result`, `logs`, `cancel`, `watch`) write nowhere else (no `/tmp`, no
+bytecode, no git index refresh).
+
+The daemon is always started from the main checkout's `tools/tq.py`, never from a worktree that may be
+deleted later (a daemon started from a removed Codex worktree stalled every job on 2026-12-04). The
+owner starts it once with the systemd user unit (`python3 tools/tq.py install-service`) or
+`nohup python3 tools/tq.py daemon &` from a normal terminal.
