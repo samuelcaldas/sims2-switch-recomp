@@ -9,7 +9,8 @@
  *   write_atomic    all or nothing: temp file, flush, rename over `path`; on failure the old file stays.
  *   make_directories  create every missing level; FILE_OK if it already exists as a directory.
  *   move_file       rename; FILE_EXISTS when `to` exists (never overwrites).
- *   remove_file     FILE_NOT_FOUND when absent.
+ *   remove_file     a file or an EMPTY directory; FILE_NOT_FOUND when absent.
+ *   move_file also moves a directory with everything under it.
  *   list_directory  calls visit once per entry (no "." or ".."), order unspecified.
  *   kind_of         FILE_KIND_NONE when absent.
  */

@@ -320,3 +320,31 @@ Two stores, on purpose:
 | X15 | env overrides `S2_UI_SCALE`, `S2_FPS_LIMIT` (clamp 5..240), `S2_RENDER_SCALE`; `PORT_OPTION_*`; `s2MinimalGraphics` | none | NOT PORTED (Android process environment) |
 | X16 | language tables `CODES`, `gameLocale`, `systemLanguage`; 21-language first-start offer texts; minimal-graphics flag files and `armMinimalGraphics`; `migrate`; `profileOptions` | none | NOT PORTED (launcher and locale layers) |
 | X17 | Extender hooks (`optionEditor`, `optionResult`, `ExtenderSettings`) | none | OUT OF SCOPE (owner: TS2 Extender) |
+
+### NeighborhoodRecovery.java -> `switch/app/neighborhood_recovery.[ch]`, `neighborhood_resolve.c`, `neighborhood_names.c`, `neighborhood_move.c`
+
+Check: `tools/check_switch_neighborhood_recovery.py` (probe `neighborhood_recovery_check.c`) over the
+in-memory `tests/fake_file_system.h` with injected file hasher (SHA-256 on Switch; the test uses a
+stand-in), UUID source and millisecond clock. No real file system, hash or clock is exercised.
+Switch record format (Android never reads it): `profile`, `package`, `folder`, `token`, `sha256` as
+`key=value` lines, at most 8192 bytes, in `<state>/neighborhood-recovery.properties`.
+
+| Row | Java behaviour | C | Coverage |
+|---|---|---|---|
+| R1..R4 | profile regex `userdata(-qa-[A-Za-z0-9_-]{1,64})?` | `recovery_is_profile_name` | TESTED (64 ok, 65, traversal, case) |
+| R5..R12 | identity lines scored 1 ID, 2 package without extension, 3 with; best wins; equal score on a different file is ambiguous; backslashes and trailing slashes handled | `score_line`, `consider` | TESTED |
+| R13..R19 | not identified, NULL identity, 1024 bytes ok and 1025 rejected, ID length 4..7 | `recovery_resolve` | TESTED |
+| R20..R22 | package regex forms (Neighborhood, Suburb/University/Downtown/Vacation + digits, case-insensitive) | `recovery_is_package` | TESTED |
+| R23..R28 | missing package gives hash `missing`; a directory named like a package, or a file named like a town folder, is rejected; case-insensitive existing child; two entries differing by case are ambiguous | `recovery_existing_child` | TESTED |
+| R29..R31 | record content, one atomic write, failed write keeps the old record | `recovery_record` | TESTED |
+| R32..R44 | record validation: token, hash, name prefix, profile, missing keys, last duplicate wins, CRLF, unknown keys, 8192 limit, NUL, read error | `recovery_load` | TESTED |
+| R45, R46 | destination `Recovery/<ID>-<millis>-<uuid8>/<leaf>`; planning creates nothing | `recovery_plan` | TESTED |
+| R47..R50 | move package or whole town, record consumed | `recovery_move` | TESTED |
+| R51..R58 | refused when the hash, token or path changed; package already missing; town still movable | `check_unchanged` | TESTED |
+| R59..R64 | destination validation (batch name charset and prefix, leaf, paths) before any change | `destination_matches` | TESTED |
+| R65..R69 | move failure removes the empty batch and keeps the record; mkdir failure; batch collision; marker removal failure reported as MOVED_MARKER_KEPT | `relocate` | TESTED |
+| R70..R73 | clear; path too long | `recovery_clear` | TESTED |
+| X18 | `FileLock` serialisation | none | DEVIATION: no lock (one process, one thread on Switch) |
+| X19 | canonical path and symlink checks | none | DEVIATION: FAT has neither; segment charset validation instead |
+| X20 | AlertDialog UI, progress thread, localisation | none | NOT PORTED |
+| X21 | real stdio/libnx `file_system`, SHA-256, UUID, clock adapters | none | NOT WRITTEN; UNVERIFIED on emulator and hardware |
