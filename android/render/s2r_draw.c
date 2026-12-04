@@ -8,12 +8,17 @@
  * frequency. Buffers are already up to date: the front end records every
  * write with a copy of the bytes (d3d_buffer_flush) before the draw. */
 #include "s2r_internal.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "platform_seams.h"
+#endif
 #include "s2r_spec.h"
 #include "../host/hud.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/system_properties.h>
+#endif
 
 int s2r_trace_frame;
 

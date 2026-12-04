@@ -10,16 +10,23 @@
  * text with the variant constants as #define lines; a variant the library
  * lacks is translated on the device by the same translator. */
 #include "s2r_internal.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "platform_seams.h"
+#endif
 #include "s2r_spec.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <android/native_window.h>
+#endif
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 #ifdef VOID_DESKTOP_TEST
 #include "../host/sims2_settings.h"
@@ -248,7 +255,11 @@ static int make_surface(void)
 {
     uint32_t serial = 0;
     if (G.surface != EGL_NO_SURFACE) {
+#if VOID_PLATFORM_IS_SWITCH
+        eglMakeCurrent(G.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+#else
         eglMakeCurrent(G.display, G.pbuffer, G.pbuffer, G.context);
+#endif
         eglDestroySurface(G.display, G.surface);
         G.surface = EGL_NO_SURFACE;
     }
@@ -428,6 +439,12 @@ static int gl_init(s2r_device *d)
 {
     (void)d;
     memset(&G, 0, sizeof G);
+#if VOID_PLATFORM_IS_SWITCH
+    if (!eglBindAPI(EGL_OPENGL_ES_API)) {
+        s2r_fail_note("OpenGL ES: eglBindAPI failed (EGL error 0x%04X)", eglGetError());
+        return 0;
+    }
+#endif
     G.display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (G.display == EGL_NO_DISPLAY || !eglInitialize(G.display, NULL, NULL)) {
         LOGGL("eglInitialize failed");
@@ -436,7 +453,10 @@ static int gl_init(s2r_device *d)
     }
     /* RGBA8888 window buffers, as the Direct3D 9 layer asks (d3d9_gl.c) */
     const EGLint attrs[] = { EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_SURFACE_TYPE,
-#ifdef VOID_DESKTOP_TEST
+#if VOID_PLATFORM_IS_SWITCH
+        /* switch-mesa exposes a window config without pbuffer support. */
+        EGL_WINDOW_BIT,
+#elif defined(VOID_DESKTOP_TEST)
         EGL_PBUFFER_BIT,
 #else
         EGL_WINDOW_BIT | EGL_PBUFFER_BIT,
@@ -462,6 +482,7 @@ static int gl_init(s2r_device *d)
         s2r_fail_note("OpenGL ES: eglCreateContext for OpenGL ES 3.1 failed (EGL error 0x%04X)", error);
         return 0;
     }
+#if !VOID_PLATFORM_IS_SWITCH
     int pbuffer_width = 16, pbuffer_height = 16;
 #ifdef VOID_DESKTOP_TEST
     s2_physical_size(&pbuffer_width, &pbuffer_height);
@@ -473,12 +494,18 @@ static int gl_init(s2r_device *d)
         s2r_fail_note("OpenGL ES: pbuffer/current failed (EGL error 0x%04X)", eglGetError());
         return 0;
     }
+#endif
     G.thread = gettid();
     uint32_t serial = 0;
     void *first = void_android_window_current(&serial, 1);   /* waits for the first window */
     if (first) ANativeWindow_release((ANativeWindow *)first);
     /* The first window's surface: without it nothing can be shown (a window gone again meanwhile is no failure). */
+#if VOID_PLATFORM_IS_SWITCH
+    if (!make_surface()) return 0;
+    switch_gles_report_context();
+#else
     if (!make_surface() && window_still_current()) return 0;
+#endif
     LOGGL("%s / %s / %s", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION));
     G.has_aniso = has_ext("GL_EXT_texture_filter_anisotropic");
     G.max_aniso = 1;

@@ -18,7 +18,9 @@ import switch_toolchain  # noqa: E402
 
 PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py")
 SELF_NAME = "check_switch_all.py"
-DOCKER_CHECKS = frozenset({"check_switch_nro.py", "check_switch_swkbd_compile.py"})
+DOCKER_CHECKS = frozenset({
+    "check_switch_gles_compile.py", "check_switch_nro.py", "check_switch_swkbd_compile.py",
+})
 GUARDS_SCRIPT = "check_platform_guards.py"
 BASE_BRANCH = "main"
 NO_BASE_NOTE = "identity checks NOT run; not verified (no git merge-base with main)"
@@ -92,6 +94,8 @@ def run_check(check):
     command = [sys.executable, str(check.path), *check.arguments]
     completed = subprocess.run(command, capture_output=True, text=True)
     status = PASS if completed.returncode == 0 else FAIL
+    if check.needs_docker and status == PASS and completed.stdout.startswith("SKIPPED:"):
+        status = SKIPPED
     detail = summarize(completed.stdout + completed.stderr, status)
     return Result(check.path.name, status, " | ".join(filter(None, (detail, check.note))))
 

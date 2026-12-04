@@ -17,7 +17,9 @@
 #include <time.h>
 #include <unistd.h>
 #include "d3d9_thread.inc"
+#if !VOID_PLATFORM_IS_SWITCH
 #include "d3d9_rt_cores.inc"
+#endif
 
 #define RING_BYTES (32u << 20)
 #define BIG_BYTES (RING_BYTES / 8)      /* larger payloads go on the heap */
@@ -158,6 +160,7 @@ static void game_wait(uint64_t until, int frames)
 }
 
 /* Drop the inherited guest mask after EGL setup so driver workers keep it. */
+#if !VOID_PLATFORM_IS_SWITCH
 static void leave_game_cores(void)
 {
     static const char *const policies[] = { "auto", "big", "next", "any" };
@@ -201,10 +204,14 @@ static void leave_game_cores(void)
     } else void_log("[rt] render thread on inherited CPUs (policy %s, affinity call failed)", policies[policy]);
 }
 
+#endif
+
 void d3d_rt_apply_cores(void)
 {
+#if !VOID_PLATFORM_IS_SWITCH
     static __thread int applied;
     if (on_render && !applied) { applied = 1; leave_game_cores(); }
+#endif
 }
 
 static _Atomic int render_tid;

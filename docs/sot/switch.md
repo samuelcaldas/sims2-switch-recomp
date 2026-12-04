@@ -88,6 +88,20 @@ passes but the identity comparison could not preprocess the files, so identity c
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
 
+## GLES renderer spike
+
+Status: **spike, not playable**. The standalone renderer NRO links the native GLES backend,
+the D3D9 front end and the patched MojoShader sources against switch-mesa. It calls the
+guest-facing COM methods using a bounded probe arena and thunk dispatcher. It uses a libnx
+window and the inline renderer path, with the game's optional services disabled.
+
+Build with `python3 tools/build_switch.py --source render --target sims2_switch_gles`.
+Run the Dockerised emulator against the resulting NRO with `--marker SIMS2_SWITCH_GLES_FRAME_OK`.
+The marker requires a successful EGL swap and an exact match of three samples from the D3D9
+render target after presenting. The build, pixel verifier and evidence labels are covered by
+`tools/check_switch_gles_*.py`. See [ADR 0005](../adr/0005-switch-gles-bringup-facts.md)
+for **EMULATOR-ONLY** results and remaining gaps.
+
 ## Java layer port (input and in-game logic)
 
 Status: **spike, not playable.** The Android Java in-game layer is being ported to pure C under

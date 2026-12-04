@@ -20,6 +20,9 @@
  * compiles it to SPIR-V once with glslang (s2r_vulkan.c, cached on disk).
  * debug.s2.shaderlib=strict refuses that (coverage checks of a capture). */
 #include "s2r_internal.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "platform_seams.h"
+#endif
 #include "s2r_shaderlib.h"
 #include "s2r_translate.h"
 #include <pthread.h>
@@ -29,7 +32,9 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <sys/system_properties.h>
+#endif
 #include <unistd.h>
 
 #define LIB_FILE "s2r_shaderlib.bin"

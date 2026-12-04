@@ -17,3 +17,7 @@ $(OBJECT_DIR)/%.o: app/%.c
 $(OBJECT_DIR)/%.o: host/%.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+ifeq ($(SOURCE_DIR),render)
+include render/renderer.mk
+endif

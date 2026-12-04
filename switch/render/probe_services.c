@@ -1,0 +1,85 @@
+/* Optional game integrations are disabled for this one-frame probe. */
+#include "s2r_internal.h"
+#include "sims2_settings.h"
+#include "sims2_window_search.h"
+#include "hud.h"
+#include "input.h"
+#include "zip_files.h"
+
+const s2_window_binding s2_base_window_binding;
+s2_window_state s2_base_window_state;
+const char *void_root_dir(void) { return ""; }
+const char *void_data_dir(void) { return ""; }
+char *void_path_to_host(const char *path) { (void)path; return NULL; }
+uint8_t *s2_read_file(const char *path, size_t *size) { (void)path; *size = 0; return NULL; }
+int s2_fps_limit(void) { return 0; }
+int s2_render_scale(void) { return 100; }
+int s2_ui_fsr(void) { return 0; }
+int s2_render_aa(void) { return 0; }
+int s2_render_msaa(void) { return 0; }
+int s2_render_upscaler(void) { return 0; }
+int s2_ui_drawing(void) { return 0; }
+void s2_game_resolution(int *width, int *height) { *width = 64; *height = 64; }
+
+void s2_physical_size(int *width, int *height)
+{
+    *width = ANativeWindow_getWidth(nwindowGetDefault());
+    *height = ANativeWindow_getHeight(nwindowGetDefault());
+}
+
+void void_window_client_size(uint32_t window, int *width, int *height)
+{
+    (void)window;
+    s2_game_resolution(width, height);
+}
+
+void void_input_screen_size(int *width, int *height) { s2_game_resolution(width, height); }
+void s2_ui_device_reset(int dimensions_only) { (void)dimensions_only; }
+void s2_load_present(uint64_t work_ns) { (void)work_ns; }
+void s2_preview_frame_submitted(void) {}
+int s2_touch_camera_projection(float projection[3]) { (void)projection; return 0; }
+void s2_window_present(const s2_window_binding *binding, s2_window_state *state, unsigned frame)
+{
+    (void)binding; (void)state; (void)frame;
+}
+
+uint32_t void_hud_tag_for(const uint8_t *data, uint32_t size) { (void)data; (void)size; return 0; }
+void void_hud_draw(uint32_t tags) { (void)tags; }
+void void_hud_present(void) {}
+void void_readcache_flush_all(void) {}
+void void_registry_flush(void) {}
+void void_log_flush(void) {}
+void void_blocking_begin(void) {}
+void void_blocking_end(void) {}
+void void_crash_marker_present(void) {}
+int void_machine_lend_urgent(void) { return 0; }
+uint64_t void_lock_wait_ns(void) { return 0; }
+void void_thunk_stats(uint32_t frames) { (void)frames; }
+
+uint64_t void_monotonic_ns(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+void void_perf_hint_start(int32_t game, int32_t render, int64_t target)
+{
+    (void)game; (void)render; (void)target;
+}
+
+void void_perf_hint_report(int64_t actual, int64_t target) { (void)actual; (void)target; }
+
+void void_android_renderer_failed(const char *reason, int lost, int recorded)
+{
+    (void)lost; (void)recorded;
+    void_log("SIMS2_SWITCH_GLES_FAIL renderer %s", reason);
+}
+
+int s2r_glslang_compile(int pixel, const char *source, uint32_t **words,
+                        uint32_t *count, char *log, size_t capacity)
+{
+    (void)pixel; (void)source; (void)words; (void)count;
+    snprintf(log, capacity, "Vulkan SPIR-V unavailable in Switch GLES probe");
+    return 0;
+}
