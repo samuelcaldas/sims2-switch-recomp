@@ -22,6 +22,6 @@
 | Jogabilidade e desempenho do jogo | HARDWARE | NOT RUN | `docs/sot/switch.md` | Spike M3; nao aplicavel ate haver port jogavel |
 | Offset UTC 0 | HARDWARE | PENDING OWNER | `docs/sot/switch.md` | Definicao/confirmacao do dono |
 | Proveniencia do binario Ryujinx | EMULATOR-ONLY | PENDING OWNER | `docs/sot/switch.md` | Validacao de proveniencia pelo dono |
-| Checks do Android (NDK r27c) dentro da imagem | HOST-TEST | NOT RUN | `c8ae3e7` | Executar os checks Android dentro da imagem construida |
+| Checks do Android (NDK r27c) dentro da imagem | HOST-TEST | UNVERIFIED | `tools/run_android_verify.py`, `docs/adr/0009-android-verification-env.md` | Corrigir `check_guest_mem_routing.py` (`FAIL` em `memory.c`) e rodar checks Windows-only |
 | Boot e renderizacao em console Nintendo Switch real | HARDWARE | PENDING OWNER | `docs/sot/switch-hardware-gate.md`, `docs/sot/switch-hardware-triage.md` | Resultado do dono em `docs/sot/switch-hardware-gate-results.md` |
 | Log em arquivo no SD card (`sdmc:`) | HARDWARE | UNVERIFIED | `docs/sot/switch.md` (branch `switch-file-log` nao mesclada) | Mesclar `switch-file-log` e validar escrita em `sdmc:` no console |
