@@ -10,7 +10,7 @@
 #include <sys/mman.h>
 #include <dlfcn.h>
 #include <unwind.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <android/log.h>
 #endif
 
