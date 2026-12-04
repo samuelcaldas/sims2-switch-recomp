@@ -39,6 +39,14 @@ int guest_mem_switch_stats(struct backing_stats *out);
 /* Replaces the live-chunk budget (default SWITCH_HANDLE_BUDGET); tests inject small values. */
 void guest_mem_switch_set_handle_budget(size_t chunks);
 
+/* Private views are read through a host bounce buffer of this size: Horizon fs IPC rejects destinations in the
+ * code-memory window (CodeWritable, InvalidCurrentMemory), so file data never goes straight into guest pages. */
+#define GUEST_MEM_SWITCH_BOUNCE_BYTES 65536u
+#include <sys/types.h>
+typedef ssize_t (*guest_mem_switch_file_reader)(int fd, void *buffer, size_t length, off_t offset);
+/* Replaces the file reader (default pread); NULL restores it. Tests inject a Horizon-like reader. */
+void guest_mem_switch_set_file_reader(guest_mem_switch_file_reader reader);
+
 /* Bring-up observer (point, two values); NULL (the default) disables it. */
 typedef void (*guest_mem_switch_observer)(const char *point, long long first, long long second);
 void guest_mem_switch_set_observer(guest_mem_switch_observer observer);

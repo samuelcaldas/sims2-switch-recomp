@@ -355,6 +355,38 @@ static void check_map_file(uint8_t *base)
     expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_R, 1), EINVAL, "shared -> EINVAL");
 }
 
+static uint8_t *window_low, *window_high;
+static size_t largest_read;
+
+/* Mimics Horizon: fs IPC rejects a destination inside the code-memory window (InvalidCurrentMemory). */
+static ssize_t horizon_like_read(int descriptor, void *buffer, size_t length, off_t offset)
+{
+    uint8_t *destination = buffer;
+    if (destination + length > window_low && destination < window_high) {
+        errno = EFAULT;
+        return -1;
+    }
+    largest_read = length > largest_read ? length : largest_read;
+    return pread(descriptor, buffer, length, offset);
+}
+
+static void check_map_file_bounces(uint8_t *base)
+{
+    enum { FILE_BYTES = 3 * 65536 + 123 };
+    size_t span = (FILE_BYTES + PAGE_BYTES - 1) / PAGE_BYTES * PAGE_BYTES;
+    int descriptor = temporary_file(FILE_BYTES);
+    window_low = base, window_high = base + WINDOW_SPAN;
+    guest_mem_switch_set_file_reader(horizon_like_read);
+    expect(guest_mem_map_file(base, span, descriptor, 0, GUEST_MEM_RW, 0) == 0, "map_file never reads into the window");
+    for (size_t index = 0; index < FILE_BYTES; index++)
+        expect(base[index] == (uint8_t)(index % 251 + 1), "bounced bytes copied");
+    expect(base[FILE_BYTES] == 0, "bounced tail is zero");
+    expect(largest_read <= GUEST_MEM_SWITCH_BOUNCE_BYTES, "reads bounded by the bounce buffer");
+    expect(guest_mem_decommit(base, span) == 0, "cleanup bounced view");
+    guest_mem_switch_set_file_reader(NULL);
+    close(descriptor);
+}
+
 static void check_rejections(uint8_t *base)
 {
     expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_R, 1), EINVAL, "shared map_file -> EINVAL");
@@ -394,6 +426,7 @@ int main(void)
     check_partial_overlap_commit(base);
     check_partial_failure_rolls_back_only_new(base);
     check_map_file(base);
+    check_map_file_bounces(base);
     check_rejections(base);
     check_release(base);
     puts("guest_mem_switch checks passed");

@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -28,6 +29,12 @@ struct backend_state {
 
 static struct backend_state state;
 static guest_mem_switch_observer observer;
+static guest_mem_switch_file_reader file_reader = pread;
+
+void guest_mem_switch_set_file_reader(guest_mem_switch_file_reader reader)
+{
+    file_reader = reader != NULL ? reader : pread;
+}
 
 void guest_mem_switch_set_observer(guest_mem_switch_observer bound)
 {
@@ -326,23 +333,46 @@ int guest_mem_release(void *addr, size_t size)
     return 0;
 }
 
-/* Reads up to size bytes at offset; the remainder past end-of-file is zeroed. Returns 0 or -1 with errno. */
-static int read_file_into(uint8_t *destination, size_t size, int fd, uint64_t offset)
+/* One bounded read into the host bounce buffer, retried on EINTR. Returns the byte count or -1 with errno. */
+static ssize_t read_bounce(uint8_t *bounce, size_t length, int fd, uint64_t offset)
+{
+    for (;;) {
+        ssize_t count = file_reader(fd, bounce, length, (off_t)offset);
+        observe("pread", (long long)count, count < 0 ? errno : (long long)length);
+        if (count >= 0 || errno != EINTR)
+            return count;
+    }
+}
+
+/* Copies up to size bytes at offset through bounce; the remainder past end-of-file is zeroed. */
+static int copy_through(uint8_t *bounce, uint8_t *destination, size_t size, int fd, uint64_t offset)
 {
     size_t done = 0;
     while (done < size) {
-        ssize_t count = pread(fd, destination + done, size - done, (off_t)(offset + done));
-        observe("pread", (long long)count, count < 0 ? errno : (long long)(size - done));
-        if (count < 0 && errno == EINTR)
-            continue;
+        size_t step = size - done < GUEST_MEM_SWITCH_BOUNCE_BYTES ? size - done : GUEST_MEM_SWITCH_BOUNCE_BYTES;
+        ssize_t count = read_bounce(bounce, step, fd, offset + done);
         if (count < 0)
             return -1;
         if (count == 0)
             break;
+        memcpy(destination + done, bounce, (size_t)count);
         done += (size_t)count;
     }
     memset(destination + done, 0, size - done);
     return 0;
+}
+
+/* Reads into guest pages via a heap bounce buffer (fs IPC cannot target the window). 0 or -1 with errno. */
+static int read_file_into(uint8_t *destination, size_t size, int fd, uint64_t offset)
+{
+    uint8_t *bounce = malloc(GUEST_MEM_SWITCH_BOUNCE_BYTES);
+    if (bounce == NULL)
+        return fail(ENOMEM);
+    int result = copy_through(bounce, destination, size, fd, offset);
+    int saved_errno = errno;
+    free(bounce);
+    errno = saved_errno;
+    return result;
 }
 
 /* Private views are copies: Horizon pages stay read-write, so prot only has to be accepted. */
