@@ -23,6 +23,10 @@ int guest_mem_commit(void *addr, size_t size, guest_mem_prot prot);
  * Idempotent, and also valid over file views. */
 int guest_mem_decommit(void *addr, size_t size);
 
+/* Zero committed private anonymous pages and return their memory to the host;
+ * protection is unchanged, so they stay usable. Not for file views. */
+int guest_mem_reset(void *addr, size_t size);
+
 /* Give a whole reservation back to the host: addr and size must equal a
  * reserve() result. A second release of the same range fails with EINVAL. */
 int guest_mem_release(void *addr, size_t size);

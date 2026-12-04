@@ -307,10 +307,8 @@ static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset,
 
 static int guest_zero_pages(void *host, size_t size)
 {
-    if (guest_mem_decommit(host, size)) return -1;
-    if (!guest_mem_commit(host, size, GUEST_MEM_RW)) return 0;
-    void_log("[void] heap pages %p+%zX left inaccessible: %s", host, size, strerror(errno));
-    return -1;
+    /* Heap pages are private anonymous memory, never views: one DONTNEED zeroes them. */
+    return guest_mem_reset(host, size);
 }
 #endif
 

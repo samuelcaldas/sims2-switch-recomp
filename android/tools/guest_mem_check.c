@@ -56,6 +56,24 @@ static void check_invalid_args(unsigned char *window, size_t page)
     expect_einval(guest_mem_decommit(window, 0), "decommit size 0");
 }
 
+static void check_reset(unsigned char *window, size_t page)
+{
+    unsigned char outside;
+    expect(guest_mem_commit(window, 2 * page, GUEST_MEM_RW) == 0, "commit two pages for reset");
+    window[0] = 0xCD;
+    window[page] = 0xEF;
+    expect(guest_mem_reset(window, 2 * page) == 0, "reset committed RW range");
+    expect(window[0] == 0 && window[page] == 0, "reset range reads zero");
+    window[0] = 0x12;
+    expect(window[0] == 0x12, "reset range stays writable");
+    expect_einval(guest_mem_reset(window, 0), "reset size 0");
+    expect_einval(guest_mem_reset(window + 1, page), "reset unaligned address");
+    expect_einval(guest_mem_reset(window, page + 1), "reset unaligned size");
+    expect_einval(guest_mem_reset(&outside, page), "reset outside reservation");
+    expect_einval(guest_mem_reset(window + WINDOW_SPAN - page, 2 * page), "reset straddling end");
+    expect(guest_mem_decommit(window, 2 * page) == 0, "decommit after reset");
+}
+
 static int make_temp_file(void)
 {
     char path[] = "/tmp/guest_mem_check_XXXXXX";
@@ -96,6 +114,7 @@ int main(void)
     unsigned char *window = reserve_window();
     check_commit_cycle(window, page);
     check_invalid_args(window, page);
+    check_reset(window, page);
     check_map_file(window, page);
     check_release(window);
     if (failures) return 1;
