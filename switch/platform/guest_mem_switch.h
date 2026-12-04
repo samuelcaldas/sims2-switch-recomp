@@ -9,8 +9,10 @@
  * Binds the Switch guest_mem backend (the functions of android/host/guest_mem.h)
  * to a svc port and a pool of backing_pages 4 KiB pages. Call once, before
  * guest_mem_reserve. The window base goes to guest_mem_reserve, not here.
- * Returns 0, -EINVAL (NULL port, zero pages), -EBUSY (already bound) or
- * -ENOMEM (pool cannot be created). Single-threaded.
+ * The port's prepare_backing (if any) runs here. Returns 0, -EINVAL (NULL port, zero
+ * pages), -EBUSY (already bound), -ENOMEM (pool cannot be created) or the port's
+ * prepare_backing error. guest_mem_reserve(NULL, span) lets the port choose the base and
+ * publishes it in g_void_guest_base (guest_base.h). Single-threaded.
  *
  * Backend decisions beyond guest_mem.h (see ADR 0002): commit of size 0 fails
  * with EINVAL; commit over an already committed page fails with EEXIST and

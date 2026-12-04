@@ -54,8 +54,32 @@ static void check_overlap(void)
     EXPECT(window_ranges_overlap((struct address_range){ 120, 0 }, base) == 0);
 }
 
+static void check_excluding(void)
+{
+    struct address_range region = { 0x8000000ull, 0xff8000000ull };
+    struct address_range window = { 0x380000000ull, 0x100000000ull };
+    struct address_range stack = { 0x8000000ull, 0x78000000ull };
+    struct address_range alias = { 0x80000000ull, 0x180000000ull };
+    struct address_range heap = { 0x200000000ull, 0x180000000ull };
+    struct address_range excluded[3] = { stack, alias, heap };
+    EXPECT(window_placement_check_excluding(window, region, excluded, 3) == WINDOW_PLACEMENT_OK);
+    EXPECT(window_placement_check_excluding(window, region, NULL, 0) == WINDOW_PLACEMENT_OK);
+    EXPECT(window_placement_check_excluding((struct address_range){ 0x100000000ull, 0x100000000ull }, region, excluded, 3)
+           == WINDOW_PLACEMENT_OVERLAPS_EXCLUDED);
+    EXPECT(window_placement_check_excluding((struct address_range){ 0x37fffffffull, 0x100000000ull }, region, excluded, 3)
+           == WINDOW_PLACEMENT_OVERLAPS_EXCLUDED);
+    EXPECT(window_placement_check_excluding((struct address_range){ 0x380000000ull, 0x100000000ull }, region, excluded, 3)
+           == WINDOW_PLACEMENT_OK);
+    EXPECT(window_placement_check_excluding((struct address_range){ 0x1000000000ull, 0x1000 }, region, excluded, 3)
+           == WINDOW_PLACEMENT_OUTSIDE_REGION);
+    EXPECT(window_placement_check_excluding((struct address_range){ 0x380000000ull, 0 }, region, excluded, 3)
+           == WINDOW_PLACEMENT_ZERO_SIZE);
+    EXPECT(window_placement_check_excluding(window, region, NULL, 2) == WINDOW_PLACEMENT_OVERLAPS_EXCLUDED);
+}
+
 int main(void)
 {
+    check_excluding();
     check_single_region();
     check_four_gib_span();
     check_any();
