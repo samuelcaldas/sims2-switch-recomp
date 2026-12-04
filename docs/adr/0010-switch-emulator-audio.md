@@ -50,3 +50,14 @@
 - ADR 0006 (line 31) recorded that an earlier emulator run "used its Dummy backend". The two statements are **not reconciled**: the default `Config.json` says `SDL2`, and the run in ADR 0006 reported `Dummy`.
 - Hypothesis (**UNVERIFIED**): `SDL2` fails to open a device without a sound server in the container and the emulator falls back to `Dummy`. No log line proving the fallback has been captured. To settle it, run a game-session emulator run and grep its full Ryujinx log for the audio backend/device lines.
 - The Option 2 result is **inconclusive**: `sims2.nro` may never open an `audout` session, so a missing `audio.raw` does not show the `disk` driver is unusable.
+
+### Probe Audio Run (`switch/probe_audio`, job `20261204-195215-fed0e8`, EMULATOR-ONLY)
+- **Fallback Chain (VERIFIED in `build/queue/logs/20261204-195215-fed0e8.log`):**
+  - `00:00:00.198 |I| Configuration LogValueChange: AudioBackend set to: SDL2`
+  - `00:00:00.046 |E| Application OpenStream: SDL2 open audio device initialization failed with error "ALSA: Couldn't open audio device: No such file or directory"`
+  - `00:00:00.046 |W| Audio InitializeAudio: SDL2 is not supported, falling back to SoundIo.`
+  - `00:00:00.047 |W| Audio InitializeAudio: SoundIo is not supported, falling back to OpenAl.`
+  - `00:00:00.049 |W| Audio InitializeAudio: OpenAl is not supported, falling back to Dummy.`
+  - `00:00:00.049 |I| Configuration LogValueChange: AudioBackend set to: Dummy`
+- **Option 2 (`SDL_AUDIODRIVER=disk` + `SDL_DISKAUDIOFILE=/tmp/audio.raw`) with `probe_audio.nro`:** returned `NO_AUDIO_RAW`.
+- **Conclusion:** Ryujinx 1.3.31 starts with `AudioBackend=SDL2`, fails to open ALSA in the headless container, and falls back to `Dummy`. Status remains **Proposed** (Option 1 with `pulseaudio` null-sink + `parec` is required for verifiable capture).
