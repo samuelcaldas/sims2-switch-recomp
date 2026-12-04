@@ -6,6 +6,7 @@ The keys directory is mounted read-only; key contents are never read or printed 
 import argparse
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -70,9 +71,12 @@ def is_allowed_log_path(path: Path) -> bool:
     return LOG_ROOT in Path(os.path.abspath(path)).parents
 
 
+HEARTBEAT_LINE = re.compile(r"(?:^|OutputDebugString: )" + HEARTBEAT_PREFIX + r" \d+\s*$")
+
+
 def count_heartbeats(lines) -> int:
-    """Count lines that start with the heartbeat prefix."""
-    return sum(1 for line in lines if line.startswith(HEARTBEAT_PREFIX))
+    """Count heartbeat lines: bare, or as Ryujinx prints them (`... OutputDebugString: <line>`)."""
+    return sum(1 for line in lines if HEARTBEAT_LINE.search(line))
 
 
 class ThreadLineSource:

@@ -14,8 +14,14 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   `VOID_DESKTOP_TEST` must be defined (none or several is a compile error). It exposes
   `VOID_PLATFORM_IS_ANDROID`, `VOID_PLATFORM_IS_SWITCH`, `VOID_PLATFORM_IS_DESKTOP`; `host.h`
   includes it first and Android-only guards in the host sources use these macros.
-- **Guest address space**: guest 32-bit addresses map into a 4 GiB window at
-  `VOID_GUEST_BASE` = `0x2000000000` (`ADDR(va) = (uint32_t)va + VOID_GUEST_BASE`).
+- **Guest address space**: guest 32-bit addresses map into a 4 GiB window at `VOID_GUEST_BASE`
+  (`ADDR(va) = (uint32_t)va + VOID_GUEST_BASE`). Android and desktop: the compile-time constant
+  `0x2000000000`. Switch: a runtime value, `g_void_guest_base` (`-DVOID_GUEST_BASE_RUNTIME`, an `#error`
+  off Switch), chosen by `svc_port_libnx.c` inside the ASLR region outside alias, heap and stack, and set
+  by `guest_mem_reserve(NULL, span)` (ADR 0002, Task 15). The fixed `0x2000000000` is outside the
+  emulator's 36-bit space. Backing pages use code memory (`svcCreateCodeMemory` +
+  `svcControlCodeMemory(MapOwner)`, one handle per page); `svcMapPhysicalMemory` fails with
+  InvalidState and `svcMapMemory` only reaches the 1.9 GiB stack region (emulator probe).
 - **guest_mem** (`android/host/guest_mem.h`, POSIX implementation `guest_mem_posix.c`):
   `guest_mem_reserve/commit/decommit/release/map_file/page_size`; `memory.c` routes its raw
   `mmap`/`munmap`/`mprotect`/`madvise` calls through it on the 64-bit non-segmented path.
@@ -88,9 +94,9 @@ verified. If no merge-base can be determined the check runs without `--base` and
   4 KiB path now matches the existing 16 KiB path and Win32 VirtualFree(MEM_DECOMMIT) on views.
   ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
-  compatibility claims. The M2 emulator gate is NOT RUN (EMULATOR-ONLY, keys not supplied) and the
-  hardware gate is PENDING OWNER (ADR 0003); the spike's base `0x2000000000` placement on real
-  firmware is NOT verified, and the Task 3 emulator probe reported it outside ASLR and Alias.
+  compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
+  (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
+  window placement and code-memory availability on real firmware are NOT verified.
 - The emulator run used a **third-party** Ryujinx build (pinned by SHA-256); the owner must vet
   its provenance. Eden was not evaluated; exit 4 (emulator exits without marker) was not
   reproduced; no firmware was installed; real Switch hardware was not tested.

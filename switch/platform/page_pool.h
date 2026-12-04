@@ -6,8 +6,8 @@
 
 /*
  * Portable bookkeeping for a fixed pool of backing pages that are mapped at
- * arbitrary virtual page numbers (the M2 libnx backend drives
- * svcMapPhysicalMemory and svcUnmapPhysicalMemory with it). Memory use is
+ * arbitrary virtual page numbers (the M2 libnx backend drives code memory:
+ * svcCreateCodeMemory and svcControlCodeMemory with it). Memory use is
  * proportional to page_count, never to the size of the virtual window. Not thread-safe: the caller serializes all calls.
  */
 typedef struct page_pool page_pool;

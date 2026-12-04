@@ -32,6 +32,13 @@ set or the NRO cannot be loaded in title takeover mode. An emulator pass alone i
 
 ## Base-address decision tree
 
+Update (Task 15, 2026-12-04): the emulator probe showed `0x2000000000` outside the 36-bit space, so the
+Switch build now picks the base at runtime (branch C, at the owner's Task 15 request; ADR 0002). The
+gate run should therefore read `SIMS2_SWITCH_WINDOW_BASE` from the log instead of expecting
+`0x2000000000`, and must additionally confirm that the loader hints `svcCreateCodeMemory` and
+`svcControlCodeMemory` and that they succeed on the own process. The text below is the original
+pre-registration and is kept as written.
+
 `WINDOW_BASE` stays `0x2000000000` until the result is recorded below. A different base needs owner approval.
 Branches B to D apply only after a recorded hardware probe result.
 

@@ -202,6 +202,9 @@ host; decommit and recommit is then the only way to return memory) and needs own
 declared a pass. The owner has not approved it; it is not in the default path.
 
 ### Base-address decision tree (decided by the probe, not by assumption)
+> Update (Task 15): branch C (runtime base, `g_void_guest_base`, code-memory backing) was taken at the
+> owner's request after the emulator probe; see ADR 0002 "Task 15". The tree below is the original text.
+
 Until the hardware gate has run, `WINDOW_BASE` is `0x2000000000` for all work. Branches B to D apply only after a recorded hardware probe result.
 - **A. Keep `0x2000000000`.** Chosen only if the hardware probe shows it inside ASLR and Alias on the
   target firmware. No header change.

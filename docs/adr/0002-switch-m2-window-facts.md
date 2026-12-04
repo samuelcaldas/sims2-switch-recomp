@@ -191,6 +191,91 @@ for a hbloader-style NRO), but the result code meaning was not decoded here and 
 differ. Findings 4, 7, 9 stay UNVERIFIED for hardware (Task 13). Finding 10 (zero-on-remap,
 default permission) was not probed: no page was successfully mapped.
 
+## Task 15: runtime window base and code-memory backing (EMULATOR-ONLY)
+
+Status: **spike, not playable.** Task 15 (owner request: get the real recompiled game running in the
+Switch emulator; this is the next gate) replaces the fixed `VOID_GUEST_BASE = 0x2000000000` on Switch
+with a runtime value. Evidence is from the pinned Ryujinx 1.3.31, `SoftwarePageTable`, owner keys,
+2026-12-04; **nothing here is a hardware result** and the emulator's svc fidelity stays unverified
+(finding 23). Probe: `switch/probe_backing/src/probe_backing.c`, built as `sims2_probe_backing.nro`;
+log lines are `PROBE2 ...`.
+
+Result code decode (**VERIFIED-HDR**, `reference/libnx/nx/include/switch/result.h`): `0xfa01` =
+KernelError 125 InvalidState, `0xdc01` = KernelError 110 InvalidMemoryRange.
+
+### Regions seen by a homebrew NRO (VERIFIED-MEASURED, EMULATOR-ONLY)
+
+| Region | Base | Size | End |
+|---|---|---|---|
+| ASLR | `0x8000000` | `0xff8000000` | `0x1000000000` (36-bit space) |
+| Alias | `0x80000000` | `0x180000000` | `0x200000000` |
+| Heap | `0x200000000` | `0x180000000` | `0x380000000` |
+| Stack | `0x8000000` | `0x78000000` | `0x80000000` (about 1.9 GiB) |
+
+Also: `AliasRegionExtraSize` 0, `SystemResourceSizeTotal` 0, `IsApplication` 1, total memory about 3.2 GiB
+(used almost all of it), hbloader-style syscall hints present for `svcCreateCodeMemory` (0x4B),
+`svcControlCodeMemory` (0x4C) and `svcMapTransferMemory` (0x51). The first fixed base was outside the
+whole 36-bit space (finding 7 answered for this emulator only: it does not fit).
+
+### Which backing primitive works (VERIFIED-MEASURED, EMULATOR-ONLY)
+
+| Primitive | Result in the emulator |
+|---|---|
+| `svcMapPhysicalMemory` at alias base, middle, last page, heap, stack, ASLR base | all `0xfa01` InvalidState (SystemResource size is 0); unusable (finding 9 answered: no) |
+| `svcMapMemory` from a malloc'ed page into the stack region | works (free page and last page) |
+| `svcMapMemory` into the Alias region, a free ASLR address, or just above the stack | `0xdc01` InvalidMemoryRange: only the Stack region is a legal destination |
+| `svcSetHeapSize` shrink | crashed the process (newlib's heap lives in it); never use |
+| `svcCreateCodeMemory` + `svcControlCodeMemory(MapOwner, Perm_Rw)` | works at the base **and** the last page of a 4 GiB window found with `virtmemFindAslr` (`0x6f4de9000`); `UnmapOwner` and `svcCloseHandle` work; remapping the same source page works again |
+| `svcCreateTransferMemory` + `svcMapTransferMemory` into the own process | works in the emulator, not used (real kernels reserve it for other processes: INFERRED) |
+
+Reading: the stack region is 1.9 GiB, smaller than the 4 GiB span, so the `svcMapMemory` path cannot back
+the window. Code memory is the only primitive that reaches both ends of a 4 GiB window outside the alias,
+heap and stack regions, so it is the chosen backing. The same sequence is libnx's own `jit.c`
+`JitType_CodeMemory` path.
+
+Remap content is not zero: freshly mapped code-memory pages read `255` before the first write in all
+three mappings, including a remap of the same source page after a write (the emulator did not return the
+written byte there either), and an `svcMapMemory` remap read back the byte written through an earlier
+mapping (`before=90`). The backend therefore keeps its own memset on every commit and does not rely
+on zero-on-remap (finding 10 answered for the emulator: not zero). Default permission after
+`MapOwner(Perm_Rw)` was read-write (write and readback worked).
+
+### Decision
+
+- **Base selection (runtime).** `svc_port_libnx.c` calls `virtmemFindAslr(span, 0x10000)` under
+  `virtmemLock` and validates the candidate with `window_placement_check_excluding`: it must lie inside the
+  ASLR region (`svcGetInfo`) and must not overlap the alias, heap or stack region; up to 16 candidates are
+  tried, then it fails closed (`SVC_FAIL no legal window found`, `-ENOMEM`). The winner is reserved with
+  `virtmemAddReservation` (bookkeeping only, finding 1) and published in `g_void_guest_base`
+  (`switch/platform/guest_base.h`). An explicit non-NULL `want` is validated the same way, never searched
+  around. The selected base is logged as `SIMS2_SWITCH_WINDOW_BASE 0x... span 0x...`.
+- **Backing.** `prepare_backing(pages)` (called by `guest_mem_switch_bind`) requires the loader to hint
+  svc 0x4B and 0x4C, then allocates a page-aligned pool block. Each committed page gets one code-memory
+  object (one kernel handle per page) mapped as owner at the page; decommit does `UnmapOwner` and closes
+  the handle. The `svc_port` abstraction and its host fakes are kept (a new optional `prepare_backing`
+  member; `reserve_va(NULL, ...)` means the port chooses).
+- **Generated code.** `recomp_types.h` defines `VOID_GUEST_BASE` as `g_void_guest_base` only under
+  `-DVOID_GUEST_BASE_RUNTIME`, which is an `#error` unless `__SWITCH__` is defined. `ADDR(va)` then costs one
+  global load. `tools/build_switch_generated.py` and `switch/Makefile` pass the flag, so the object cache key
+  changed. Android and desktop are unchanged: the preprocessed `recomp_types.h` (desktop-test stand-in; no NDK
+  here) is byte-identical to the previous revision, and `check_platform_header.py` and
+  `check_platform_guards.py` pass (**VERIFIED-MEASURED**).
+- This is decision-tree branch C of the design spec. It was made at the owner's Task 15 request; the
+  Android preprocessed-identity check it requires is the one above. Branch A (fixed base) is dead on the
+  emulator and not claimed for hardware.
+
+### Limits and UNVERIFIED items
+
+- **One handle per page.** Horizon has a finite per-process handle table; committing a large guest working
+  set one page at a time may exhaust it. Scaling is UNVERIFIED and a likely M3 redesign point (larger
+  code-memory objects per run, a smaller pool).
+- **Real firmware.** On 5.0.0+ real kernels `svcControlCodeMemory` on the own process may fail without a
+  loader patch (libnx `jit.c` comment, VERIFIED-SRC); whether the owner's hardware environment hints and
+  allows it is UNVERIFIED (hardware gate, ADR 0003). The emulator's HLE accepts it.
+- **ASLR placement is random on hardware.** The emulator's libnx RNG gave the same base every run
+  (`0x6f4de9000`); hardware will differ. The selftest never assumes a base.
+- Findings 4, 7, 9, 10, 32 remain UNVERIFIED for hardware.
+
 ## Task 7 compile check
 
 `switch/platform/svc_port_libnx.c`, `guest_mem_switch.c`, `page_pool.c` and `window_placement.c` compile

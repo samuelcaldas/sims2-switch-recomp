@@ -132,8 +132,10 @@ def check_watch_real_thread_timeout():
 
 def check_count_heartbeats():
     import run_switch_emulator as runner
-    lines = ["x SIMS2_SWITCH_HEARTBEAT 1", "SIMS2_SWITCH_HEARTBEAT 2", "", "SIMS2_SWITCH_HEARTBEAT"]
-    assert runner.count_heartbeats(lines) == 2, "only lines starting with the prefix count"
+    emulator_line = "00:00:02.369 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_HEARTBEAT 3\n"
+    lines = ["x SIMS2_SWITCH_HEARTBEAT 1", "SIMS2_SWITCH_HEARTBEAT 2", "", "SIMS2_SWITCH_HEARTBEAT",
+             emulator_line, "OutputDebugString: x SIMS2_SWITCH_HEARTBEAT 4", "SIMS2_SWITCH_HEARTBEAT 5 trailing"]
+    assert runner.count_heartbeats(lines) == 2, "bare lines and Ryujinx OutputDebugString lines count; others do not"
 
 
 def check_soak():
