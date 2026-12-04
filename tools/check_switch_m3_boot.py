@@ -35,6 +35,11 @@ def check_main_markers():
     for needle in ("SIMS2_SWITCH_GAME_THREAD", "SIMS2_SWITCH_BACKING", "guest_mem_switch_stats", "heartbeat_run"):
         if needle not in text:
             sys.exit("main.c lacks %s" % needle)
+    # The console takes libnx's default NWindow (framebufferCreate) and its binder; the GLES renderer then
+    # cannot configure its buffers (emulator iteration 5: STOP fatal ... description=7 in
+    # switch_create_window_surface). The renderer owns the default window.
+    if "consoleInit" in text or "consoleExit" in text:
+        sys.exit("main.c must not take the default window with the console")
 
 
 def thread_create_arguments(text):

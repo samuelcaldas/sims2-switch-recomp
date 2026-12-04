@@ -19,10 +19,9 @@
 
 int void_game_main(const char *game, const char *data, const char *images, int selftest);
 
+/* Debug output only: no console, the renderer owns the default window. */
 static void emit_debug_line(const char *line)
 {
-    printf("%s\n", line);
-    fflush(stdout);
     svcOutputDebugString(line, strlen(line));
 }
 
@@ -82,7 +81,6 @@ static void run_heartbeat(void)
 int main(void)
 {
     static const struct milestone_sink sink = {emit_debug_line};
-    consoleInit(NULL);
     switch_milestone_bind(&sink);
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);
@@ -90,6 +88,5 @@ int main(void)
     switch_install_exception_hook();
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
-    consoleExit(NULL);
     return 0;
 }
