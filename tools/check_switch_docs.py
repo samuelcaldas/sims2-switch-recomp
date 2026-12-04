@@ -14,7 +14,7 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-03-switch-launcher-design.md", "2026-12-03-nintendo-switch-m0-m1.md",
                   "adr/0001-switch-emulator-acceptance.md",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
-                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md")
+                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md", "sot/test-queue.md")
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"
 ADR_INDEX_REQUIRED = ("0002-switch-m2-window-facts.md", "0003-switch-m2-hardware-gate.md")
 SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
@@ -23,7 +23,9 @@ SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
                 "MEM_DECOMMIT of a mapped file view", "ERROR_INVALID_ADDRESS",
                 "heap page release is unchanged",
                 # M2 spike status labels.
-                "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER")
+                "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER",
+                # Test queue pointer and daemon start command.
+                "test-queue.md", "tools/tq.py ensure-daemon")
 
 
 def read_required(path):

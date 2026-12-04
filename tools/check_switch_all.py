@@ -16,7 +16,8 @@ sys.path.insert(0, str(TOOLS))
 
 import switch_toolchain  # noqa: E402
 
-PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py")
+PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py",
+            "check_tq.py")
 SELF_NAME = "check_switch_all.py"
 DOCKER_CHECKS = frozenset({
     "check_switch_gles_compile.py", "check_switch_nro.py", "check_switch_swkbd_compile.py",
