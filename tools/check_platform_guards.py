@@ -2,7 +2,7 @@
 """Check that android/host/*.c use platform.h instead of raw __ANDROID__ guards.
 
 Scan: __ANDROID__ must not appear in android/host/*.c except in the allowed files.
-Identity (--base REV): for each android/host/*.c changed since REV, the Android
+Identity (--base REV): for each file Task 6 migrated to platform.h (MIGRATED) that changed since REV, the Android
 preprocessor output of the old and new file must be identical. Files that cannot be
 preprocessed on this host are reported as SKIPPED, never as verified.
 """
@@ -18,6 +18,11 @@ HOST_DIR = ROOT / 'android/host'
 ALLOWED = {'android_main.c', 'audio.c', 'perf_hint.c'}
 RAW_GUARD = '__ANDROID__'
 INCLUDE_DIRS = ('tools/desktop/include', 'android/runtime', 'android/host')
+# Files whose only change was the platform.h migration, so their Android output must not
+# change. Other files (e.g. memory.c, routed through guest_mem on purpose) are not compared.
+MIGRATED = frozenset('android/host/' + name for name in (
+    'core.c', 'sims2_cheats.c', 'sims2_touch.c', 'sims2_settings.c', 'sims2_normalmap.c',
+    'sims2_shaderasm.c', 'd3d9_shader.c'))
 LINE_MARKER = re.compile(r'^\s*#\s*\d+\s+"')
 
 
@@ -53,9 +58,9 @@ def exists_at(base, name):
 
 
 def changed_files(base):
-    """Files changed since `base` that exist both now and at `base` (new files have no old form)."""
+    """Migrated files changed since `base` that exist both now and at `base` (new files have no old form)."""
     names = git_output('diff', '--name-only', base, '--', 'android/host/*.c').decode().split()
-    return [name for name in names if (ROOT / name).exists() and exists_at(base, name)]
+    return [name for name in names if name in MIGRATED and (ROOT / name).exists() and exists_at(base, name)]
 
 
 def first_error(stderr):
