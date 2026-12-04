@@ -28,7 +28,7 @@ PROBE_HEADING = "## Probe results (EMULATOR-ONLY)"
 EMULATOR_HEADING = "## Emulator results (EMULATOR-ONLY)"
 EMULATOR_RUNS = ("run1", "run2", "run3")
 STOP_REASONS = ("unimplemented-import", "trap", "exception", "first-file-open", "guest-exit",
-                "host-stage-failed", "renderer-failed")
+                "host-stage-failed", "renderer-failed", "fatal")
 # Gate ruling 2026-12-04 (spec "Ruling: first-present gate"): every run must print the first-present line;
 # a run that presented and then stopped records its STOP line, one that did not stop records "none".
 FIRST_PRESENT = r"SIMS2_SWITCH_FIRST_PRESENT frame=1"

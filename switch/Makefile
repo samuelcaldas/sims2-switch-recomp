@@ -54,6 +54,8 @@ LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=non
 ifeq ($(M3_LINK),1)
 CFLAGS  += $(M3_INCLUDES)
 LDFLAGS += -Wl,-Map=$(OUTPUT_DIR)/$(TARGET).map
+# switch/runtime/switch_fatal.c reports a libnx fatalThrow on the log channel before the real one runs.
+LDFLAGS += -Wl,--wrap=fatalThrow
 endif
 ifeq ($(FULL_LINK),1)
 # Nothing references the generated code yet, so section GC would discard it and hide unresolved

@@ -215,7 +215,9 @@ emulator gate           SIMS2_SWITCH_GUEST_ENTRY then SIMS2_SWITCH_STOP <reason>
 - `SIMS2_SWITCH_BACKING live=<n> peak=<n>`: live and peak code-memory chunks, printed on every heartbeat.
 - `SIMS2_SWITCH_STOP <reason> <detail>`, exactly once, where reason is one of `unimplemented-import`,
   `trap`, `exception`, `first-file-open`, `guest-exit`, `host-stage-failed`, `renderer-failed` (the
-  renderer could not start or was lost; detail is the renderer's reason). The first terminal event
+  renderer could not start or was lost; detail is the renderer's reason), `fatal` (a libnx `fatalThrow`, for
+  example from switch-mesa's window buffer calls, or a libnx diagnostic abort; detail `rc=0x<hex>
+  module=<m> description=<d> caller=+0x<ELF offset>`). The first terminal event
   wins (one mutex-protected latch shared by all threads); the guest thread then parks (heartbeat
   continues on the main thread so the runner can tell a hang from a stop). Precedence: the import thunk
   logs `[void] unimplemented import <key>` before it calls `void_lift_trap`, and the log sink turns that

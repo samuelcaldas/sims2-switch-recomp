@@ -85,6 +85,7 @@
  "switch/compat/compat_uio.c": "pass",
  "switch/compat/compat_wrappers.c": "pass",
  "switch/runtime/switch_exception.c": "pass",
+ "switch/runtime/switch_fatal.c": "pass",
  "switch/runtime/switch_milestone.c": "pass",
  "switch/runtime/switch_platform.c": "pass",
  "switch/runtime/switch_trace.c": "pass",

@@ -19,6 +19,10 @@ size_t switch_milestone_format(char *buffer, size_t capacity, const char *tag,
                                const char *first, const char *second);
 
 int switch_milestone_stopped(void);
+
+/* Detail of a "STOP fatal" line: "rc=0x<8 hex> module=<m> description=<d> caller=+0x<8 hex>"; caller is
+ * the call site's offset from the start of the executable. Returns the length, or 0 when it does not fit. */
+size_t switch_fatal_detail(char *buffer, size_t capacity, uint32_t result, uintptr_t caller_offset);
 unsigned switch_log_dropped(void);
 
 /* Test only: clears the latch, the budgets and the import set. */

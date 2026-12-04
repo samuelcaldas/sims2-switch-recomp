@@ -130,6 +130,14 @@ int switch_milestone_first_present(void)
     return first;
 }
 
+size_t switch_fatal_detail(char *buffer, size_t capacity, uint32_t result, uintptr_t caller_offset)
+{
+    int length = snprintf(buffer, capacity, "rc=0x%08X module=%u description=%u caller=+0x%08lX",
+                          (unsigned)result, (unsigned)(result & 0x1FFu), (unsigned)((result >> 9) & 0x1FFFu),
+                          (unsigned long)caller_offset);
+    return length < 0 || (size_t)length >= capacity ? 0 : (size_t)length;
+}
+
 int switch_milestone_stopped(void)
 {
     lock(&state_lock);

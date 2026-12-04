@@ -190,6 +190,15 @@ static void test_first_present(void)
     CHECK(has_line("SIMS2_SWITCH_STOP renderer-failed OpenGL ES: no config"));
 }
 
+static void test_fatal_detail(void)
+{
+    char detail[96];
+    /* Horizon Result layout: module = rc & 0x1FF, description = (rc >> 9) & 0x1FFF */
+    CHECK(switch_fatal_detail(detail, sizeof detail, 0x3A8u, 0x7F3CA38u) > 0);
+    CHECK(strcmp(detail, "rc=0x000003A8 module=424 description=1 caller=+0x07F3CA38") == 0);
+    CHECK(switch_fatal_detail(detail, 8, 0x3A8u, 0) == 0);
+}
+
 int main(void)
 {
     switch_milestone_bind(&recording);
@@ -203,6 +212,7 @@ int main(void)
     test_concurrency();
     test_format();
     test_first_present();
+    test_fatal_detail();
     puts(failures ? "switch milestone check FAILED" : "switch milestone check OK");
     return failures != 0;
 }
