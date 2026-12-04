@@ -10,6 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = ROOT / 'switch/platform'
 SOURCES = (ROOT / 'android/tools/page_pool_check.c', PLATFORM / 'page_pool.c')
 SUCCESS_TEXT = 'page_pool checks passed'
+HEADER = PLATFORM / 'page_pool.h'
+REQUIRED_COMMENT_TEXT = 'svcMapPhysicalMemory'
+FORBIDDEN_COMMENT_TEXT = 'svcMapMemory'
+
+
+def check_header_comment():
+    text = HEADER.read_text()
+    if REQUIRED_COMMENT_TEXT not in text:
+        sys.exit(f'{HEADER.name} must mention {REQUIRED_COMMENT_TEXT}')
+    if FORBIDDEN_COMMENT_TEXT in text:
+        sys.exit(f'{HEADER.name} must not mention {FORBIDDEN_COMMENT_TEXT}')
 
 
 def find_compiler():
@@ -27,6 +38,7 @@ def build(compiler, output):
 
 
 def main():
+    check_header_comment()
     compiler = find_compiler()
     with tempfile.TemporaryDirectory() as tmp:
         probe = Path(tmp) / 'page_pool_check'

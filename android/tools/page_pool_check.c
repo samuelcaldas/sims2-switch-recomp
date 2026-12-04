@@ -12,6 +12,8 @@
 #define BIG_PAGE_NEAR_4GIB_LIMIT (1ull << 32)
 #define BIG_PAGE_2_POW_40 (1ull << 40)
 #define MANY_PAGES 1000u
+#define CYCLE_POOL_PAGES 16u
+#define CYCLE_ITERATIONS 1000u
 
 static void expect(int condition, const char *what)
 {
@@ -113,6 +115,20 @@ static void check_window_sized_sparse_use(void)
     page_pool_destroy(pool);
 }
 
+static void check_leak_cycle(void)
+{
+    page_pool *pool = page_pool_create(PAGE_SIZE_BYTES, CYCLE_POOL_PAGES);
+    expect(pool != NULL, "create cycle pool");
+    for (unsigned cycle = 0; cycle < CYCLE_ITERATIONS; cycle++) {
+        expect(page_pool_map(pool, 0, CYCLE_POOL_PAGES) == 0, "cycle map");
+        expect(page_pool_free_count(pool) == 0, "cycle pool full");
+        expect(page_pool_unmap(pool, 0, CYCLE_POOL_PAGES) == 0, "cycle unmap");
+        expect(page_pool_free_count(pool) == CYCLE_POOL_PAGES, "no leak after cycle");
+    }
+    expect(page_pool_map(pool, 0, 0) == -EINVAL, "map 0 pages is EINVAL");
+    page_pool_destroy(pool);
+}
+
 int main(void)
 {
     check_create_validation();
@@ -122,6 +138,7 @@ int main(void)
     check_counts_zero_one_many();
     check_large_and_overflowing_ranges();
     check_window_sized_sparse_use();
+    check_leak_cycle();
     puts("page_pool checks passed");
     return 0;
 }
