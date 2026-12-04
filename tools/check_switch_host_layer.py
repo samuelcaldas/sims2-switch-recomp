@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host checks for switch/host: services (SHA-256, UUID, clock, POSIX files), HID mapping, view fit
 and the input bridge. Pure C probes compiled with the system compiler; no libnx."""
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,6 +26,28 @@ def main():
     host.run_probe("hid_snapshot", "hid_snapshot_check.c", ["input_frame.c"], ["hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_bridge", "input_bridge_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"])
+    host.run_probe("app_layer_scenarios", "app_layer_scenarios_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
+                   ["input_bridge.c", "view_fit.c"], ["switch/app_probe/src/scenarios.c"])
+    syntax_check_runtime_binding()
+    require_build_wiring()
+
+
+def syntax_check_runtime_binding():
+    """runtime_input_port_host.c must match the real runtime headers (android/host)."""
+    root = host.ROOT
+    result = subprocess.run(
+        ["cc", "-std=gnu11", "-fsyntax-only", "-Wall", "-Wextra", "-Iswitch/host", "-Iswitch/app",
+         "-Iandroid/host", "-Iandroid/runtime", "switch/host/runtime_input_port_host.c"],
+        cwd=root, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit("runtime_input_port_host.c does not match the runtime headers:\n" + result.stderr)
+
+
+def require_build_wiring():
+    makefile = (host.ROOT / "switch/Makefile").read_text()
+    app_mk = (host.ROOT / "switch/app.mk").read_text()
+    if "include app.mk" not in makefile or "$(wildcard app/*.c)" not in app_mk:
+        sys.exit("switch/Makefile must include app.mk, which must build switch/app")
 
 
 if __name__ == "__main__":

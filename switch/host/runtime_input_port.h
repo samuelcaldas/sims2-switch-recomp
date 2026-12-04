@@ -33,4 +33,7 @@ struct runtime_input_port {
     bool (*clear_catalog)(void *user);
 };
 
+/* The real runtime (runtime_input_port_host.c); user is unused. */
+struct runtime_input_port runtime_input_port_host(void);
+
 #endif

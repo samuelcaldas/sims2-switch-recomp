@@ -181,6 +181,23 @@ static void check_failed_atomic_write_keeps_old_file(void)
     remove_tree(&tree);
 }
 
+static void check_make_directories_creates_missing_root(void) /* found in the emulator */
+{
+    struct tree tree;
+    struct file_system_posix state;
+    struct file_system files;
+    char nested[300], out[8];
+    size_t length;
+    make_tree(&tree);
+    snprintf(nested, sizeof nested, "%s/not-yet", tree.root);
+    file_system_posix_init(&state, nested);
+    files = file_system_posix_table(&state);
+    CHECK_EQ(files.make_directories(files.user, "work/inner"), FILE_OK);
+    CHECK_EQ(files.write_atomic(files.user, "work/inner/a", "x", 1), FILE_OK);
+    CHECK_EQ(files.read_file(files.user, "work/inner/a", out, sizeof out, &length), FILE_OK);
+    remove_tree(&tree);
+}
+
 static void check_recovery_environment(void)
 {
     struct tree tree;
@@ -243,6 +260,7 @@ int main(void)
     check_random_fills_and_varies();
     check_posix_files();
     check_failed_atomic_write_keeps_old_file();
+    check_make_directories_creates_missing_root();
     check_recovery_environment();
     check_uuid_unique_when_random_fails();
     return check_finish("host_services");

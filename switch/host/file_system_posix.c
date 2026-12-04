@@ -130,6 +130,9 @@ static enum file_status make_directories(void *user, const char *path)
     size_t root_length = strlen(((const struct file_system_posix *)user)->root);
     if (status != FILE_OK)
         return status;
+    status = make_one(((const struct file_system_posix *)user)->root); /* the root itself may not exist yet */
+    if (status != FILE_OK)
+        return status;
     for (char *cursor = full + root_length + 1; *cursor; ++cursor) {
         if (*cursor != '/')
             continue;

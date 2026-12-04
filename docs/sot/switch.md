@@ -103,11 +103,28 @@ frame model, touch recogniser (TouchLayer), pad mapper with docked pointer accel
 
 Only compile-checked (devkitA64, Docker): the libnx swkbd adapter.
 
-NOT RUN on the emulator or on hardware: everything above. UNVERIFIED: swkbd inside the homebrew
-takeover, the cancel result code, the touch density value, the fling curve, all acceleration and
-pointer constants, real file-system, SHA-256, UUID and clock adapters (not written), and any
-connection of these modules to the game, the NRO build or the Makefile (`switch/app` is not built
-into the NRO).
+### Host layer and app-layer probe (`switch/host`, `switch/app.mk`, `switch/app_probe`)
+
+`switch/host/` holds the adapters between `switch/app` and the runtime: HID snapshot to
+`input_frame` (`hid_snapshot.c`, libnx reader `hid_libnx.c`), the input bridge that turns recogniser
+and pad events into runtime calls with the same filters as the Android JNI entries
+(`input_bridge.c`, `view_fit.c`), the real-runtime binding `runtime_input_port_host.c`
+(`void_input_*`, `s2_touch_*`), and POSIX file system, SHA-256, UUID, clock and random adapters.
+`switch/app.mk` (included by `switch/Makefile`) builds `switch/app` plus `switch/host` into the
+app-layer probe NRO: `python3 tools/build_switch.py --source app_probe/src --target sims2_app_layer`.
+
+Evidence (EMULATOR-ONLY, Ryujinx 1.3.31, not hardware, not the game): the probe NRO ran the real
+libnx HID read, clock, random, SD-card file round trip, SHA-256 test vector and the scripted
+touch/pad scenarios, and printed `SIMS2_SWITCH_APP_LAYER_OK ea178f82`. The first emulator run failed
+at the file stage (`make_directories` did not create the root); that bug was reproduced by a host
+test and fixed. Host checks: `python3 tools/check_switch_host_layer.py`.
+
+NOT RUN: the game-level gate. `runtime_input_port_host.c` is only syntax-checked against the runtime
+headers; it is not linked into the game NRO and the game does not run on the emulator yet, so the 60
+JNI-equivalent entries are **not yet "used"** by gameplay. Real touch input, controller input and
+swkbd were not exercised (the emulator injected no input: `touches=0 buttons=0x0`). UNVERIFIED:
+swkbd inside the homebrew takeover, touch density, fling curve, acceleration and pointer constants,
+and the neighbourhood-recovery adapters on the emulator (host-tested only).
 
 ## Known gaps (NOT verified)
 - Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view
