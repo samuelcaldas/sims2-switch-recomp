@@ -37,6 +37,10 @@ Build the image:
   release 1.3.31); the original Ryujinx repository is no longer available. It is pinned by
   SHA256 `94c9352bd86bd6b7c24af8d440f7ecf62b672027efc3e71f3bd87bf13bd371cf` and the build fails on any
   download/checksum error, but the owner must vet this binary's provenance before trusting it.
+- OWNER DECISION (2026-12-03/04): the owner approved using this pinned Ryujinx 1.3.31 binary for
+  local acceptance runs. The approval covers exactly this version and SHA256; changing either needs
+  a new decision recorded here. It does not extend to running the binary outside the container
+  (`--network none`, non-root, read-only keys).
 - Container: `--network none`, non-root user `emulator`, `no-new-privileges`, keys dir mounted
   read-only and symlinked (not copied); no keys/firmware in image or repo (`*.keys`, `firmware/`
   gitignored). The runner never reads or prints key contents.
