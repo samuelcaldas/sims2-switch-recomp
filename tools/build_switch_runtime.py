@@ -111,6 +111,26 @@ def result_text(report):
     return "pass" if report["returncode"] == 0 else "fail: " + first_error_line(report["stderr"])
 
 
+def object_digest(path):
+    """SHA-256 of an object file, or None when it does not exist."""
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def with_object_digest(report, path):
+    """The report plus the digest of the object the compile produced (None for a failed compile)."""
+    return dict(report, object_sha256=object_digest(path))
+
+
+def object_matches(report, path):
+    """True while obj/ still holds the object this cached report describes (the cache stores no objects)."""
+    digest = report.get("object_sha256")
+    return digest is not None and digest == object_digest(path)
+
+
+def object_path(source):
+    return OUT_DIR / "obj" / ("%s.o" % relative(source).replace("/", "__"))
+
+
 def ensure_mojoshader_patched():
     """Apply the repo's reviewed MojoShader patch when the profile file is not the pinned one."""
     import prepare_dependencies
@@ -148,8 +168,10 @@ class ObjectBuilder:
         key = cache_key(source.read_bytes(), flags, self.version, self.headers)
         cached = OUT_DIR / "cache" / (key + ".json")
         if cached.is_file():
-            return relative(source), json.loads(cached.read_text())
-        report = self.compile(source, flags, key)
+            report = json.loads(cached.read_text())
+            if report["returncode"] != 0 or object_matches(report, object_path(source)):
+                return relative(source), report
+        report = with_object_digest(self.compile(source, flags, key), object_path(source))
         cached.write_text(json.dumps(report))
         return relative(source), report
 

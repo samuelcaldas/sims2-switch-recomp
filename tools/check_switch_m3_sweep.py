@@ -96,7 +96,24 @@ def compare(observed, snapshot):
     print("sweep matches snapshot: %d files" % len(names))
 
 
+def check_cache_reuse():
+    """A cached report is reused only while the object it describes is still the one in obj/."""
+    with tempfile.TemporaryDirectory() as folder:
+        obj = Path(folder) / "a.o"
+        obj.write_bytes(b"compiled from source A")
+        report = R.with_object_digest({"ok": True}, obj)
+        if not R.object_matches(report, obj):
+            sys.exit("cache: a fresh object does not match its report")
+        obj.write_bytes(b"compiled from source B")
+        if R.object_matches(report, obj):
+            sys.exit("cache: a replaced object still matches the old report (stale object would be linked)")
+        obj.unlink()
+        if R.object_matches(report, obj):
+            sys.exit("cache: a missing object matches")
+
+
 def main():
+    check_cache_reuse()
     check_sources()
     check_flags()
     check_entry_hook()
