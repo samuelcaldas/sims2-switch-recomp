@@ -30,7 +30,7 @@ GIGABYTES_PER_JOB = 0.6
 FLAGS = ("-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE "
          "-specs=/opt/devkitpro/libnx/switch.specs -D__SWITCH__ -fno-strict-aliasing -fwrapv "
          "-fvisibility=hidden -ffp-contract=off -fno-math-errno -g0 -ffunction-sections -w -O2 "
-         "-DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY "
+         "-DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY -DVOID_GUEST_BASE_RUNTIME "
          # newlib does not declare bionic's _setjmp/_longjmp; its setjmp does not save the signal mask.
          "-D_setjmp=setjmp -D_longjmp=longjmp "
          "-I/src/android/runtime -I/opt/devkitpro/libnx/include")

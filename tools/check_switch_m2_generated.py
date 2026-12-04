@@ -22,7 +22,7 @@ REQUIRED_FLAGS = (
     "-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE",
     "-specs=/opt/devkitpro/libnx/switch.specs", "-D__SWITCH__", "-fno-strict-aliasing", "-fwrapv",
     "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno", "-g0", "-ffunction-sections",
-    "-w", "-O2", "-DRECOMP_GENERATED_CODE", "-DRECOMP_LOCAL_REGS", "-DRECOMP_PLAIN_MEMORY",
+    "-w", "-O2", "-DRECOMP_GENERATED_CODE", "-DRECOMP_LOCAL_REGS", "-DRECOMP_PLAIN_MEMORY", "-DVOID_GUEST_BASE_RUNTIME",
     "-I/src/android/runtime", "-I/opt/devkitpro/libnx/include")
 SAMPLE_COUNT = 4
 UNDEFINED_REPORT = ROOT / "build/switch/gen/undefined-sample.txt"

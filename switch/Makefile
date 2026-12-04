@@ -25,7 +25,7 @@ endif
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
               $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
 LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
-GENERATED_FLAGS := -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY \
+GENERATED_FLAGS := -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY -DVOID_GUEST_BASE_RUNTIME \
                    -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno -Wno-unused-function
 
 APP_TITLE   := Sims 2
