@@ -292,3 +292,9 @@ previous run's log to `sims2-log.prev.txt`, `fflush` + `fsync` per marker line
 only, capped at 1 MiB with `LOG TRUNCATED`, non-fatal on write failure).
 Host-tested in `tools/check_switch_file_log.py`; hardware/emulator verification
 is **UNVERIFIED** (pendrive with game zip unplugged).
+
+**Limit:** only markers emitted by the launcher are mirrored. Runtime markers
+(`SIMS2_SWITCH_BOOT_OK`, `SIMS2_SWITCH_FIRST_PRESENT`, emitted from
+`switch/runtime/switch_milestone.c` and the M3 code) are NOT in the file yet, so
+a console run cannot yet show whether the game reached its first present from
+the log alone.
