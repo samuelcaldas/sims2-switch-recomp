@@ -3,6 +3,8 @@
 - [Nintendo Switch source of truth](sot/switch.md): architecture summary, how to run each check, known gaps.
 - [Switch port design spec](superpowers/specs/2026-12-03-nintendo-switch-port-design.md)
 - [Switch launcher design spec](superpowers/specs/2026-12-03-switch-launcher-design.md)
+- [Switch M2 spike design spec](superpowers/specs/2026-12-04-switch-m2-spike-design.md)
+- [Switch M2 spike implementation plan](superpowers/plans/2026-12-04-switch-m2-spike.md)
 - [M0 + M1 implementation plan](superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md)
 - [ADR index](adr/README.md)
   - [ADR 0001: Switch emulator acceptance](adr/0001-switch-emulator-acceptance.md)

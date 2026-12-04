@@ -71,6 +71,7 @@
 !/switch/**/*.md
 !/switch/**/*.json
 !/switch/**/Makefile
+!/switch/m2_undefined_symbols.txt
 !/docker/
 /docker/**
 !/docker/**/

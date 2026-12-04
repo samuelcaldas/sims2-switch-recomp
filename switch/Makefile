@@ -7,10 +7,26 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 OUTPUT_DIR ?= /out
 OBJECT_DIR := /tmp/sims2-obj
-TARGET     := sims2
-SOURCE_DIR := src
+TARGET     ?= sims2
+SOURCE_DIR ?= src
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
-OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES))
+# The default app also links the guest_mem backend and the generated-code window exerciser.
+ifeq ($(SOURCE_DIR),src)
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/window_placement.c gen_probe/window_exerciser.c
+endif
+# FULL_LINK=1 (tools/check_switch_m2_link.py): also link the real generated objects, taken from
+# GEN_OBJECT_DIR (built by tools/build_switch_generated.py --all), plus the host-runtime stubs.
+# The exerciser is compiled here with the generated flags, so its prebuilt object is skipped.
+ifeq ($(FULL_LINK),1)
+EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
+GEN_OBJECT_DIR ?= /gen_obj
+EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
+endif
+OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
+              $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
+LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
+GENERATED_FLAGS := -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY -DVOID_GUEST_BASE_RUNTIME \
+                   -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno -Wno-unused-function
 
 APP_TITLE   := Sims 2
 APP_AUTHOR  := sims2-port
@@ -18,9 +34,15 @@ APP_VERSION := 0.1.0
 
 ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
-            -I$(LIBNX)/include -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
+            -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
 LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=none
-LIBS     := -L$(LIBNX)/lib -lnx
+ifeq ($(FULL_LINK),1)
+# Nothing references the generated code yet, so section GC would discard it and hide unresolved
+# symbols and branch-range problems; keep every section so the link really covers the full set.
+LDFLAGS += -Wl,--no-gc-sections
+LIBMATH := -lm
+endif
+LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH)
 
 .PHONY: all clean
 all: $(OUTPUT_DIR)/$(TARGET).nro
@@ -32,9 +54,17 @@ $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 
-$(OUTPUT_DIR)/$(TARGET).elf: $(OBJECTS)
+$(OBJECT_DIR)/%.o: platform/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/window_exerciser.o $(OBJECT_DIR)/host_runtime_stubs.o: $(OBJECT_DIR)/%.o: gen_probe/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) $(GENERATED_FLAGS) -c $< -o $@
+
+$(OUTPUT_DIR)/$(TARGET).elf: $(LINK_OBJECTS)
 	@mkdir -p $(OUTPUT_DIR)
-	$(CC) $(LDFLAGS) $(OBJECTS) $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(LINK_OBJECTS) $(LIBS) -o $@
 
 $(OUTPUT_DIR)/$(TARGET).nacp: $(MAKEFILE_LIST)
 $(OUTPUT_DIR)/$(TARGET).nro: $(OUTPUT_DIR)/$(TARGET).elf $(OUTPUT_DIR)/$(TARGET).nacp

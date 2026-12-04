@@ -14,33 +14,37 @@ CONTAINER_OUTPUT = "/out"
 CONTAINER_WORKDIR = CONTAINER_SOURCE + "/switch"
 
 
-def docker_command(context, image, output):
+def docker_command(context, image, output, source="src", target="sims2"):
     """Return the docker run argv: repo read-only at /src, output read-write at /out."""
     user = "%d:%d" % (os.getuid(), os.getgid())
     return ["docker", "--context", context, "run", "--rm", "-u", user,
             "-v", "%s:%s:ro" % (REPO_ROOT, CONTAINER_SOURCE),
             "-v", "%s:%s" % (output, CONTAINER_OUTPUT),
-            "-w", CONTAINER_WORKDIR, image, "make", "OUTPUT_DIR=" + CONTAINER_OUTPUT]
+            "-w", CONTAINER_WORKDIR, image, "make", "OUTPUT_DIR=" + CONTAINER_OUTPUT,
+            "SOURCE_DIR=" + source, "TARGET=" + target]
 
 
-def build(context, image, output):
-    """Validate Docker, then build `sims2.nro` into `output`; return its path."""
+def build(context, image, output, source="src", target="sims2"):
+    """Validate Docker, then build `<target>.nro` from `source` into `output`; return its path."""
     require_docker(context)
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(docker_command(context, image, output))
+    result = subprocess.run(docker_command(context, image, output, source, target))
     if result.returncode != 0:
         raise SystemExit("switch build failed (exit %d)" % result.returncode)
-    return output / "sims2.nro"
+    return output / (target + ".nro")
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default=str(REPO_ROOT / DEFAULT_OUTPUT))
     parser.add_argument("--image", default=DEFAULT_IMAGE)
+    parser.add_argument("--source", default="src", help="path relative to switch/")
+    parser.add_argument("--target", default="sims2")
     arguments = parser.parse_args(argv)
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
-    print(build(context, arguments.image, arguments.output))
+    print(build(context, arguments.image, arguments.output,
+                arguments.source, arguments.target))
 
 
 if __name__ == "__main__":
