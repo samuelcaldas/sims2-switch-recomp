@@ -897,12 +897,28 @@ static int block_valid(uint32_t handle, uint32_t block)
 #define HEAP_RELEASE_MIN (256u * 1024u)
 static uint64_t heap_released_bytes;
 
+/* Give committed read-write heap pages back to the host; they stay
+ * read-write and read zero. 0 on success. */
+static int guest_zero_pages(void *host, size_t size)
+{
+#if VOID_GUEST_SEGMENTED
+    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
+    return madvise(host, size, MADV_DONTNEED);
+    /* GUEST_MEM_SEGMENTED_END */
+#else
+    if (guest_mem_decommit(host, size)) return -1;
+    if (!guest_mem_commit(host, size, GUEST_MEM_RW)) return 0;
+    void_log("[void] heap pages %p+%zX left inaccessible: %s", host, size, strerror(errno));
+    return -1;
+#endif
+}
+
 static void heap_release_pages(uint32_t block, uint32_t size)
 {
     if (size < HEAP_RELEASE_MIN) return;
     uint64_t lo = ((uint64_t)block + 64u + host_page - 1u) & ~(uint64_t)(host_page - 1u);
     uint64_t hi = ((uint64_t)block + size - 64u) & ~(uint64_t)(host_page - 1u);
-    if (hi > lo && !madvise(GPTR((uint32_t)lo), (size_t)(hi - lo), MADV_DONTNEED)) heap_released_bytes += hi - lo;
+    if (hi > lo && !guest_zero_pages(GPTR((uint32_t)lo), (size_t)(hi - lo))) heap_released_bytes += hi - lo;
 }
 
 int void_heap_free(uint32_t handle, uint32_t block)
