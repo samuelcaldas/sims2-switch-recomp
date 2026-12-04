@@ -44,9 +44,11 @@ def codex_entries(queue):
         Entry(OFFICIAL, "writable root for the queue directory", "~/.codex/config.toml",
               "Codex worktrees under .worktrees have a different workspace root than the main checkout's "
               "build/queue, which must be writable for submit and wait. `codex exec` defaults to read-only, so "
-              "queue submissions need sandbox_mode = \"workspace-write\" (or --sandbox workspace-write).",
+              "queue submissions need sandbox_mode = \"workspace-write\"; set it globally only if you accept "
+              "that for every Codex session, otherwise choose it per run.",
               CODEX_DOCS,
-              'sandbox_mode = "workspace-write"\n[sandbox_workspace_write]\nwritable_roots = ["%s"]' % queue),
+              '[sandbox_workspace_write]\nwritable_roots = ["%s"]\n# only if you want workspace-write for all '
+              'sessions:\n# sandbox_mode = "workspace-write"' % queue),
         Entry(UNVERIFIED, "Docker access and daemon survival inside the Codex sandbox", "(nothing to configure)",
               "not found in the docs read: do not rely on ensure-daemon from a Codex command; a daemon started "
               "there may lack Docker or die when the command exits. Start it with the systemd unit.",

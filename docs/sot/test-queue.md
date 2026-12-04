@@ -127,6 +127,13 @@ The managed block (`BEGIN`/`END` markers, about 20 lines) keeps its position on 
 appended to `AGENTS.md` and inserted at the top of `CLAUDE.md`. `GEMINI.md` only points to `AGENTS.md`
 because agy reads both files (cumulatively), so the text is not loaded twice.
 
+**Worktrees.** These files are git-ignored, so each worktree needs its own copy. Codex scans `.agents/skills`
+and `AGENTS.md` from the working directory up to the repository root, and agy stops at the repository root
+too; for a session in `.worktrees/<name>` that root is the worktree, so the main checkout's ignored files are
+not inherited. Run `install-local --cli codex|agy` in every worktree where those agents run (user-level skill
+directories are the alternative). Whether Claude Code reads a parent directory's `CLAUDE.md` or skills from a
+worktree is UNVERIFIED (not in the docs read); run `install-local --cli claude` there as well.
+
 ## 8. Out of scope
 
 Distributed workers, a web UI, running arbitrary commands, hardware runs, pushing or merging.
@@ -222,7 +229,11 @@ If the worker is down or stale (`status --line`), agents ask the owner to start 
    `systemctl --user daemon-reload && systemctl --user enable --now sims2-tq`. Stop any `nohup` daemon
    first (a second worker makes the unit restart in a loop).
 2. `python3 tools/tq.py print-config --cli claude|codex|agy` and add the settings it prints by hand.
-3. `python3 tools/tq.py install-local` in the main checkout.
+3. `python3 tools/tq.py install-local` in the main checkout and in each worktree where agents run (section 7).
+   Files that exist from an older template are reported `kept-edited`: diff them against the template, then
+   rerun with `--force` (the previous Claude skill and subagent are byte-identical to the old templates).
+4. After merging a new `tq.py`, restart the daemon (`systemctl --user restart sims2-tq`): `daemon_stale` is
+   path-based, so old code still running from the same path is not flagged.
 
 `status` reports `daemon_stale: true` when the running code was started from a path that no longer exists
 or is not the main checkout's `tools/tq.py`; restart it (SIGTERM cancels running jobs).
@@ -239,7 +250,8 @@ or never tried.
 | `Bash(python3 tools/tq.py:*)` is a valid rule; deny > ask > allow | OFFICIAL | https://code.claude.com/docs/en/permissions.md |
 | Claude sandbox off by default, `docker` incompatible, writable: working directory | OFFICIAL | https://code.claude.com/docs/en/sandboxing.md |
 | Foreground Bash 2 min default, 10 max, then backgrounded | OFFICIAL | https://code.claude.com/docs/en/tools-reference.md |
-| Monitor streams stdout lines as notifications; its own timeout | UNVERIFIED in docs (tool text: 30 min, re-arm) | tool description |
+| Monitor streams each stdout line as a notification | OFFICIAL | https://code.claude.com/docs/en/tools-reference.md |
+| Monitor's own timeout and limits | UNVERIFIED in docs (tool text: 30 min, re-arm) | tool description |
 | Codex skills in `.agents/skills`, frontmatter `name` and `description`, `agents/openai.yaml` policy | OFFICIAL | https://learn.chatgpt.com/docs/ |
 | Codex `sandbox_workspace_write.writable_roots`; `codex exec` default read-only; `project_doc_max_bytes` 32 KiB | OFFICIAL | https://learn.chatgpt.com/docs/ |
 | Codex custom subagents in `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`) | OFFICIAL | https://learn.chatgpt.com/docs/ |
