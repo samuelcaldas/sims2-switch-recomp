@@ -83,7 +83,45 @@ RUN emulator row keeps this check red.
 
 ## Generated build measurements
 
-Pending (Task 8). Nothing measured yet.
+Command (Task 8, 2026-12-04, host: 16 cores, docker-dev, devkitA64 GCC 15.2.0 in `sims2-switch-toolchain`;
+generated/ mounted read-only from the main checkout; 4 concurrent jobs):
+
+```
+python3 tools/build_switch_generated.py --sample 4 --with-exerciser --undefined-report build/switch/gen/undefined-sample.txt
+```
+
+The sample is the tool's deterministic selection (smallest, median, largest, one evenly spaced) over all
+445 `.c` files under `generated/`, plus the window exerciser. All 5 compiled with zero compiler errors
+(`-w` is in the recorded flag set, so warnings are suppressed). **VERIFIED-MEASURED** (5 files):
+
+| File | Source size | Wall | Peak RSS (cc1) | `.text` | Cache |
+|---|---|---|---|---|---|
+| `switch/gen_probe/window_exerciser.c` | small | 0.1 s | 36 MB | 100 B | miss, then hit |
+| `sims2_A00E0000.c` | 149,705 B | 1.8 s | 82 MB | 24,896 B | miss, then hit |
+| `sims2_A0008000.c` | 1,121,634 B | 10.4 s | 315 MB | 170,936 B | miss, then hit |
+| `sims2_A0A08000.c` | 1,119,337 B | 13.6 s | 345 MB | 269,084 B | miss, then hit |
+| `dispatch/recomp_dispatch.c` | 3,896,197 B | 3.8 s | 209 MB | 0 B (data only) | miss, then hit |
+
+Total `.text` 465,016 B. Cache counters: first run 0 hit / 5 miss; second run 5 hit / 0 miss (0.1 s elapsed).
+Note: the "largest" file by size is `recomp_dispatch.c` (a data table), so the largest function file
+(`sims2_A0288000.c`, finding 30) was not recompiled in this run.
+
+Embedded-literal grep (finding 15 follow-up): `grep -c 0x2000000000` over the 4 sampled generated files gave 0
+in each; over all 445 `generated/**/*.c` files, 0 files contain the literal. **VERIFIED-MEASURED** (grep).
+
+Undefined symbols (`aarch64-none-elf-nm -u`, union over the 4 generated objects; the exerciser has none),
+**VERIFIED-MEASURED**: host globals `g_fp_bias g_icall_from g_icall_trace g_m g_x87`, `recomp_yield_hook`,
+`void_lift_trap`, `void_resolve`, and 118,061 distinct `sub_*` symbols (cross-file guest function calls; the
+sampled objects reference functions defined in the other ~430 files, so this is expected, not a gap).
+`memset` seen in finding 30 did not appear here. Full list: `build/switch/gen/undefined-sample.txt` (local).
+The link allowlist is not guessed here; it is Task 11.
+
+INFERRED full-build estimate (finding 31 revisited; not measured): the three function-file samples compile at
+about 9-12 s per MB of source (A0008000 9.3, A0A08000 12.1, A00E0000 12.0). Over the ~511 MB of
+`generated/sims2-x86` that is roughly 4,700-6,200 CPU-s (about 5-7 minutes on 16 cores if RAM allows), above
+finding 31's ~3,400 CPU-s. Peak RSS per job was at most 345 MB in this sample, under the 0.6 GB per-job
+budget the tool uses (the largest function files may need more). `.text` for the full set is not extrapolated
+from these 3 files beyond finding 31's INFERRED ~110-125 MB.
 
 ## Link results
 
