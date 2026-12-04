@@ -25,7 +25,7 @@ RAW_CALL = re.compile(r"\b(?:compat_)?(mmap|munmap|mprotect|madvise)\s*\(")
 HOST_COMMAND = ["cc", "-E", "-P", "-DVOID_DESKTOP_TEST", "-D_GNU_SOURCE", "-Itools/desktop/include",
                 "-Iandroid/runtime", "-Iandroid/host", MEMORY]
 SWITCH_COMMAND = ["aarch64-none-elf-gcc", "-E", "-P", "-D__SWITCH__", "-DVOID_GUEST_BASE_RUNTIME",
-                  "-D_GNU_SOURCE", "-I/src/switch/compat/include", "-I/src/android/runtime", "-I/src/android/host",
+                  "-D_GNU_SOURCE", "-I/src/switch/compat/include", "-I/src/android/runtime", "-I/src/android/host", "-I/src/switch/runtime",
                   "-idirafter", "/stubs", "/src/" + MEMORY]
 # Empty stand-ins for POSIX headers newlib lacks until a switch/compat shim exists (sys/mman.h is real now; its macros rename calls to compat_*, which RAW_CALL still catches) (idirafter: real ones win).
 STUB_HEADERS = ("sys/prctl.h",)
