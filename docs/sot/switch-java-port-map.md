@@ -260,3 +260,27 @@ injected (`target_menu_metrics`); the test uses 8 px per byte and 20 px.
 | W41..W47 | errors (empty, over 16, bad geometry, NULL) leave the menu untouched; name length clamped to 48 | `target_menu_build` | TESTED |
 | X10 | pointer-driven row highlight (pressed state), row and lead colours, gradients | none | NOT PORTED (drawing) |
 | X11 | `performClick` on background tap closes | caller: `target_menu_hit_test` BACKGROUND | caller contract, NOT TESTED end to end |
+
+### CheatCommands.java (+ GameActivity cheat console) -> `switch/app/cheat_commands.[ch]`, `cheat_groups.c`, `cheat_input.c`, `text_input.[ch]`
+
+Checks: `tools/check_switch_cheat_commands.py` (host probe `cheat_commands_check.c`, uses
+`text_input_scripted`) and `tools/check_switch_swkbd_compile.py` (devkitA64 compile of the swkbd
+adapter only; Docker, reported SKIPPED by the aggregate when Docker is unreachable).
+Text input is the owner-chosen native Switch keyboard (swkbd) behind the pure `text_input`
+interface; the pure logic never includes libnx.
+
+| Row | Java behaviour | C | Coverage |
+|---|---|---|---|
+| C1, C2 | `Command(row)`: split at the first TAB (name, help), input defaults to the name | `make_command` | TESTED |
+| C3 | `parse`: skip null/empty rows, drop exact duplicate rows (case-sensitive, whole row) | `collect` | TESTED |
+| C4, C5 | add `testingcheatsenabled` (input `boolProp testingcheatsenabled true`) unless a command with that name exists, compared ignoring case | `cheat_catalog_parse` | TESTED |
+| C6 | sort by name, `compareToIgnoreCase`, stable | `insert_sorted` | TESTED; DEVIATION: ASCII case folding on UTF-8 bytes |
+| C7..C10 | argument errors; more than 512 commands, name over 63 bytes; error leaves the catalog untouched; help cut at a UTF-8 boundary | same | TESTED; DEVIATION: fixed limits (Java had none) |
+| C11, C12 | `group()`: first matching rule of 8 groups (substring, equals, startsWith, endsWith rules), English labels | `cheat_command_group`, `cheat_group_label` | TESTED (rule order cases) |
+| C13..C18 | `title`, `help` in English: developer-mode title and text for the testing shortcut, "Original game syntax and help:" suffix | `cheat_command_title`, `cheat_command_help` | TESTED; snprintf-style truncation is new |
+| C19..C28 | console validation: trim bytes <= 0x20, empty, interior CR/LF rejected; `cheat_encode` limits: 1..128 UTF-16 units (non-BMP counts 2), no lone surrogates | `cheat_validate_command` | TESTED (127/128/129 boundary with emoji, overlong, surrogate, > U+10FFFF, truncated sequences). NUL cannot occur in a C string; checked in `cheat_encode` on the game side |
+| C29, C30 | receipt: status low 8 bits, serial high 32 bits; notices: 2 sent, 5 cancelled, 6 wait, 1 none, everything else rejected | `cheat_receipt_decode`, `cheat_receipt_notice` | TESTED (all 256 status values); status numbers pinned to `S2_SLIDER_*` |
+| C31..C39 | prompt flow: ask, cancel, failure, invalid answer, oversize answer, exhausted script, bad request arguments | `cheat_prompt_command`, `text_input_ask` | TESTED with `text_input_scripted` |
+| X12 | Russian titles, help and group labels (`russianTitle`, `russianHelp`, `groups(true)`) | none | NOT PORTED (locale is a separate Switch decision) |
+| X13 | AlertDialog lists, EditText, `entry.setError`, serial/in-progress button disabling | none | NOT PORTED (UI); the receipt and validation rules are ported |
+| X14 | swkbd shown while the game is running as a takeover | `text_input_swkbd.c` | COMPILE-CHECKED ONLY; opening in the takeover, emulator behaviour, hardware behaviour and the player-cancel result code are UNVERIFIED |

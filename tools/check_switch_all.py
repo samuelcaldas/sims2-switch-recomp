@@ -18,7 +18,7 @@ import switch_toolchain  # noqa: E402
 
 PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py")
 SELF_NAME = "check_switch_all.py"
-DOCKER_CHECKS = frozenset({"check_switch_nro.py"})
+DOCKER_CHECKS = frozenset({"check_switch_nro.py", "check_switch_swkbd_compile.py"})
 GUARDS_SCRIPT = "check_platform_guards.py"
 BASE_BRANCH = "main"
 NO_BASE_NOTE = "identity checks NOT run; not verified (no git merge-base with main)"
