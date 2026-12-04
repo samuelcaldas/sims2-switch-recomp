@@ -1,7 +1,9 @@
 # Nintendo Switch port: source of truth
 
-Status: **M2 spike, not playable** (M0/M1 scaffolding plus the M2 window spike). The shipped NRO
-prints a boot marker and, in the spike variant, a window self-test marker; nothing is playable.
+Status: **M3 spike, not playable** (M0/M1 scaffolding, the M2 window spike, the M3 host runtime
+spike). **M2 spike, not playable** remains true of the M2 NROs. The shipped NRO prints a boot
+marker and, in the spike variants, a window self-test marker or the M3 milestone markers; nothing
+is playable.
 Every emulator result is **EMULATOR-ONLY** (pinned third-party Ryujinx, `SoftwarePageTable`
 mode, svc fidelity unverified) and is never a hardware result. The hardware gate is **PENDING
 OWNER**. Nothing here claims gameplay, performance or compatibility. Design intent lives in the
@@ -19,8 +21,9 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   `0x2000000000`. Switch: a runtime value, `g_void_guest_base` (`-DVOID_GUEST_BASE_RUNTIME`, an `#error`
   off Switch), chosen by `svc_port_libnx.c` inside the ASLR region outside alias, heap and stack, and set
   by `guest_mem_reserve(NULL, span)` (ADR 0002, Task 15). The fixed `0x2000000000` is outside the
-  emulator's 36-bit space. Backing pages use code memory (`svcCreateCodeMemory` +
-  `svcControlCodeMemory(MapOwner)`, one handle per page); `svcMapPhysicalMemory` fails with
+  emulator's 36-bit space. Backing uses code memory (`svcCreateCodeMemory` +
+  `svcControlCodeMemory(MapOwner)`): one code-memory object per page in the M2 backend, per 2 MiB
+  chunk after M3 Task 5 (chunk-granular reset, a contract deviation, owner approval recorded in ADR 0004); `svcMapPhysicalMemory` fails with
   InvalidState and `svcMapMemory` only reaches the 1.9 GiB stack region (emulator probe).
 - **guest_mem** (`android/host/guest_mem.h`, POSIX implementation `guest_mem_posix.c`):
   `guest_mem_reserve/commit/decommit/release/map_file/page_size`; `memory.c` routes its raw
@@ -28,11 +31,13 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   Known gaps: no partial release (sub-range frees must decommit; release only for teardown);
   no per-page protection query (`memory.c` keeps its own page state); host pages larger than
   the 4 KiB guest page are not expressed; decommit zeroing holds at host-page granularity;
-  the segmented ARM32 path is not covered (reserve rejects span 0); no Switch backend yet.
+  the segmented ARM32 path is not covered (reserve rejects span 0). The Switch backend is
+  `switch/platform/guest_mem_switch.c` (see the M2 and M3 entries below).
 - **page_pool** (`switch/platform/page_pool.[ch]`): portable model of how Switch guest memory
   will be backed, mapping virtual pages inside the window to a bounded pool of backing pages
   (sorted array plus free-index stack, O(log n) range validation, all-or-nothing map/unmap,
-  not thread-safe). It is host-testable and not yet wired to libnx.
+  not thread-safe). It is host-testable; `guest_mem_switch.c` drives it through the `svc_port`
+  seam implemented by `svc_port_libnx.c` (libnx, compile-checked under devkitA64).
 - **Memory mode**: title-takeover (full memory) only; applet mode is out of scope.
 - **Toolchain**: pinned devkitPro image `docker/switch/Dockerfile` (libnx 4.12.0, devkitA64),
   `tools/switch_toolchain.py`, libnx submodule `reference/libnx` at v4.12.0. Docker context
@@ -49,10 +54,37 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   `tools/build_switch_generated.py` (real generated code compiled with devkitA64; generated files
   are never committed). Facts and evidence marks: [ADR 0002](../adr/0002-switch-m2-window-facts.md).
   Pass criteria and run-log template: [ADR 0003](../adr/0003-switch-m2-hardware-gate.md).
-- **M2 gate status**: host checks and the devkitA64 compile/link checks are the only runnable
-  gates here. The emulator gate (three runs and a 180 s soak) is NOT RUN (owner keys not supplied)
-  and the hardware gate is PENDING OWNER; a NOT RUN or PENDING gate is not a pass and the M2
-  verdict stays blocked. The linked `sims2_m2.nro` has host-runtime stubs and is not a runnable image.
+- **M2 gate status**: the M2 emulator gate ran and passed in the emulator only (three runs, a
+  180 s soak, and one run of the linked 131 MB NRO; ADR 0002 "Emulator results (EMULATOR-ONLY)").
+  The hardware gate stays PENDING OWNER. The linked `sims2_m2.nro` has host-runtime stubs, the
+  generated code is linked but never executed, and the real game does not run.
+- **M3 spike, not playable** (specs: [design](../superpowers/specs/2026-12-04-switch-m3-host-runtime-design.md),
+  [plan](../superpowers/plans/2026-12-04-switch-m3-host-runtime.md), facts and gate rows:
+  [ADR 0004](../adr/0004-switch-m3-host-runtime-facts.md)):
+  - `switch/compat` (shim layer): headers first on the include path fill POSIX gaps (`include/`),
+    portable shims (`compat_mman.c`, `compat_uio.c`, `compat_process.c`, `compat_posix_gaps.c`,
+    `compat_wrappers.c`) are host-tested with `cc`; only `compat_nx.c` touches libnx.
+  - `switch/runtime`: `void_log` sink and milestone markers via `svcOutputDebugString`
+    (`switch_milestone.c`), exception hook, platform and zip-mount stubs.
+  - `switch/m3/src`: the NRO entry; it binds the backend, starts a 64 MiB game thread and calls
+    `void_game_main` with `sdmc:/switch/sims2/...` paths. `android/` has only
+    `VOID_PLATFORM_IS_SWITCH` guarded edits, covered by `tools/check_switch_m3_identity.py`.
+  - Chunked backing: 2 MiB code-memory chunks, one kernel handle per chunk, a handle budget derived
+    from the pool (768 MiB / 2 MiB = 384), contents kept on re-commit. Decommit and reset return
+    memory only at chunk granularity (contract deviation; owner approval APPROVED 2026-12-04, ADR 0004).
+  - `generated` objects come from the same patched sources as Android (`build_android.override_source()`).
+  - sdmc workflow: the owner supplies a directory laid out as `EP9/TSBin/Sims2EP9.exe` and `ijl15.dll`;
+    the runner mounts it read-only with `--sdmc` (stat-only validation, never read or printed). The
+    PE images are read from `sdmc:` at run time and never baked into the NRO. Keys only via `--keys`.
+  - UTC offset 0: `switch_utc_offset_seconds` returns 0; owner acknowledgement still PENDING OWNER.
+  - M3 gate rows (all EMULATOR-ONLY, pinned third-party Ryujinx): probes measured (ADR 0004 "Probe
+    results"); the emulator gate reached the guest entry point `0xA08248A3` in three identical runs
+    (13 peak chunks, `stack_sz=67108816`) but printed **no** `SIMS2_SWITCH_STOP` line before the
+    600 s timeout (exit 3), last `HOST_STAGE` `machine_enter`, last import `MapViewOfFile`. The facts
+    check stays RED and **M3 is not reached**. Whether the guest is blocked or spinning is UNVERIFIED.
+    No hardware run exists (ADR 0003 PENDING OWNER).
+  - Android NDK identity: NOT RUN. `tools/check_switch_m3_identity.py` is a desktop-stand-in
+    preprocessed identity check only; it is not an NDK build and not a pass for Android.
 
 ## Commands
 | Purpose | Command |
@@ -73,6 +105,11 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M2 probe, self-test, heartbeat | `python3 tools/check_switch_m2_probe.py`, `check_switch_m2_selftest.py`, `check_switch_m2_heartbeat.py` |
 | M2 real generated code and full link (Docker) | `python3 tools/check_switch_m2_generated.py`, `python3 tools/check_switch_m2_link.py` |
 | M2 hardware gate pre-registration | `python3 tools/check_switch_m2_hardware_gate.py` |
+| M3 compat shims, paths, memory paths (host) | `python3 tools/check_switch_compat_mman.py`, `check_switch_compat_process.py`, `check_switch_compat_wrappers.py`, `check_switch_m3_paths.py`, `check_switch_m3_memory_paths.py` |
+| M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
+| M3 patched generated build and link (Docker) | `python3 tools/check_switch_m3_generated.py`, `python3 tools/check_switch_m3_link.py` |
+| M3 probes and facts | `python3 tools/check_switch_m3_probe.py`, `python3 tools/check_switch_m3_facts.py` (RED until the emulator rows are real), `check_switch_m3_emulator_rows.py` |
+| M3 emulator run (needs `--keys` and `--sdmc`) | `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --timeout 600 --marker SIMS2_SWITCH_STOP` |
 | These docs | `python3 tools/check_switch_docs.py` |
 
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
@@ -93,6 +130,10 @@ verified. If no merge-base can be determined the check runs without `--base` and
   recommit). `guest_mem_decommit` remaps anonymous memory, which would detach the view, so the
   4 KiB path now matches the existing 16 KiB path and Win32 VirtualFree(MEM_DECOMMIT) on views.
   ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
+- Identity checks: `tools/check_switch_m3_identity.py` is a separate desktop-stand-in check of the
+  `android/` files M3 touched; Android NDK identity: NOT RUN (no NDK here), never a pass.
+- M3 spike, not playable: the guest entry is reached in the emulator but no STOP line is printed;
+  no rendering, audio, input, gameplay, performance or compatibility is claimed (EMULATOR-ONLY).
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
