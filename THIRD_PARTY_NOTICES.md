@@ -40,8 +40,16 @@ limitation; it is not a replacement for all applicable component licenses. A
 complete notice manifest and the corresponding third-party runtime
 sources/build instructions must be resolved before public binary distribution.
 
-## Game content
+## Switch Build & Test Components
 
-Original game files are excluded from the source repository. Recompiled game
-code and resource overlays are derived from the original game; the licenses of
-the tools and runtime do not relicense that content.
+| Component | License / Role |
+| --- | --- |
+| devkitA64 / newlib / libstdc++ | GPL-3.0-with-GCC-exception (libgcc/libstdc++ runtime exception) + newlib BSD/permissive; build toolchain (`sims2-switch-toolchain` Docker image, `devkitpro/devkita64`). |
+| switch-mesa (`libEGL`, `libGLESv2`, `libglapi`) | MIT and component permissive licenses (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
+| `libdrm_nouveau` | MIT (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
+| `zlib` (`-lz`) | Zlib (`portlibs/switch`, linked statically into `sims2_m3.nro`). |
+| Ryujinx 1.3.31 | MIT; third-party test emulator only (never redistributed; ADR 0001). |
+
+## Game content & Non-redistributables
+
+Original game files (`TSData`, `Sims2EP9.exe`, `ijl15.dll`), Switch keys/firmware, and the Ryujinx emulator binary are **not redistributable** and are excluded from this repository. Recompiled game code and resource overlays are derived from the original game; the licenses of the tools and runtime do not relicense that content. The project's own license/redistribution terms remain the owner's decision (not legal advice).
