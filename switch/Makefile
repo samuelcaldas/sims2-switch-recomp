@@ -31,7 +31,7 @@ ifeq ($(M3_LINK),1)
 EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c
 RUNTIME_OBJECT_DIR ?= /runtime_obj
 GEN_OBJECT_DIR ?= /gen_obj
-EXTRA_OBJECTS := $(wildcard $(RUNTIME_OBJECT_DIR)/*.o) $(wildcard $(GEN_OBJECT_DIR)/*.o)
+EXTRA_OBJECTS := $(filter-out %/android__host__audio.c.o,$(wildcard $(RUNTIME_OBJECT_DIR)/*.o)) $(wildcard $(GEN_OBJECT_DIR)/*.o)
 M3_INCLUDES := -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
 PORTLIBS ?= $(DEVKITPRO)/portlibs/switch
 endif

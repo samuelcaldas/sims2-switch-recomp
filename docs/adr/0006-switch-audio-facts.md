@@ -20,8 +20,8 @@ requirements for the guest mixer remain unmeasured.
 It requested 44.1 kHz, wrote PCM through the guest region, waited for the
 audout queue to drain, and emitted `SIMS2_SWITCH_AUDIO_RUNTIME_OK`.
 
-For the M3 runtime, include `switch/audio/runtime.mk` and omit
-`android/host/audio.c` from the Switch link. The implementation consumes a
+The M3 build includes `switch/audio/runtime.mk` in place of
+`android/host/audio.c`. The implementation consumes a
 single guest stereo stream and resamples it to 48 kHz. The paced null fallback
 takes nanoseconds from the runtime clock and logs its submitted frame count.
 The runtime probe builds with
