@@ -6,6 +6,7 @@
 - [Switch M2 spike design spec](superpowers/specs/2026-12-04-switch-m2-spike-design.md)
 - [Switch M2 spike implementation plan](superpowers/plans/2026-12-04-switch-m2-spike.md)
 - [Switch M3 host runtime design spec](superpowers/specs/2026-12-04-switch-m3-host-runtime-design.md)
+- [Switch M3 host runtime implementation plan](superpowers/plans/2026-12-04-switch-m3-host-runtime.md)
 - [M0 + M1 implementation plan](superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md)
 - [ADR index](adr/README.md)
   - [ADR 0001: Switch emulator acceptance](adr/0001-switch-emulator-acceptance.md)
