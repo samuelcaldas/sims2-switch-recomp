@@ -26,7 +26,7 @@ LINK_DIR = REPO_ROOT / "build/switch/m3"
 LINK_TARGET = "sims2_m3"
 COMPILER = "aarch64-none-elf-gcc"
 COMPILER_PATH = "/opt/devkitpro/devkitA64/bin:/usr/local/bin:/usr/bin:/bin"
-EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c"})
+EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c", "audio.c"})
 EXCLUDED_RENDER = frozenset({"s2r_vulkan.c", "s2r_vkdriver.c"})
 GIGABYTES_PER_JOB = 0.6
 MACHINE_FLAGS = ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE", "-D__SWITCH__"]

@@ -19,7 +19,7 @@ SNAPSHOT = R.REPO_ROOT / "switch/m3_compile_sweep.json"
 MUST_INCLUDE = ("android/host/core.c", "android/render/s2r_gles.c", "reference/mojoshader/mojoshader.c",
                 "android/launcher/native/zipmount.c")
 MUST_EXCLUDE = ("android/host/android_main.c", "android/host/perf_hint.c", "android/host/guest_mem_posix.c",
-                "android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c")
+                "android/render/s2r_vulkan.c", "android/render/s2r_vkdriver.c", "android/host/audio.c")
 REQUIRED_FLAGS = (
     "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -D__SWITCH__ -DVOID_GUEST_BASE_RUNTIME -O2 "
     "-std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -DRECOMP_TRACE -D_setjmp=setjmp "

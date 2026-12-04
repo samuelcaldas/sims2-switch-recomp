@@ -1,8 +1,6 @@
 /* Switch platform seams: the renderer's window is the default nwindow (one window for the whole run, so the
  * serial is constant), presents feed the first-present milestone, renderer failures stop with a reason.
- * No Vulkan, no perf hints. Audio needs no stub thread:
- * audio.c compiled without VOID_ANDROID_APP already paces the FIFO with its null sink, driven by
- * the game's sound thread through void_audio_wait. Spike, not playable. */
+ * No Vulkan or perf hints. Spike, not playable. */
 #include <stdio.h>
 #include "../../android/render/s2r_internal.h"
 #include "host.h"

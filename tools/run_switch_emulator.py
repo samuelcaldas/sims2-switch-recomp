@@ -42,6 +42,7 @@ SDMC_MOUNT = "/sdmc-game"
 SDCARD_SIMS2 = "/tmp/ryu/sdcard/switch/sims2"
 ZIP_MOUNT = "/sdmc-zip/game.zip"
 ZIP_INDEX = "game.zmi"
+SDMC_CONFIG = ("sims2.ini", "input.txt")
 SCRIPT_ZIP = "ln -s %s %s/game.zip; " % (ZIP_MOUNT, SDCARD_SIMS2)
 SCRIPT_HEAD = (
     "set -eu; mkdir -p /tmp/ryu/system; "
@@ -51,6 +52,10 @@ SCRIPT_HEAD = (
 SCRIPT_SDMC = (
     "mkdir -p %s/userdata %s/images; ln -s %s %s/game; "
     % (SDCARD_SIMS2, SDCARD_SIMS2, SDMC_MOUNT, SDCARD_SIMS2)
+)
+SCRIPT_CONFIG = "".join(
+    "if [ -f %s/%s ]; then cp %s/%s %s/%s; fi; "
+    % (SDMC_MOUNT, name, SDMC_MOUNT, name, SDCARD_SIMS2, name) for name in SDMC_CONFIG
 )
 SCRIPT_TAIL = (
     "Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; "
@@ -64,7 +69,7 @@ GIT_NOT_IGNORED = 1
 
 def emulator_script(with_sdmc: bool, with_zip: bool = False) -> str:
     """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
-    return SCRIPT_HEAD + (SCRIPT_SDMC if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+    return SCRIPT_HEAD + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
 
 
 def is_git_ignored(path: Path, repo_root: Path) -> bool:
@@ -88,6 +93,10 @@ def validate_sdmc(directory: Path, repo_root: Path) -> None:
         entry = directory / relative
         if entry.is_symlink() or not entry.is_file():
             raise ValueError("sdmc needs a regular, non-symlink file: %s" % relative)
+    for name in SDMC_CONFIG:
+        entry = directory / name
+        if entry.is_symlink() or (entry.exists() and not entry.is_file()):
+            raise ValueError("optional SD file must be regular and non-symlink: %s" % name)
     if is_inside(directory, repo_root) and not is_git_ignored(directory, repo_root):
         raise ValueError("sdmc directory is inside the repo and not git-ignored: %s" % directory)
 
@@ -265,6 +274,8 @@ def main(argv):
         validate_options(arguments.log, arguments.soak)
         if arguments.sdmc is not None:
             validate_sdmc(arguments.sdmc, REPO_ROOT)
+            if is_inside(arguments.sdmc, arguments.keys) or is_inside(arguments.keys, arguments.sdmc):
+                raise ValueError("SD and keys directories must be separate")
         if arguments.zip is not None:
             if arguments.sdmc is None:
                 raise ValueError("--zip needs --sdmc")

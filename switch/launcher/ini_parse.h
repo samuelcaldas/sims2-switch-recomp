@@ -1,0 +1,34 @@
+#ifndef SWITCH_LAUNCHER_INI_PARSE_H
+#define SWITCH_LAUNCHER_INI_PARSE_H
+
+#include <stddef.h>
+#include "mode_profile.h"
+
+#define INI_FILE_LIMIT (16 * 1024u)
+#define INI_LINE_LIMIT 256u
+#define LAUNCHER_INI_FILE "sims2.ini"
+#define LAUNCHER_LANGUAGE_CAPACITY 16
+
+enum launcher_data { LAUNCHER_FOLDER, LAUNCHER_ZIP };
+enum ini_status { INI_OK, INI_BINARY, INI_OVERSIZE };
+
+struct launcher_config {
+    enum launcher_data data;
+    char edition[8], language[LAUNCHER_LANGUAGE_CAPACITY];
+    struct mode_profile profiles[INPUT_MODE_COUNT];
+    bool log, input_script;
+};
+
+struct ini_diagnostics {
+    unsigned unknown, invalid, duplicates, clamped;
+};
+
+extern const char launcher_default_ini[];
+void launcher_config_defaults(struct launcher_config *config);
+
+/* ASCII keys/values within UTF-8 text. Whole-file failures restore defaults;
+ * line failures retain earlier settings. Last valid value wins. */
+enum ini_status ini_parse(struct launcher_config *config, struct ini_diagnostics *diagnostics,
+                          const char *text, size_t size);
+
+#endif
