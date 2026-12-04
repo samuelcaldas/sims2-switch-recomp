@@ -162,3 +162,7 @@ and the neighbourhood-recovery adapters on the emulator (host-tested only).
   model unavailable), including `d3d9_shader.c` which also lacks the mojoshader header.
 - No game data, keys or firmware are shipped or referenced: they are user-supplied, mounted
   read-only and never committed.
+
+## Audio spike
+
+The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. Guest audio integration and physical audio output are UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)

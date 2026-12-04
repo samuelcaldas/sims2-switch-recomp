@@ -13,6 +13,7 @@ README_REQUIRED = ("Nintendo Switch", "tools/build_switch.py", "tools/check_swit
 INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-03-switch-launcher-design.md", "2026-12-03-nintendo-switch-m0-m1.md",
                   "adr/0001-switch-emulator-acceptance.md",
+                  "adr/0006-switch-audio-facts.md",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
                   "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md")
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"

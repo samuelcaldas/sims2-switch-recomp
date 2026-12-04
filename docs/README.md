@@ -11,3 +11,5 @@
 - [ADR index](adr/README.md)
   - [ADR 0001: Switch emulator acceptance](adr/0001-switch-emulator-acceptance.md)
   - [ADR 0005: Switch GLES bring-up facts](adr/0005-switch-gles-bringup-facts.md)
+
+- [Switch audio spike](adr/0006-switch-audio-facts.md)

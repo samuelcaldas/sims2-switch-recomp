@@ -21,3 +21,13 @@ $(OBJECT_DIR)/%.o: host/%.c
 ifeq ($(SOURCE_DIR),render)
 include render/renderer.mk
 endif
+
+ifeq ($(SOURCE_DIR),audio_probe)
+EXTRA_SOURCES += audio/mixer.c
+APP_CFLAGS += -Iaudio -std=gnu11 -Werror
+APP_LIBS += -lm
+endif
+
+$(OBJECT_DIR)/%.o: audio/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
