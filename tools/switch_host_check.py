@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "switch/app"
 TESTS = ROOT / "switch/tests"
+HOST = ROOT / "switch/host"
 COMPILER_NAMES = ("cc", "gcc", "clang")
 
 
@@ -47,14 +48,14 @@ def forbid_text(paths, tokens):
 
 def build(probe_source, app_sources, output):
     command = [find_compiler(), "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG",
-               "-I" + str(APP), "-I" + str(TESTS), str(probe_source),
+               "-I" + str(APP), "-I" + str(HOST), "-I" + str(TESTS), str(probe_source),
                *map(str, app_sources), "-lm", "-o", str(output)]
     return subprocess.run(command, capture_output=True, text=True)
 
 
-def run_probe(name, probe_name, app_names):
+def run_probe(name, probe_name, app_names, host_names=()):
     probe_source = TESTS / probe_name
-    app_sources = [APP / source for source in app_names]
+    app_sources = [APP / source for source in app_names] + [HOST / source for source in host_names]
     require_files([probe_source, *app_sources])
     with tempfile.TemporaryDirectory() as tmp:
         probe = Path(tmp) / name
