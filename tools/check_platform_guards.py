@@ -52,19 +52,26 @@ def changed_files(base):
     return [name for name in names if (ROOT / name).exists()]
 
 
-def preprocess(compiler, source):
-    command = [compiler, '-E', '-P', '-D__ANDROID__', '-x', 'c', '-', *('-I' + d for d in INCLUDE_DIRS)]
+def first_error(stderr):
+    for line in stderr.splitlines():
+        if 'error' in line:
+            return line.strip()
+    return 'preprocessor failed'
+
+
+def preprocess(compiler, source, extra_args):
+    command = [compiler, '-E', '-P', '-D__ANDROID__', *extra_args, '-x', 'c', '-',
+               *('-I' + d for d in INCLUDE_DIRS)]
     result = subprocess.run(command, cwd=ROOT, input=source, capture_output=True)
     if result.returncode:
-        reason = result.stderr.decode(errors='replace').strip().splitlines()
-        return None, reason[0] if reason else 'preprocessor failed'
+        return None, first_error(result.stderr.decode(errors='replace'))
     lines = result.stdout.decode(errors='replace').splitlines()
     return [line for line in lines if not LINE_MARKER.match(line)], None
 
 
-def check_identity(compiler, base, name):
-    old, old_reason = preprocess(compiler, git_output('show', f'{base}:{name}'))
-    new, new_reason = preprocess(compiler, (ROOT / name).read_bytes())
+def check_identity(compiler, base, name, extra_args):
+    old, old_reason = preprocess(compiler, git_output('show', f'{base}:{name}'), extra_args)
+    new, new_reason = preprocess(compiler, (ROOT / name).read_bytes(), extra_args)
     reason = old_reason or new_reason
     if reason:
         return 'skipped', f'SKIPPED identity check: {name}: {reason}'
@@ -76,7 +83,10 @@ def check_identity(compiler, base, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', help='git revision to compare Android preprocessor output against')
-    base = parser.parse_args().base
+    parser.add_argument('--cpp-arg', action='append', default=[],
+                        help='extra preprocessor argument (e.g. -I<ndk stubs>); repeatable')
+    args = parser.parse_args()
+    base = args.base
     offenders = find_offenders()
     for offender in offenders:
         print('FAIL raw __ANDROID__ guard: ' + offender)
@@ -84,7 +94,7 @@ def main():
     if base:
         compiler = find_compiler()
         for name in changed_files(base):
-            status, message = check_identity(compiler, base, name)
+            status, message = check_identity(compiler, base, name, args.cpp_arg)
             print(message)
             failed = failed or status == 'failed'
     print('FAIL' if failed else 'PASS')
