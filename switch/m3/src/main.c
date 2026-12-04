@@ -8,6 +8,7 @@
 #include "../../platform/guest_mem_switch.h"
 #include "../../platform/svc_port_libnx.h"
 #include "../../runtime/switch_milestone.h"
+#include "../../runtime/switch_trace.h"
 #include "../../src/heartbeat.h"
 #include "m3_boot.h"
 
@@ -55,11 +56,18 @@ static void sleep_milliseconds(uint32_t milliseconds)
     svcSleepThread((int64_t)milliseconds * 1000000);
 }
 
+static void observe_guest_mem(const char *point, long long first, long long second)
+{
+    switch_trace(point, "first=%lld second=%lld", first, second);
+}
+
 static void heartbeat_with_backing(const char *line)
 {
     struct backing_stats stats = {0, 0};
     char text[LINE_CAPACITY];
     emit_debug_line(line);
+    if (switch_trace_progress(text, sizeof text) > 0)
+        emit_debug_line(text);
     guest_mem_switch_stats(&stats);
     snprintf(text, sizeof text, "SIMS2_SWITCH_BACKING live=%zu peak=%zu", stats.live_chunks, stats.peak_chunks);
     emit_debug_line(text);
@@ -76,6 +84,8 @@ int main(void)
     static const struct milestone_sink sink = {emit_debug_line};
     consoleInit(NULL);
     switch_milestone_bind(&sink);
+    switch_trace_bind(&sink);
+    guest_mem_switch_set_observer(observe_guest_mem);
     svc_port_libnx_set_log(emit_debug_line);
     switch_install_exception_hook();
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};

@@ -27,6 +27,18 @@ struct backend_state {
 };
 
 static struct backend_state state;
+static guest_mem_switch_observer observer;
+
+void guest_mem_switch_set_observer(guest_mem_switch_observer bound)
+{
+    observer = bound;
+}
+
+static void observe(const char *point, long long first, long long second)
+{
+    if (observer != NULL)
+        observer(point, first, second);
+}
 
 uintptr_t g_void_guest_base;
 
@@ -320,6 +332,7 @@ static int read_file_into(uint8_t *destination, size_t size, int fd, uint64_t of
     size_t done = 0;
     while (done < size) {
         ssize_t count = pread(fd, destination + done, size - done, (off_t)(offset + done));
+        observe("pread", (long long)count, count < 0 ? errno : (long long)(size - done));
         if (count < 0 && errno == EINTR)
             continue;
         if (count < 0)
@@ -339,7 +352,9 @@ int guest_mem_map_file(void *addr, size_t size, int fd, uint64_t offset, guest_m
         return fail(EINVAL);
     if (prot == GUEST_MEM_RX || prot == GUEST_MEM_RWX)
         return fail(ENOTSUP);
-    if (guest_mem_commit(addr, size, GUEST_MEM_RW) != 0)
+    int committed = guest_mem_commit(addr, size, GUEST_MEM_RW);
+    observe("map-file-commit", committed, committed != 0 ? errno : (long long)state.stats.live_chunks);
+    if (committed != 0)
         return -1;
     if (read_file_into(addr, size, fd, offset) == 0)
         return 0;

@@ -26,4 +26,10 @@ void void_switch_publish_guest_base(void);
 /* Best effort fault hook for the guest thread (delivery in Ryujinx UNVERIFIED). */
 void switch_install_exception_hook(void);
 
+/* Bring-up trace line "SIMS2_SWITCH_TRACE <point> <detail>" plus progress record (switch_trace.h). */
+void switch_trace(const char *point, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+/* Traces the Horizon memory state (type, attr, perm) of the page holding address under label. */
+void switch_trace_query(const char *label, const void *address);
+
 #endif

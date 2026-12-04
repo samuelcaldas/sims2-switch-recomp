@@ -39,4 +39,8 @@ int guest_mem_switch_stats(struct backing_stats *out);
 /* Replaces the live-chunk budget (default SWITCH_HANDLE_BUDGET); tests inject small values. */
 void guest_mem_switch_set_handle_budget(size_t chunks);
 
+/* Bring-up observer (point, two values); NULL (the default) disables it. */
+typedef void (*guest_mem_switch_observer)(const char *point, long long first, long long second);
+void guest_mem_switch_set_observer(guest_mem_switch_observer observer);
+
 #endif
