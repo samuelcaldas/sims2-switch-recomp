@@ -4,7 +4,7 @@
     python tools/check_memory_metadata.py --baseline path/to/old/memory.c
 
 The host fixture stubs only OS mapping/protection calls, not VM bookkeeping.
-Optional old-source comparison checks identical results, queries and syscalls.
+Optional old-source comparison checks identical results and queries (OS-call counters may differ).
 Touched-page estimates exclude test resets and are not device RSS measurements.
 """
 import argparse
@@ -202,6 +202,16 @@ def exercise(lib):
     return rows
 
 
+def operation_results(rows):
+    """Each row without its trailing OS-call counters: results, last errors and queries."""
+    return [row[:-1] for row in rows]
+
+
+def assert_same_results(before, current):
+    # OS-call shapes legitimately change (guest_mem routing); results and queries must not.
+    assert operation_results(before)==operation_results(current),'actual-C result/query differential mismatch'
+
+
 def touched_pages(ranges, compact):
     # Unique 4 KiB metadata pages written by set_pages/reserve_exact, with each
     # array considered separately. Anonymous BSS pages stay demand allocated.
@@ -239,7 +249,7 @@ def main():
         for label,path in paths:
             lib=build_fixture(path,label);libs.append(lib);rows=exercise(lib)
             if baseline is None:baseline=rows
-            else:assert rows==baseline,'actual-C result/query/syscall differential mismatch'
+            else:assert_same_results(baseline,rows)
             results[label]={'metadata_bytes':lib.test_bytes(),'arm_tu_bss_bytes':arm_bss(path,label),
                             'operations':len(rows),'source_sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
         # One contiguous 1 GiB claim and128 sparse64KiB claims. These are explicit
