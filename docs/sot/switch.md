@@ -165,7 +165,7 @@ and the neighbourhood-recovery adapters on the emulator (host-tested only).
 
 ## Audio spike
 
-The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. Guest audio integration and physical audio output are UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
+The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. Game audio and physical output are UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
 
 ## Runtime input spike
 

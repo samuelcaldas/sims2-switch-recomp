@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "mixer.h"
+#include "null_sink.h"
 
 int main(void)
 {
@@ -24,5 +25,10 @@ int main(void)
     assert(audio_source_write(&mixer.sources[0], samples, 1) == 0);
     mixer.sources[0].muted = true;
     assert(audio_mix(&mixer, output, 1) == 0 && output[0] == 0);
+    struct audio_null_sink sink = {0};
+    assert(audio_null_ready(&sink, 1234));
+    audio_null_submit(&sink, 48, 1234);
+    assert(sink.frames == 48 && !audio_null_ready(&sink, 1001233));
+    assert(audio_null_ready(&sink, 1001234));
     return 0;
 }
