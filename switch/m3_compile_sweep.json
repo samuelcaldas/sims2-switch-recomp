@@ -1,7 +1,7 @@
 {
  "android/host/audio.c": "pass",
  "android/host/com.c": "pass",
- "android/host/core.c": "fail: /src/android/host/core.c:25:36: error: initializer element is not constant",
+ "android/host/core.c": "pass",
  "android/host/crt_native.c": "pass",
  "android/host/d3d9_atc.c": "pass",
  "android/host/d3d9_device.c": "pass",
@@ -54,7 +54,7 @@
  "android/host/sims2_ui_quality.c": "pass",
  "android/host/strings.c": "pass",
  "android/host/system.c": "pass",
- "android/host/threads.c": "fail: /src/android/host/threads.c:20:10: fatal error: ucontext.h: No such file or directory",
+ "android/host/threads.c": "pass",
  "android/host/user32.c": "pass",
  "android/host/zip_files.c": "fail: /src/android/host/zip_files.c:168:27: error: '__NR_memfd_create' undeclared (first use in this function)",
  "android/render/s2r_core.c": "fail: /src/android/render/s2r_core.c:25:10: fatal error: jni.h: No such file or directory",

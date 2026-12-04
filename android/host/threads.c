@@ -17,7 +17,9 @@
 #include <signal.h>
 #include <sys/syscall.h>
 #include <time.h>
+#if !VOID_PLATFORM_IS_SWITCH
 #include <ucontext.h>
+#endif
 #include <unistd.h>
 
 #define TLS_SLOTS 1088
@@ -155,7 +157,9 @@ static uint64_t handoff_max_ns, handoff_report_at;
  * code that keeps the machine: a native helper, a long `rep` copy inside a
  * lifted body, a file call. g_cur_func alone names the last lifted function
  * entered, which may have returned long before. */
+#if !VOID_PLATFORM_IS_SWITCH
 #define HOLD_SAMPLE_SIGNAL (SIGRTMIN + 8)
+#endif
 #define HOLD_FRAMES 6
 enum { HOLD_IDLE, HOLD_ASKED, HOLD_RECORDING, HOLD_RECORDED };
 static _Atomic int holder_host_tid, hold_sample_state, hold_sampler;   /* hold_sampler: 1 ready, -1 unavailable */
@@ -164,6 +168,7 @@ static _Atomic uintptr_t hold_sample_pc, hold_sample_lr, hold_sample_x8, hold_sa
 static _Atomic uintptr_t holder_stack_lo, holder_stack_hi;
 static __thread uintptr_t t_stack_lo, t_stack_hi;
 
+#if !VOID_PLATFORM_IS_SWITCH
 static void hold_sample_handler(int signo, siginfo_t *info, void *context)
 {
     (void)signo; (void)info;
@@ -206,6 +211,7 @@ static void hold_sample_handler(int signo, siginfo_t *info, void *context)
     }
     atomic_store(&hold_sample_state, HOLD_RECORDED);
 }
+#endif
 
 static void holder_stack_publish(void)
 {
@@ -238,6 +244,9 @@ static void hold_address_text(char *out, size_t size, uintptr_t address)
 
 static void hold_sample_request(void)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    atomic_store(&hold_sampler, -1);   /* no signals on Horizon: the sample is unavailable */
+#else
     int ready = atomic_load(&hold_sampler);
     if (!ready) {
         struct sigaction old, action;
@@ -253,6 +262,7 @@ static void hold_sample_request(void)
     int idle = HOLD_IDLE, tid = atomic_load(&holder_host_tid);
     if (ready < 0 || !tid || !atomic_compare_exchange_strong(&hold_sample_state, &idle, HOLD_ASKED)) return;
     if (syscall(SYS_tgkill, getpid(), tid, HOLD_SAMPLE_SIGNAL)) atomic_store(&hold_sample_state, HOLD_IDLE);
+#endif
 }
 
 /* The recorded place as text (empty without one), and the sampler idle again. */

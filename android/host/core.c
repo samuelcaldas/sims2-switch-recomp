@@ -12,6 +12,9 @@
 #if VOID_PLATFORM_IS_ANDROID
 #include <android/log.h>
 #endif
+#if VOID_PLATFORM_IS_SWITCH
+#include "switch_hooks.h"
+#endif
 
 /* ------------------------------------------------------------ register file */
 VOID_HIDDEN x87_window_t g_x87;
@@ -22,7 +25,12 @@ VOID_HIDDEN recomp_machine_t g_m = {
 VOID_HIDDEN uint16_t g_seg_cs, g_seg_ds, g_seg_es, g_seg_fs, g_seg_gs, g_seg_ss;
 VOID_HIDDEN uint64_t g_mm[8];
 VOID_HIDDEN uint32_t g_gs_base, g_es_base;
+#if VOID_PLATFORM_IS_SWITCH
+/* The window base is chosen at runtime (ADR 0002): published by void_switch_publish_guest_base. */
+VOID_HIDDEN ptrdiff_t g_mem_base;
+#else
 VOID_HIDDEN ptrdiff_t g_mem_base = (ptrdiff_t)VOID_GUEST_BASE;
+#endif
 VOID_HIDDEN uint32_t g_icall_trace[ICALL_TRACE_SIZE], g_icall_from[ICALL_TRACE_SIZE];
 VOID_HIDDEN uint32_t g_icall_trace_idx, g_icall_count;
 VOID_HIDDEN void (*recomp_yield_hook)(void);
@@ -104,6 +112,9 @@ static void log_va(const char *fmt, va_list ap)
     if (log_file) fprintf(log_file, "%s\n", line);
 #if VOID_PLATFORM_IS_ANDROID
     __android_log_write(ANDROID_LOG_INFO, "Sims2", line);
+#endif
+#if VOID_PLATFORM_IS_SWITCH
+    switch_log_line(line);
 #endif
     pthread_mutex_unlock(&log_lock);
 }
@@ -424,6 +435,10 @@ recomp_func_t void_resolve(uint32_t va)
     if (__builtin_expect(trace_n > 0, 0)) ++g_dispatch_gen;   /* traced targets: see every call */
     uint32_t slot = resolve_slot(va);
     if (__builtin_expect(resolve_cache[slot].va == va && va, 1)) return (recomp_func_t)resolve_cache[slot].fn;
+#if VOID_PLATFORM_IS_SWITCH
+    const char *thunk = void_thunk_name(va);
+    if (thunk) switch_milestone_import(thunk);
+#endif
     void_fn fn;
 #ifdef VOID_HAS_CASTAWAY
     if (s2_is_castaway() && void_castaway_protected(va)) {
@@ -471,9 +486,13 @@ void void_backtrace(const char *why)
     bt_state s;
     s.count = 0;
     _Unwind_Backtrace(bt_step, &s);
+#if !VOID_PLATFORM_IS_SWITCH
     Dl_info info;
+#endif
     uintptr_t base = 0;
+#if !VOID_PLATFORM_IS_SWITCH
     if (dladdr((void *)void_backtrace, &info)) base = (uintptr_t)info.dli_fbase;
+#endif
     char line[1024];
     size_t n = 0;
     for (int i = 0; i < s.count && n < sizeof line - 24; ++i)
@@ -533,10 +552,33 @@ _Noreturn void void_fatal(const char *fmt, ...)
 void void_lift_trap(uint32_t address, const char *instruction)
 {
     const char *name = void_thunk_name(address);
+#if VOID_PLATFORM_IS_SWITCH
+    char detail[160];
+    snprintf(detail, sizeof detail, "%08X %s", address, instruction);
+    switch_milestone_stop("trap", detail);
+#endif
     void_fatal("guest trap at %08X%s%s: %s (caller %08X)", address, name ? " " : "", name ? name : "",
         instruction, g_cur_func);
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* No signals on Horizon: the exception hook is best effort (delivery in Ryujinx UNVERIFIED), and there is
+ * no launcher crash journal. */
+void void_switch_publish_guest_base(void)
+{
+    g_mem_base = (ptrdiff_t)VOID_GUEST_BASE;
+}
+
+void void_crash_marker_present(void)
+{
+}
+
+void void_install_fault_handlers(void)
+{
+    void_switch_publish_guest_base();
+    switch_install_exception_hook();
+}
+#else
 #include "../launcher/native/replacements/crash_marker.h"
 
 static struct sigaction previous_actions[SIGSYS + 1];
@@ -590,6 +632,7 @@ void void_install_fault_handlers(void)
     for (size_t i = 0; i < sizeof signals / sizeof signals[0]; ++i)
         sigaction(signals[i], &sa, &previous_actions[signals[i]]);
 }
+#endif
 
 /* ---------------------------------------------------------------- CPUID */
 /* The processor the guest sees: an Intel Core 2 class CPU with SSE, SSE2

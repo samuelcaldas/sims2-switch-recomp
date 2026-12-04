@@ -31,7 +31,7 @@ HOST_FLAGS = MACHINE_FLAGS + [
     "-DVOID_GUEST_BASE_RUNTIME", "-O2", "-std=gnu11", "-Wall", "-Wno-unused-function",
     "-Wno-unused-variable", "-DRECOMP_TRACE", "-D_setjmp=setjmp", "-D_longjmp=longjmp",
     "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno",
-    "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host",
+    "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host", "-Iswitch/runtime",
     "-I/opt/devkitpro/libnx/include", "-isystem", "/opt/devkitpro/portlibs/switch/include"]
 RENDER_FLAGS = ["-Iandroid/render", "-Ireference/mojoshader", "-Ibuild/switch/gen"]
 MOJO_EXTRA_FLAGS = ["-O2", "-w", "-Ireference/mojoshader", "-Iandroid/runtime"]

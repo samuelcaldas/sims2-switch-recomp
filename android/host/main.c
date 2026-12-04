@@ -108,6 +108,16 @@ static void seed_registry(uint32_t language)
 
 void s2r_lib_set_folder(const char *folder);
 
+#if VOID_PLATFORM_IS_SWITCH
+#include "switch_hooks.h"
+/* A failed host stage: the first terminal event is "host-stage-failed", never "first-file-open". */
+static int host_stage_failed(const char *stage, int code)
+{
+    switch_milestone_stop("host-stage-failed", stage);
+    return code;
+}
+#endif
+
 int void_game_main(const char *game, const char *data, const char *images, int selftest)
 {
 #ifndef VOID_HAS_CASTAWAY
@@ -116,19 +126,45 @@ int void_game_main(const char *game, const char *data, const char *images, int s
         return 77;
     }
 #endif
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("fault_handlers");
+#endif
     void_install_fault_handlers();
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("log_open");
+#endif
     mkdir(data, 0775);
     char log_path[1024];
     snprintf(log_path, sizeof log_path, "%s/sims2.log", data);
     void_log_open(log_path);
     void_log("[void] The Sims 2 ARM64 host: game=%s data=%s images=%s", game, data, images);
     void_log("[void] command line: %s", void_command_line);
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("extender");
+#endif
     if (!s2_is_castaway()) s2_extender_init(data);
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("stat");
+#endif
     void_stat_start();
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("guest_reserve");
+    if (!void_guest_reserve()) return host_stage_failed("guest_reserve", 65);
+    switch_milestone_stage("threads");
+#else
     if (!void_guest_reserve()) return 65;
+#endif
     void_threads_init();
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("dispatch");
+#endif
     void_dispatch_init();
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("files");
+    if (!void_files_init(game, data)) return host_stage_failed("files", 66);
+#else
     if (!void_files_init(game, data)) return 66;
+#endif
     void_files_std_init();
     char overlay[1100];
     snprintf(overlay, sizeof overlay, "%s/overlay", images);
@@ -137,6 +173,9 @@ int void_game_main(const char *game, const char *data, const char *images, int s
     char shaders[1100];
     snprintf(shaders, sizeof shaders, "%s/shaders", images);
     s2r_lib_set_folder(shaders);
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("registry");
+#endif
     void_registry_init(data);
     /* The screen the game is shown on: the activity's window, or S2_SCREEN
      * (WxH) for a shell run; the UI scale turns it into the game's size. */
@@ -144,13 +183,22 @@ int void_game_main(const char *game, const char *data, const char *images, int s
     const char *screen = getenv("S2_SCREEN");
     if (screen) sscanf(screen, "%dx%d", &screen_w, &screen_h);
     else void_android_screen_size(&screen_w, &screen_h);
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("settings");
+#endif
     s2_settings_init(data, screen_w, screen_h);
     seed_registry(s2_language_init(data));
     const char *time_scale = getenv("VOID_TIME_SCALE");
     if (time_scale) void_set_time_scale(strtod(time_scale, NULL));
     char binaries[1100];
     snprintf(binaries, sizeof binaries, "%s/%s", game, s2_is_castaway() ? "TSBin" : "EP9/TSBin");
+#if VOID_PLATFORM_IS_SWITCH
+    switch_milestone_stage("modules");
+    if (!void_modules_init(binaries)) return host_stage_failed("modules", 67);
+    switch_milestone_stage("machine_enter");
+#else
     if (!void_modules_init(binaries)) return 67;
+#endif
     void_machine_enter();
     if (!s2_is_castaway()) s2_extender_guest_init();
     int code;
@@ -181,6 +229,9 @@ int void_game_main(const char *game, const char *data, const char *images, int s
         uint32_t base = void_module_exe_base();
         uint32_t entry = base + MEM32(base + MEM32(base + 0x3C) + 0x28);
         void_log("[void] starting lifted %s at %08X", s2_game_exe(), entry);
+#if VOID_PLATFORM_IS_SWITCH
+        switch_milestone_entry(entry);
+#endif
         code = (int)void_call_guest(entry, 0, NULL, 1);
         void_log("[void] %s entry returned %d", s2_game_exe(), code);
     }
@@ -189,7 +240,7 @@ int void_game_main(const char *game, const char *data, const char *images, int s
     return code;
 }
 
-#ifndef VOID_ANDROID_APP
+#if !defined(VOID_ANDROID_APP) && !VOID_PLATFORM_IS_SWITCH
 __attribute__((weak)) void *void_android_window_acquire(uint32_t *serial)
 {
     *serial = 0;

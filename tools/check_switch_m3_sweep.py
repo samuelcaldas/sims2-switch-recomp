@@ -49,6 +49,16 @@ def check_flags():
         sys.exit("render/mojoshader flag sets are wrong")
 
 
+def check_entry_hook():
+    lines = (R.REPO_ROOT / "android/host/main.c").read_text().splitlines()
+    calls = [i for i, line in enumerate(lines) if "void_call_guest(entry" in line]
+    # The hook sits in its own guard block (an unguarded call would change desktop output), so the
+    # call is the line before the closing #endif that directly precedes void_call_guest.
+    if len(calls) != 1 or [line.strip() for line in lines[calls[0] - 3:calls[0]]] != [
+            "#if VOID_PLATFORM_IS_SWITCH", "switch_milestone_entry(entry);", "#endif"]:
+        sys.exit("main.c: switch_milestone_entry(entry) must be guarded and immediately precede void_call_guest(entry")
+
+
 def check_snapshot():
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     usable = subprocess.run(["docker", "--context", context, "info"], capture_output=True)
@@ -79,7 +89,8 @@ def compare(observed, snapshot):
 def main():
     check_sources()
     check_flags()
-    print("runtime_sources and host_flags OK")
+    check_entry_hook()
+    print("runtime_sources, host_flags and entry hook OK")
     check_snapshot()
 
 
