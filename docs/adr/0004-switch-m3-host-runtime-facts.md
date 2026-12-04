@@ -252,7 +252,7 @@ Identity (`tools/check_switch_m3_identity.py`): `core.c`, `kernel32.c`, `main.c`
 | Item | Size | Mark |
 |---|---|---|
 | Emulator process budget | about 3.2 GiB | VERIFIED-MEASURED in M2 (ADR 0002), emulator only |
-| Code (M2 NRO 131 MB; M3 adds the host objects) | at least 131 MB | VERIFIED-MEASURED (M2); M3 size UNVERIFIED until Task 14b |
+| Code (M2 NRO 131 MB; M3 `sims2_m3.nro` 146,479,301 B, ELF `.text` 137,242,160 B, whole text segment 144,237,734 B) | about 144 MB resident code plus 2.2 MB data and 13.6 MB bss | VERIFIED-MEASURED (Task 14b, `aarch64-none-elf-size`); fit in the emulator UNVERIFIED (Task 15) |
 | Guest window backing pool | 768 MiB = 384 chunks of 2 MiB | design constants (`backing_config.h`, budget derived); image commit = 9 chunks VERIFIED-MEASURED on the host fake port; sufficiency in the emulator UNVERIFIED (Task 15) |
 | Game thread stack (libnx heap, finding 25) | 64 MiB | VERIFIED-SRC (size); fit UNVERIFIED |
 | Guest threads (`HOST_STACK_SIZE`, newlib pthread) | 32 MiB each | VERIFIED-SRC (size); count unknown |
@@ -278,7 +278,7 @@ Not yet measured here: whether the objects link (Tasks 14a, 14b) or run (Task 15
 
 ## Link results
 
-Measured on 2026-12-04 (Docker `docker-dev`, image `sims2-switch-toolchain`, devkitA64 GCC 15.2.0), compile and link only; nothing is run. VERIFIED-MEASURED. Task 14b adds sizes, veneer count and the undefined-symbol snapshot.
+Measured on 2026-12-04 (Docker `docker-dev`, image `sims2-switch-toolchain`, devkitA64 GCC 15.2.0), compile and link only; nothing is run. VERIFIED-MEASURED. Task 14b adds sizes, veneer count and the undefined-symbol snapshot (below).
 
 **Link-time RED (first link that reached the linker, 632 `undefined reference` lines, 33 distinct symbols; the raw output is kept in `/tmp/switch-m3-link/undefined-first-raw.txt`).** An earlier attempt failed only on `cannot find -lnx` (the Makefile branch lacked `-L$(LIBNX)/lib`) and is not counted.
 
@@ -290,6 +290,22 @@ Measured on 2026-12-04 (Docker `docker-dev`, image `sims2-switch-toolchain`, dev
 | M2 heartbeat | `heartbeat_run` | `switch/src/heartbeat.c` joins the M3 source list |
 
 **Link result.** After the fixes `python3 tools/check_switch_m3_link.py` exits 0: no `multiple definition`, no `undefined reference`, no `relocation truncated to fit`, `host_runtime_stubs` absent from `build/switch/m3/sims2_m3.map`, `crt_native` objects linked. Native override (nm over the objects): `sub_A08264A0` is defined (`T`) in `android__host__crt_native.c.o` and in no generated object, and `sub_A08264A0_lifted` is defined in a generated object. Link wall time of the check (docker make incl. the three small compiles and the ELF/NRO steps) about 4.6 minutes. Output: `sims2_m3.elf` 177,741,592 B, `sims2_m3.nro` 146,479,301 B (links with default section GC; the sizes and veneer count are rechecked in Task 14b). The link does not show the NRO runs: Task 15 NOT RUN.
+
+**Task 14b results (VERIFIED-MEASURED, 2026-12-04, same ELF as above, nothing run).**
+
+| Item | Value |
+|---|---|
+| Link wall time | about 4.6 min (Task 14a docker make incl. three small compiles, ELF and NRO steps); the 14b re-run of the check found the outputs up to date (about 1.2 min, not a link time) |
+| ELF `.text` / `.rodata` / `.eh_frame` | 137,242,160 B / 1,022,880 B / 5,937,560 B |
+| ELF data (`.data` + `.data.rel.ro` + relr/got) / bss | `size` Berkeley columns: text 144,237,734 B, data 2,209,312 B, bss 13,551,784 B |
+| ELF / NRO size | 177,741,592 B (with debug sections) / 146,479,301 B |
+| Veneer symbols (`nm` names containing `veneer`) | 344 (linker-made veneers such as `__access_veneer`, `____aarch64_read_tp_veneer`; no failure) |
+| Relocation overflow | none (`relocation truncated to fit`: 0) |
+| `nm -u` of the ELF | empty: no undefined symbol, not even weak. `switch/m3_undefined_symbols.json` is therefore the reviewed empty snapshot (zero groups); `tools/check_switch_m3_link.py` fails on any symbol that appears, on any `void_`/`sub_`/`s2_`/`s2r_`/`guest_mem_`/`switch_`/`compat_` symbol, and on a snapshot group without a `comment` |
+
+**M2 regression found and fixed.** After copying the M2 object cache (446 objects, hard links from the main checkout's `build/switch/gen/obj`) into the worktree, `check_switch_m2_link.py` failed: `guest_mem_switch.c` (Task 4) calls `pread`, which newlib does not define, and the M2 `FULL_LINK` uses `--no-gc-sections`. Fix: the `FULL_LINK` branch of `switch/Makefile` also links `compat/compat_posix_gaps.c` and `compat/compat_nx.c` (for `compat_sleep_ns`); the default M2 NRO is unchanged (`check_switch_nro.py` still reproducible). `check_switch_m2_link.py` then printed `switch m2 link OK`.
+
+RED/GREEN: with the new snapshot code and no snapshot file the check printed `FAIL: snapshot missing: switch/m3_undefined_symbols.json` (exit 1); with the file it prints `switch m3 link OK`. Because the snapshot is empty, the check cannot show that a non-empty snapshot comparison works against a real ELF; the comparison is covered by host unit tests only.
 
 ## Probe results (EMULATOR-ONLY)
 

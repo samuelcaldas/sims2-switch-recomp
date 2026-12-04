@@ -6,6 +6,7 @@ Host part: unit tests of the pure helpers. Docker part: runs `build_switch_runti
 `multiple definition`, `undefined reference`, relocation overflow, `host_runtime_stubs` in the link map, or a
 broken native override (`sub_A08264A0` from crt_native only, `sub_A08264A0_lifted` from a generated object).
 """
+import json
 import os
 import subprocess
 import sys
@@ -20,6 +21,8 @@ LINK_ERRORS = ("multiple definition", "undefined reference", "relocation truncat
 NATIVE_SYMBOL = "sub_A08264A0"
 STUBS_NAME = "host_runtime_stubs"
 FIRST_UNDEFINED = Path("/tmp/switch-m3-link/undefined-first.txt")
+SNAPSHOT = REPO_ROOT / "switch/m3_undefined_symbols.json"
+ELF_IN_CONTAINER = "/out/%s.elf" % R.LINK_TARGET
 
 
 def forbidden_undefined(symbols):
@@ -51,6 +54,29 @@ def defines_symbol(nm_output, symbol):
     return False
 
 
+def nm_undefined_names(nm_output):
+    """Sorted names listed as undefined (`U`) by `nm -u`; weak undefined (`w`, `v`) are not link inputs."""
+    names = [line.split()[-1] for line in nm_output.splitlines() if line.split()[:1] == ["U"]]
+    return sorted(set(names))
+
+
+def snapshot_symbols(data):
+    """Flat sorted symbol list of a snapshot document: {"groups": [{"comment": str, "symbols": [str]}]}."""
+    groups = data.get("groups", [])
+    unjustified = [group for group in groups if not group.get("comment")]
+    if unjustified:
+        raise ValueError("a snapshot group has no comment")
+    return sorted(name for group in groups for name in group["symbols"])
+
+
+def snapshot_problems(observed, snapshot):
+    """Problems when the observed undefined list is forbidden or differs from the reviewed snapshot."""
+    added, removed = snapshot_diff(observed, snapshot)
+    problems = ["forbidden undefined symbol: " + name for name in forbidden_undefined(observed)]
+    problems += ["undefined symbol not in the snapshot: " + name for name in added]
+    return problems + ["snapshot symbol no longer undefined: " + name for name in removed]
+
+
 def run_unit_tests():
     assert forbidden_undefined(["memcpy", "void_x", "sub_1", "s2r_y", "guest_mem_z", "switch_a", "compat_b",
                                 "svcBreak", "voidx"]) == ["void_x", "sub_1", "s2r_y", "guest_mem_z",
@@ -64,6 +90,16 @@ def run_unit_tests():
     nm = "0000000000000010 T sub_A08264A0\n                 U other\n0000000000000020 T sub_A08264A0_lifted\n"
     assert defines_symbol(nm, "sub_A08264A0") and defines_symbol(nm, "sub_A08264A0_lifted")
     assert not defines_symbol("                 U sub_A08264A0\n", "sub_A08264A0")
+    assert nm_undefined_names("                 U b\n                 U a\n                 w c\n0000 T d\n") == ["a", "b"]
+    document = {"groups": [{"comment": "x", "symbols": ["b", "a"]}]}
+    assert snapshot_symbols(document) == ["a", "b"] and snapshot_symbols({}) == []
+    try:
+        snapshot_symbols({"groups": [{"symbols": ["a"]}]})
+        raise AssertionError("an uncommented group must be rejected")
+    except ValueError:
+        pass
+    assert snapshot_problems(["a"], ["a"]) == []
+    assert len(snapshot_problems(["a", "void_x"], ["a", "gone"])) == 3
     print("unit tests OK")
 
 
@@ -93,6 +129,14 @@ def check_native_override(prefix, image):
                        else [NATIVE_SYMBOL + "_lifted is defined by no generated object"])
 
 
+def check_snapshot(prefix, image):
+    """Compare `nm -u` of the linked ELF with the reviewed snapshot (a snapshot, not an allowlist)."""
+    observed = nm_undefined_names(nm_text(prefix, image, ["-u", ELF_IN_CONTAINER]))
+    if not SNAPSHOT.is_file():
+        return ["snapshot missing: " + str(SNAPSHOT.relative_to(REPO_ROOT))] + snapshot_problems(observed, [])[:10]
+    return snapshot_problems(observed, snapshot_symbols(json.loads(SNAPSHOT.read_text())))
+
+
 def check_link(context, image):
     prefix = R.link_prefix(context)
     output = R.run_link(prefix, image)
@@ -101,7 +145,7 @@ def check_link(context, image):
     FIRST_UNDEFINED.write_text(output)
     if STUBS_NAME in R.read_link_map():
         problems.append(STUBS_NAME + " appears in the link map")
-    return problems + ([] if problems else check_native_override(prefix, image))
+    return problems + ([] if problems else check_native_override(prefix, image) + check_snapshot(prefix, image))
 
 
 def main():

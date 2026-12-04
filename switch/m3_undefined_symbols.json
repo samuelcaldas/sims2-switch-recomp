@@ -1,0 +1,4 @@
+{
+  "comment": "Reviewed snapshot of `aarch64-none-elf-nm -u build/switch/m3/sims2_m3.elf` (Task 14b, VERIFIED-MEASURED 2026-12-04). The ELF is fully linked statically (libnx, newlib, libgcc, libstdc++ and the Mesa portlibs resolve every reference), so no symbol is undefined, not even a weak one. Any added symbol must be reviewed and added to a commented group; any symbol starting void_, sub_, s2_, s2r_, guest_mem_, switch_ or compat_ is always a failure.",
+  "groups": []
+}

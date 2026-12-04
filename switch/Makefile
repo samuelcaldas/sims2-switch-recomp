@@ -18,7 +18,9 @@ endif
 # GEN_OBJECT_DIR (built by tools/build_switch_generated.py --all), plus the host-runtime stubs.
 # The exerciser is compiled here with the generated flags, so its prebuilt object is skipped.
 ifeq ($(FULL_LINK),1)
-EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
+# guest_mem_switch.c (Task 4) calls pread, which newlib declares but does not define; with --no-gc-sections
+# below it must resolve, so the M3 POSIX-gap shim and its libnx seam join this link too (no change to the default M2 NRO).
+EXTRA_SOURCES += gen_probe/host_runtime_stubs.c compat/compat_posix_gaps.c compat/compat_nx.c
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
 endif
@@ -75,6 +77,10 @@ $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 $(OBJECT_DIR)/%.o: platform/%.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/compat_posix_gaps.o $(OBJECT_DIR)/compat_nx.o: $(OBJECT_DIR)/%.o: compat/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -Icompat -c $< -o $@
 
 $(OBJECT_DIR)/heartbeat.o: src/heartbeat.c
 	@mkdir -p $(OBJECT_DIR)
