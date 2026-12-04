@@ -269,7 +269,7 @@ by host tests only.
 
 To avoid rebuilding the 446 generated objects (~15 min) in a fresh worktree, seed
 the object caches (`build/switch/gen`, `gen-patched`, `patched`, `native-generated`)
-from the main checkout using hardlinks/copies without overwriting existing targets:
+from the main checkout as independent copies (reflink when the filesystem supports it, never hardlinks) without overwriting existing targets:
 
 ```sh
 python3 tools/prepare_worktree.py --main-root /path/to/main --worktree .

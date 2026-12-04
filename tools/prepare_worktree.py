@@ -9,20 +9,17 @@ from pathlib import Path
 CACHE_NAMES = ("gen", "gen-patched", "patched", "native-generated")
 
 
-def copy_or_hardlink_tree(src, dst):
-    """Copy src directory to dst, using hardlinks when on the same filesystem."""
-    dst.mkdir(parents=True, exist_ok=True)
-    for root, dirs, files in os.walk(src):
-        rel = Path(root).relative_to(src)
-        target_dir = dst / rel
-        target_dir.mkdir(parents=True, exist_ok=True)
-        for name in files:
-            s_file = Path(root) / name
-            d_file = target_dir / name
-            try:
-                os.link(s_file, d_file)
-            except OSError:
-                shutil.copy2(s_file, d_file)
+def copy_tree_independent(src, dst):
+    """Copy src to dst as independent files: reflink (copy-on-write) when the filesystem has it, else a plain copy.
+
+    Never hardlinks: a build that rewrites an object in place would corrupt the main checkout's cache.
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        dst.rmdir()  # only reached for an empty directory; cp would otherwise nest src inside it
+    done = subprocess.run(["cp", "-a", "--reflink=auto", str(src), str(dst)], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"cache copy failed for {src}: {done.stderr.strip()}")
 
 
 def seed_caches(main_root, worktree):
@@ -36,7 +33,7 @@ def seed_caches(main_root, worktree):
         elif not src.exists():
             results.append(f"skipped (missing in main): {name}")
         else:
-            copy_or_hardlink_tree(src, dst)
+            copy_tree_independent(src, dst)
             results.append(f"seeded: {name}")
     return results
 
