@@ -48,9 +48,11 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | These docs | `python3 tools/check_switch_docs.py` |
 
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
-Docker context is unusable; `--require-all` turns any skip into a failure. Identity checks in
-`check_platform_guards.py` print "SKIPPED, not verified" when they cannot preprocess a file on
-the host, and the table surfaces that text.
+Docker context is unusable; `--require-all` turns any skip into a failure. Any "SKIPPED" text a
+check prints is surfaced in the table. Note: `check_platform_guards.py` run without `--base` performs
+no identity comparison and prints only `PASS`; with `--base d794357` it currently fails on
+files added after that commit (for example `guest_mem_posix.c`), so the aggregate runs it
+without `--base`. Its identity checks are therefore NOT verified by the aggregate.
 
 ## Known gaps (NOT verified)
 - The Switch NRO prints a boot marker only; no gameplay, performance or compatibility claims.
