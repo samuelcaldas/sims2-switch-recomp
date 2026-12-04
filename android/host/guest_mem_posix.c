@@ -118,6 +118,12 @@ int guest_mem_decommit(void *addr, size_t size)
     return result == MAP_FAILED ? -1 : 0;
 }
 
+int guest_mem_reset(void *addr, size_t size)
+{
+    if (validate_range(addr, size)) return -1;
+    return madvise(addr, size, MADV_DONTNEED);
+}
+
 static int forget(uintptr_t base, size_t span)
 {
     int removed = 0;
