@@ -332,4 +332,18 @@ Probe-development notes (recorded because they are corrections, not results): th
 
 ## Emulator results (EMULATOR-ONLY)
 
-NOT RUN (Task 15 fills this section). Results here are emulator results, never hardware results.
+Measured on 2026-12-04 in the pinned Ryujinx 1.3.31 emulator (Docker, fresh container per run), `sims2_m3.nro` built at the Task 14b commit, `--sdmc` a private directory holding copies of `Sims2EP9.exe` and `ijl15.dll`, deleted afterwards. Only `SIMS2_` log lines were read. These are emulator results, never hardware results. Status: spike, not playable.
+
+Columns: run, runner exit code, NRO SHA-256, GUEST_ENTRY, last HOST_STAGE, STOP line, count of IMPORT lines, GAME_THREAD line, last BACKING line (peak live chunks).
+
+| run | exit | NRO SHA-256 | GUEST_ENTRY | last HOST_STAGE | STOP | IMPORT lines | GAME_THREAD | BACKING |
+|---|---|---|---|---|---|---|---|---|
+| run1 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+| run2 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+| run3 | 3 (timeout, 600 s) | `add658a8cabbb452a3ef09f0905168528fdc202a7459f19b2f6c82acc4c2a296` | SIMS2_SWITCH_GUEST_ENTRY 0xA08248A3 | machine_enter | NOT REACHED (no STOP line in 600 s) | 50 | SIMS2_SWITCH_GAME_THREAD stack_sz=67108816 | SIMS2_SWITCH_BACKING live=13 peak=13 |
+
+**Result: the guest entry point is reached (`0xA08248A3`, all three runs, identical), but no `SIMS2_SWITCH_STOP` line is printed.** The runner hit its 600 s timeout (exit 3) in every run; the facts check stays RED (STOP NOT REACHED, exit code 3), as the plan requires. M3 is not reached.
+
+Observed (all three runs identical): 33 modules ready with 0 host import gaps, 50 distinct `IMPORT` lines after entry, the last one `MapViewOfFile` (preceded by `CreateFileMappingA`, `wsprintfA`). After it the game thread prints nothing for the remaining ~590 s (the heartbeat and backing lines continue, `live=13` constant), so it is either blocked or spinning inside the host's `MapViewOfFile` path or in guest code after it. Which one is UNVERIFIED (no stack or program counter is available from the log). The CRT hand-over (`GetStartupInfoA`, `GetModuleHandleA(NULL)`) did not appear: `GetModuleHandleA` was called earlier, but no WinMain candidate is recorded because the evidence (a call with a NULL name followed by the hand-over) is absent.
+
+Two input findings from the first run (the NRO failed with `host-stage-failed modules`, `cannot read image ...: I/O error`): the `--sdmc` files had mode 0660 and the container user could not read them, although `stat` worked (probe 3 only stat'ed). With mode 0644 files and 0755 directories the images map. The runner docstring already says files must be readable by the container user; that run is not part of the table.
