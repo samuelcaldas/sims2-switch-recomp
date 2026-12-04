@@ -23,7 +23,7 @@
  * SSE registers of that call, the scratch registers and the back-edge count.
  * Anything it does not recognise returns 0 and the lifted loop runs. */
 #include "host.h"
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
 
@@ -437,7 +437,7 @@ static int nm_mode(void)
     static int mode = -1;   /* 0 off, 1 native, 2 check */
     if (mode < 0) {
         mode = 1;
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
         char value[92] = "";
         __system_property_get("debug.s2.normalmap", value);
         if (!strcmp(value, "off") || !strcmp(value, "0")) mode = 0;
