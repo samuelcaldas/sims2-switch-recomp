@@ -256,6 +256,8 @@ def parse_arguments(argv):
                         help="seconds to keep reading after the marker; needs 90%% heartbeats")
     parser.add_argument("--sdmc", type=Path, help="directory with EP9/TSBin game files, mounted read-only")
     parser.add_argument("--zip", type=Path, help="stored game ZIP mounted read-only (needs --sdmc with game.zmi)")
+    parser.add_argument("--out", type=Path, help="output directory for run metadata JSON and filtered log")
+    parser.add_argument("--input-script", type=Path, help="frame-indexed input.txt to copy into sdmc")
     return parser.parse_args(argv)
 
 
