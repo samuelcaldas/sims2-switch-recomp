@@ -13,6 +13,7 @@
 #include "../../runtime/switch_zip_env.h"
 #include "../../src/heartbeat.h"
 #include "m3_boot.h"
+#include "startup_libnx.h"
 
 #define POOL_PAGES (SWITCH_BACKING_POOL_BYTES / 4096u)
 #define GAME_THREAD_PRIORITY 0x2C
@@ -54,7 +55,13 @@ static int start_game_thread(void (*entry)(void *), void *arg, size_t stack_byte
 
 static void sleep_milliseconds(uint32_t milliseconds)
 {
-    svcSleepThread((int64_t)milliseconds * 1000000);
+    enum { APPLET_POLL_MS = 16 };
+    while (milliseconds) {
+        uint32_t step = milliseconds < APPLET_POLL_MS ? milliseconds : APPLET_POLL_MS;
+        appletMainLoop();
+        svcSleepThread((int64_t)step * 1000000);
+        milliseconds -= step;
+    }
 }
 
 static void observe_guest_mem(const char *point, long long first, long long second)
@@ -88,7 +95,18 @@ int main(void)
     guest_mem_switch_set_observer(observe_guest_mem);
     svc_port_libnx_set_log(emit_debug_line);
     switch_install_exception_hook();
-    switch_zip_env_prepare(open(M3_GAME_ZIP, O_RDONLY), M3_GAME_ZIP_INDEX, emit_debug_line);
+    struct launcher_config config;
+    if (!launcher_startup(&config))
+        return 1;
+    launcher_apply_initial_settings(&config);
+    launcher_start_modes(&config);
+    int archive = config.data == LAUNCHER_ZIP ? open(M3_GAME_ZIP, O_RDONLY) : -1;
+    if (config.data == LAUNCHER_ZIP && archive < 0) {
+        emit_debug_line("SIMS2_SWITCH_STARTUP_BLOCKED reason=zip_reopen");
+        return 1;
+    }
+    switch_zip_env_prepare(archive, M3_GAME_ZIP_INDEX, emit_debug_line);
+    emit_debug_line("SIMS2_SWITCH_LAUNCHER_OK");
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
     return 0;

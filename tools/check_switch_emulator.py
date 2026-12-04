@@ -217,6 +217,9 @@ def check_sdmc_command_and_script():
     mounts = [arg for arg in command if arg.endswith(":/sdmc-game:ro")]
     assert mounts == ["/tmp/sd:/sdmc-game:ro"], mounts
     script = runner.emulator_script(True)
+    for name in ("sims2.ini", "input.txt"):
+        assert "/sdmc-game/" + name in script
+        assert "/tmp/ryu/sdcard/switch/sims2/" + name in script
     assert "ln -s /sdmc-game /tmp/ryu/sdcard/switch/sims2/game" in script
     assert "mkdir -p /tmp/ryu/sdcard/switch/sims2/userdata /tmp/ryu/sdcard/switch/sims2/images" in script
     assert script.index("sdmc-game") < script.index("exec Ryujinx")

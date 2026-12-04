@@ -27,6 +27,10 @@
 #include <sys/system_properties.h>
 #endif
 
+#if VOID_PLATFORM_IS_SWITCH
+#include "switch_hooks.h"
+#endif
+
 static _Atomic int ui_scale = 300;
 static int adaptive_ui;
 static _Atomic int fps_limit = 60;
@@ -321,8 +325,32 @@ static void ui_fit(int enter, int full_height)
  * or before a hidden card builds its layout, without rebuilding the scene. */
 static int apply_minimal_graphics(int on, int resume);
 
+#if VOID_PLATFORM_IS_SWITCH
+static void switch_apply_display_profile(void)
+{
+    int scale, cap, render;
+    if (!switch_take_display_profile(&scale, &cap, &render))
+        return;
+    fps_limit = cap;
+    if (scale == ui_scale && render == render_scale)
+        return;
+    ui_scale_choice = scale;
+    ui_scale = scale;
+    render_scale = render;
+    ui_layout_pending = 1;
+    s2_touch_reset_cas_pan();
+    s2_ui_scale_requested(scale);
+}
+#endif
+
 void s2_fit_tick(void)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    switch_apply_display_profile();
+#else
+/* Keep the existing diagnostic source locations on other targets. */
+#line 325
+#endif
 #ifdef VOID_HAS_CASTAWAY
     if (s2_is_castaway()) {
         int width, height;

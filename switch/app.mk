@@ -40,3 +40,18 @@ endif
 ifeq ($(SOURCE_DIR),audio_runtime_probe)
 include audio/runtime.mk
 endif
+
+ifeq ($(SOURCE_DIR),startup_probe)
+include launcher/launcher.mk
+EXTRA_SOURCES += ../android/launcher/native/zipmount.c compat/compat_posix_gaps.c compat/compat_nx.c
+APP_CFLAGS += -Icompat/include
+
+$(OBJECT_DIR)/zipmount.o: ../android/launcher/native/zipmount.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+endif
+
+ifeq ($(M3_LINK),1)
+include launcher/launcher.mk
+include audio/runtime.mk
+endif

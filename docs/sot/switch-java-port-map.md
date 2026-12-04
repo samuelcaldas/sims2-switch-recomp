@@ -382,9 +382,9 @@ no fingers. The probe synthesizes timestamps at 16 ms intervals and accepts a
 camera movement, and a controller key press and release.
 
 Build with `python3 tools/build_switch.py --source app_probe/input --target input_probe`.
-Create a fresh test SD tree with `python3 tools/write_switch_input_fixture.py <sdmc>`
-and pass it to the runner with `--sdmc <sdmc>`. This optional mount is writable,
-so use a dedicated test tree. Three EMULATOR-ONLY runs emitted
+Create the synthetic `input.txt` with `python3 tools/write_switch_input_fixture.py <sdmc>`.
+The runner copies it from the read-only game fixture into its private emulated
+SD root. Supply the same game-folder layout as the M3 runner. Three EMULATOR-ONLY runs emitted
 `SIMS2_SWITCH_INPUT_OK 6dfff229`.
 
 `app_probe/keyboard` calls the existing `text_input_swkbd_interface` through

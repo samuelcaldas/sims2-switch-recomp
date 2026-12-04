@@ -1,0 +1,72 @@
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <switch.h>
+#include "file_system_posix.h"
+#include "startup_libnx.h"
+#include "status_report.h"
+
+static void emit(const char *line)
+{
+    svcOutputDebugString(line, strlen(line));
+}
+
+static void report_configuration(const struct launcher_preflight *result)
+{
+    char line[192];
+    const struct ini_diagnostics *info = &result->diagnostics;
+    snprintf(line, sizeof line,
+             "SIMS2_SWITCH_INI read=%u content=%u defaults_written=%u write=%u unknown=%u invalid=%u clamped=%u duplicates=%u",
+             result->ini_file, result->ini_content, result->defaults_written, result->default_write,
+             info->unknown, info->invalid, info->clamped, info->duplicates);
+    emit(line);
+}
+
+static void show_failure(const char *text)
+{
+    consoleInit(NULL);
+    fputs(text, stdout);
+    uint64_t end = armGetSystemTick() + armNsToTicks(2000000000);
+    while (appletMainLoop() && armGetSystemTick() < end) {
+        consoleUpdate(NULL);
+        svcSleepThread(16000000);
+    }
+    consoleExit(NULL);
+}
+
+static bool startup_failed(const struct file_system *files, const struct launcher_preflight *result)
+{
+    char text[LAUNCHER_STATUS_CAPACITY], saved[LAUNCHER_STATUS_CAPACITY], line[96];
+    size_t size = launcher_status_report(result, text, sizeof text), stored = 0;
+    enum file_status status = launcher_write_status(files, text, size);
+    bool readback = status == FILE_OK &&
+        files->read_file(files->user, LAUNCHER_STATUS_FILE, saved, sizeof saved, &stored) == FILE_OK &&
+        stored == size && !memcmp(text, saved, size);
+    snprintf(line, sizeof line, "SIMS2_SWITCH_STATUS write=%u readback=%u bytes=%zu", status, readback, stored);
+    emit(line);
+    if (size) {
+        emit(text);
+        show_failure(text);
+    }
+    emit("SIMS2_SWITCH_STARTUP_BLOCKED");
+    return false;
+}
+
+bool launcher_startup(struct launcher_config *config)
+{
+    struct file_system_posix posix;
+    struct launcher_preflight result;
+    if (!file_system_posix_init(&posix, LAUNCHER_ROOT))
+        return false;
+    struct stat status;
+    if (stat(LAUNCHER_ROOT, &status) != 0)
+        mkdir(LAUNCHER_ROOT, 0777);
+    struct file_system files = file_system_posix_table(&posix);
+    bool ready = launcher_prepare(&files, LAUNCHER_GAME_ROOT, LAUNCHER_GAME_ARCHIVE,
+                                 LAUNCHER_GAME_INDEX, &result);
+    report_configuration(&result);
+    if (!ready)
+        return startup_failed(&files, &result);
+    *config = result.config;
+    return true;
+}

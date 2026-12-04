@@ -241,3 +241,35 @@ mode to pick a control profile. The replay probe linked the JNI-equivalent
 adapter against signature-checked counting fakes and produced the same result
 in three EMULATOR-ONLY runs. The keyboard probe reached applet creation and
 timed out waiting for completion. [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay)
+
+## INI startup gate
+
+Switch reads `sdmc:/switch/sims2/sims2.ini` before booting the guest. With
+no INI, it attempts to write the commented defaults and continues. The
+default is EP9 with loose data in `sdmc:/switch/sims2/game/`. For stored
+ZIP data, put `game.zip` alongside the INI and its ZMI1 index at
+`game/game.zmi`, and set `[game] data = zip`. The startup gate streams
+the two README SHA-256 checks. Failure writes `sims2-status.txt`, shows
+the same English and pt-BR diagnostics briefly on the console, and
+returns before starting the guest thread.
+
+`[handheld]` and `[docked]` have separate settings. Startup applies the
+current mode's UI scale, frame cap, render scale, AA, MSAA and upscaler.
+The applet event updates the first three on the game owner thread. Live
+dock/undock, renderer surface recreation, and clock changes remain
+UNVERIFIED. The input session uses its own per-mode controls and can
+consume the replay format. Feeding the game loop and connecting the
+INI's input and debug flags to that session remain integration work.
+
+The Android launcher passes a game language as `PORT_OPTION_GAME_LANGUAGE`.
+The runtime in `sims2_shims.c` accepts `S2_LANGUAGE` before that value
+and uses the result for the registry and Steam view. Switch normalizes
+INI locale tags or libnx system language into that registry ID before
+startup. Guest-visible language was not checked.
+
+Run the host checks with `python3 tools/check_switch_launcher.py`. The
+startup probe uses the same preflight and console code as M3. Its
+`SIMS2_SWITCH_LAUNCHER_OK` line identifies the INI/validation gate. A
+validation failure emits `SIMS2_SWITCH_STARTUP_BLOCKED` after writing
+and reading back the report. Emulator evidence is EMULATOR-ONLY.
+[Revised launcher spec](../superpowers/specs/2026-12-03-switch-launcher-design.md#revision-2026-12-04-owner-decision-sims2ini-replaces-the-launcher-ui-in-v1)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def write_fixture(root):
-    path = root / "switch" / "sims2" / "input.txt"
+    path = root / "input.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = ["0 0 0 0 0 0 0 1 640 360"]
     rows.extend(f"{frame} 0 0 0 0 0 0" for frame in range(1, 72))

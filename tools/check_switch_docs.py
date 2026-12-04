@@ -14,6 +14,7 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-03-switch-launcher-design.md", "2026-12-03-nintendo-switch-m0-m1.md",
                   "adr/0001-switch-emulator-acceptance.md",
                   "adr/0006-switch-audio-facts.md",
+                  "sot/switch.md#ini-startup-gate",
                   "sot/switch-java-port-map.md#runtime-input-probe-and-replay",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
                   "2026-12-04-switch-m3-host-runtime.md",
@@ -29,6 +30,7 @@ SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
                 "heap page release is unchanged",
                 # M2 spike status labels.
                 "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER",
+                "sims2.ini", "sims2-status.txt", "SIMS2_SWITCH_STARTUP_BLOCKED",
                 # M3 status labels.
                 "M3 spike, not playable", "--sdmc", "chunk", "Android NDK identity: NOT RUN",
                 # Test queue pointer and daemon start command.

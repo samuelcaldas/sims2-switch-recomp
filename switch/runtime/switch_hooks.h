@@ -35,4 +35,6 @@ void switch_trace(const char *point, const char *format, ...) __attribute__((for
 /* Traces the Horizon memory state (type, attr, perm) of the page holding address under label. */
 void switch_trace_query(const char *label, const void *address);
 
+/* Consume the last operation-mode event on the game owner thread. */
+int switch_take_display_profile(int *scale, int *cap, int *render);
 #endif
