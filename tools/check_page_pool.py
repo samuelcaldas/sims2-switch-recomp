@@ -11,7 +11,7 @@ PLATFORM = ROOT / 'switch/platform'
 SOURCES = (ROOT / 'android/tools/page_pool_check.c', PLATFORM / 'page_pool.c')
 SUCCESS_TEXT = 'page_pool checks passed'
 HEADER = PLATFORM / 'page_pool.h'
-REQUIRED_COMMENT_TEXT = 'svcMapPhysicalMemory'
+REQUIRED_COMMENT_TEXT = 'svcCreateCodeMemory'
 FORBIDDEN_COMMENT_TEXT = 'svcMapMemory'
 
 

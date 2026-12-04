@@ -284,14 +284,25 @@ with `-Wall -Werror` under devkitA64 (`tools/check_switch_m2_compile.py`). Compi
 
 ## Emulator results (EMULATOR-ONLY)
 
-Gate NOT PASSED. The owner did not supply a keys directory for this task, so the emulator was not
-started (no `--keys` path was designated; a stray `prod.keys` elsewhere on the host was not used).
-The only built NRO, `build/switch/m2link/sims2_m2.nro`, is a link-only artifact with host-runtime
-stubs and undefined symbols, so it is not a runnable gate image either. Status: spike, not playable.
+Gate PASSED in the emulator only (2026-12-04; Ryujinx 1.3.31 `SoftwarePageTable`, owner keys mounted
+read-only, never read). NRO: `build/switch/sims2.nro` (self-test NRO, SHA-256
+`df2ca68b91aa5013ad9732161deb11506f7e4781b3f2d1f29fa7cdb342d51c0b`), built by `tools/build_switch.py` at
+commit `c2e5235`'s source (runtime base, code-memory backing). Each run: `tools/run_switch_emulator.py
+--marker SIMS2_SWITCH_WINDOW_OK --timeout 120` (the soak adds `--soak 180`); the log shows
+`SIMS2_SWITCH_WINDOW_BASE 0x6f4de9000 span 0x100000000` first. The soak log held 180 heartbeat lines.
+An earlier soak attempt exited 4 with 180 heartbeat lines because the runner mis-counted Ryujinx-formatted
+lines; fixed and pinned in `tools/check_switch_emulator.py` (commit `c2e5235`), then the soak passed.
+Not a hardware result; status: spike, not playable.
 
 | Run | Exit code | Result |
 |---|---|---|
-| run1 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
-| run2 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
-| run3 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
-| soak | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
+| run1 | 0 | SIMS2_SWITCH_WINDOW_OK 5ed7b5b151232325 |
+| run2 | 0 | SIMS2_SWITCH_WINDOW_OK 5ed7b5b151232325 |
+| run3 | 0 | SIMS2_SWITCH_WINDOW_OK 5ed7b5b151232325 |
+| soak | 0 | PASS 180 heartbeats |
+
+Also, one run of the full real-generated-set NRO `build/switch/m2link/sims2_m2.nro` (131,180,741 B, SHA-256
+`dc9f37659827fa89e0ad910374dce31ea6cbe86b079c1d281a0a21ab7228a2ee`, all 445 generated files rebuilt with
+`-DVOID_GUEST_BASE_RUNTIME`, linked with host-runtime stubs, no relocation overflow or veneers): runner exit 0,
+`SIMS2_SWITCH_WINDOW_OK 5ed7b5b151232325`. The generated code is linked but never executed; the exerciser
+is the only code that touches the window. The real game does not run yet.
