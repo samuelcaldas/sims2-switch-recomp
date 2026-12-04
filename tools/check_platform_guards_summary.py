@@ -35,7 +35,26 @@ def expect(label, actual, wanted):
         sys.exit(f'FAIL {label}: got {actual!r}, wanted {wanted!r}')
 
 
+def selected_files(diff_names):
+    module = load_module()
+    module.git_output = lambda *args: '\n'.join(diff_names).encode()
+    module.exists_at = lambda base, name: True
+    return module.changed_files('X')
+
+
+def identity_of_changed_file():
+    module = load_module()
+    outputs = iter([(['int a;'], None), (['int b;'], None)])
+    module.preprocess = lambda compiler, source, extra: next(outputs)
+    module.git_output = lambda *args: b''
+    return module.check_identity('cc', 'X', 'android/host/core.c', [])[0]
+
+
 def main():
+    # Only the Task 6 migrated files are identity-compared; memory.c changes on purpose.
+    expect('memory.c not identity-compared',
+           selected_files(['android/host/core.c', 'android/host/memory.c']), ['android/host/core.c'])
+    expect('migrated file with a real difference', identity_of_changed_file(), 'failed')
     expect('all skipped', run_main(['skipped'] * 2, ['--base', 'X']),
            (0, 'PASS (2 identity checks SKIPPED, not verified)'))
     expect('require-identity with skip', run_main(['ok', 'skipped'], ['--base', 'X', '--require-identity'])[0], 1)

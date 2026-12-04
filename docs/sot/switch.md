@@ -50,8 +50,10 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
 Docker context is unusable; `--require-all` turns any skip into a failure. Any "SKIPPED" text a
 check prints is surfaced in the table. The aggregate runs `check_platform_guards.py --base
-<git merge-base HEAD main>`, so on plain Linux its row reads `PASS (8 identity checks SKIPPED,
-not verified)` (the count is the number of host files changed since the base): the raw-guard scan
+<git merge-base HEAD main>`, so on plain Linux its row reads `PASS (7 identity checks SKIPPED,
+not verified)` (the count is the number of Task 6 migrated host files changed since the base:
+core.c, sims2_cheats.c, sims2_touch.c, sims2_settings.c, sims2_normalmap.c, sims2_shaderasm.c,
+d3d9_shader.c; memory.c changes on purpose for guest_mem and is not identity-compared): the raw-guard scan
 passes but the identity comparison could not preprocess the files, so identity coverage is NOT
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
