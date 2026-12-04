@@ -1,7 +1,10 @@
 # Nintendo Switch port: source of truth
 
-Status: **M0/M1 scaffolding, NOT playable.** The Switch NRO only prints a boot marker.
-Nothing here claims gameplay, performance or compatibility. Design intent lives in the
+Status: **M2 spike, not playable** (M0/M1 scaffolding plus the M2 window spike). The shipped NRO
+prints a boot marker and, in the spike variant, a window self-test marker; nothing is playable.
+Every emulator result is **EMULATOR-ONLY** (pinned third-party Ryujinx, `SoftwarePageTable`
+mode, svc fidelity unverified) and is never a hardware result. The hardware gate is **PENDING
+OWNER**. Nothing here claims gameplay, performance or compatibility. Design intent lives in the
 [design spec](../superpowers/specs/2026-12-03-nintendo-switch-port-design.md) and the
 [launcher spec](../superpowers/specs/2026-12-03-switch-launcher-design.md); the delivered scope is
 in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
@@ -11,8 +14,14 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   `VOID_DESKTOP_TEST` must be defined (none or several is a compile error). It exposes
   `VOID_PLATFORM_IS_ANDROID`, `VOID_PLATFORM_IS_SWITCH`, `VOID_PLATFORM_IS_DESKTOP`; `host.h`
   includes it first and Android-only guards in the host sources use these macros.
-- **Guest address space**: guest 32-bit addresses map into a 4 GiB window at
-  `VOID_GUEST_BASE` = `0x2000000000` (`ADDR(va) = (uint32_t)va + VOID_GUEST_BASE`).
+- **Guest address space**: guest 32-bit addresses map into a 4 GiB window at `VOID_GUEST_BASE`
+  (`ADDR(va) = (uint32_t)va + VOID_GUEST_BASE`). Android and desktop: the compile-time constant
+  `0x2000000000`. Switch: a runtime value, `g_void_guest_base` (`-DVOID_GUEST_BASE_RUNTIME`, an `#error`
+  off Switch), chosen by `svc_port_libnx.c` inside the ASLR region outside alias, heap and stack, and set
+  by `guest_mem_reserve(NULL, span)` (ADR 0002, Task 15). The fixed `0x2000000000` is outside the
+  emulator's 36-bit space. Backing pages use code memory (`svcCreateCodeMemory` +
+  `svcControlCodeMemory(MapOwner)`, one handle per page); `svcMapPhysicalMemory` fails with
+  InvalidState and `svcMapMemory` only reaches the 1.9 GiB stack region (emulator probe).
 - **guest_mem** (`android/host/guest_mem.h`, POSIX implementation `guest_mem_posix.c`):
   `guest_mem_reserve/commit/decommit/release/map_file/page_size`; `memory.c` routes its raw
   `mmap`/`munmap`/`mprotect`/`madvise` calls through it on the 64-bit non-segmented path.
@@ -31,6 +40,19 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 - **Emulator**: `docker/switch/emulator/` runs a third-party Ryujinx 1.3.31 build under Xvfb
   with `--network none`, non-root, keys mounted read-only. Decision and security notes:
   [ADR 0001](../adr/0001-switch-emulator-acceptance.md).
+- **M2 spike** (specs: [design](../superpowers/specs/2026-12-04-switch-m2-spike-design.md),
+  [plan](../superpowers/plans/2026-12-04-switch-m2-spike.md)): `switch/platform/guest_mem_switch.[ch]`
+  (guest_mem backend over a svc port), `svc_port_libnx.[ch]` (libnx adapter, compile-checked under
+  devkitA64 only), `window_placement.[ch]` (pure placement validator), `switch/probe` (probe NRO
+  reporting ASLR/Alias regions), `switch/src/window_selftest.[ch]` and `heartbeat.[ch]` (self-test
+  marker `SIMS2_SWITCH_WINDOW_OK` printed only after the sequence, then a 1000 ms heartbeat),
+  `tools/build_switch_generated.py` (real generated code compiled with devkitA64; generated files
+  are never committed). Facts and evidence marks: [ADR 0002](../adr/0002-switch-m2-window-facts.md).
+  Pass criteria and run-log template: [ADR 0003](../adr/0003-switch-m2-hardware-gate.md).
+- **M2 gate status**: host checks and the devkitA64 compile/link checks are the only runnable
+  gates here. The emulator gate (three runs and a 180 s soak) is NOT RUN (owner keys not supplied)
+  and the hardware gate is PENDING OWNER; a NOT RUN or PENDING gate is not a pass and the M2
+  verdict stays blocked. The linked `sims2_m2.nro` has host-runtime stubs and is not a runnable image.
 
 ## Commands
 | Purpose | Command |
@@ -45,6 +67,12 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | Platform header / guards | `python3 tools/check_platform_header.py`, `python3 tools/check_platform_guards.py` |
 | guest_mem and routing | `python3 tools/check_guest_mem.py`, `python3 tools/check_guest_mem_routing.py` |
 | page_pool | `python3 tools/check_page_pool.py` |
+| M2 window facts vs pinned libnx | `python3 tools/check_switch_m2_facts.py` |
+| M2 placement and Switch guest_mem (host) | `python3 tools/check_guest_mem_placement.py`, `python3 tools/check_guest_mem_switch.py` |
+| M2 svc adapter and platform compile (Docker) | `python3 tools/check_switch_m2_compile.py` |
+| M2 probe, self-test, heartbeat | `python3 tools/check_switch_m2_probe.py`, `check_switch_m2_selftest.py`, `check_switch_m2_heartbeat.py` |
+| M2 real generated code and full link (Docker) | `python3 tools/check_switch_m2_generated.py`, `python3 tools/check_switch_m2_link.py` |
+| M2 hardware gate pre-registration | `python3 tools/check_switch_m2_hardware_gate.py` |
 | These docs | `python3 tools/check_switch_docs.py` |
 
 `check_switch_all.py` reports Docker-dependent checks as SKIPPED (with the reason) when the
@@ -65,7 +93,10 @@ verified. If no merge-base can be determined the check runs without `--base` and
   recommit). `guest_mem_decommit` remaps anonymous memory, which would detach the view, so the
   4 KiB path now matches the existing 16 KiB path and Win32 VirtualFree(MEM_DECOMMIT) on views.
   ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
-- The Switch NRO prints a boot marker only; no gameplay, performance or compatibility claims.
+- M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
+  compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
+  (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
+  window placement and code-memory availability on real firmware are NOT verified.
 - The emulator run used a **third-party** Ryujinx build (pinned by SHA-256); the owner must vet
   its provenance. Eden was not evaluated; exit 4 (emulator exits without marker) was not
   reproduced; no firmware was installed; real Switch hardware was not tested.
