@@ -289,6 +289,25 @@ static int guest_discard(void *host, size_t size)
 #endif
 }
 
+/* A guest span rounded up to whole host pages, as the kernel rounds mmap lengths. */
+static size_t host_span(uint32_t size)
+{
+    return ((size_t)size + host_page - 1) & ~(size_t)(host_page - 1);
+}
+
+/* Return a whole allocation's pages: unmapped on ARM32, dropped back to the
+ * reserved window otherwise (guest_mem_release frees whole reservations only). */
+static int guest_release(void *host, uint32_t size)
+{
+#if VOID_GUEST_SEGMENTED
+    /* GUEST_MEM_SEGMENTED_BEGIN: each allocation is its own host mapping. */
+    return munmap(host, size);
+    /* GUEST_MEM_SEGMENTED_END */
+#else
+    return guest_mem_decommit(host, host_span(size));
+#endif
+}
+
 static int valid_protect(uint32_t protect)
 {
     switch (protect & ~PAGE_GUARD_ & 0xFFFu) {
@@ -523,11 +542,7 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
         uint32_t span = (p - page) << 12;
         void *host = GPTR(address);
         vm_invalidate();
-#if VOID_GUEST_SEGMENTED
-        if (munmap(host, span)) {
-#else
-        if (mmap(host, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) {
-#endif
+        if (guest_release(host, span)) {
             pthread_mutex_unlock(&vm_lock);
             void_set_last_error(ERROR_NOT_ENOUGH_MEMORY_);
             return 0;
