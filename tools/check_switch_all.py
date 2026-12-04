@@ -19,6 +19,9 @@ import switch_toolchain  # noqa: E402
 PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py")
 SELF_NAME = "check_switch_all.py"
 DOCKER_CHECKS = frozenset({"check_switch_nro.py"})
+GUARDS_SCRIPT = "check_platform_guards.py"
+BASE_BRANCH = "main"
+NO_BASE_NOTE = "identity checks NOT run; not verified (no git merge-base with main)"
 SKIP_MARKER = "SKIPPED"
 PASS, FAIL, SKIPPED = "PASS", "FAIL", "SKIPPED"
 TAIL_LINES = 5
@@ -28,6 +31,8 @@ TAIL_LINES = 5
 class Check:
     path: Path
     needs_docker: bool = False
+    arguments: tuple = ()
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -37,11 +42,32 @@ class Result:
     detail: str
 
 
-def discover_checks():
+def merge_base():
+    """Return `git merge-base HEAD main`, or None when it cannot be determined."""
+    try:
+        result = subprocess.run(["git", "merge-base", "HEAD", BASE_BRANCH], cwd=TOOLS,
+                                capture_output=True, text=True)
+    except FileNotFoundError:
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def make_check(path, base):
+    needs_docker = path.name in DOCKER_CHECKS
+    if path.name != GUARDS_SCRIPT:
+        return Check(path, needs_docker)
+    if base:
+        return Check(path, needs_docker, ("--base", base))
+    return Check(path, needs_docker, note=NO_BASE_NOTE)
+
+
+def discover_checks(base=None):
     """Return the sorted Switch-related check scripts, excluding this aggregate."""
     paths = {path for pattern in PATTERNS for path in TOOLS.glob(pattern)}
     paths.discard(TOOLS / SELF_NAME)
-    return [Check(path, path.name in DOCKER_CHECKS) for path in sorted(paths)]
+    return [make_check(path, base) for path in sorted(paths)]
 
 
 def docker_unavailable_reason():
@@ -58,14 +84,16 @@ def summarize(output, status):
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     noted = [line for line in lines if SKIP_MARKER in line]
     if noted:
-        return " | ".join(noted)
+        return noted[-1]
     return " | ".join(lines[-TAIL_LINES:] if status == FAIL else lines[-1:])
 
 
 def run_check(check):
-    completed = subprocess.run([sys.executable, str(check.path)], capture_output=True, text=True)
+    command = [sys.executable, str(check.path), *check.arguments]
+    completed = subprocess.run(command, capture_output=True, text=True)
     status = PASS if completed.returncode == 0 else FAIL
-    return Result(check.path.name, status, summarize(completed.stdout + completed.stderr, status))
+    detail = summarize(completed.stdout + completed.stderr, status)
+    return Result(check.path.name, status, " | ".join(filter(None, (detail, check.note))))
 
 
 def run_checks(checks, docker_reason=None):
@@ -102,7 +130,7 @@ def main(argv):
     parser.add_argument("--require-all", action="store_true",
                         help="exit non-zero if any check was skipped")
     arguments = parser.parse_args(argv)
-    results = run_checks(discover_checks(), docker_unavailable_reason())
+    results = run_checks(discover_checks(merge_base()), docker_unavailable_reason())
     print(format_table(results))
     print("passed=%d failed=%d skipped=%d" % (count(results, PASS), count(results, FAIL),
                                               count(results, SKIPPED)))
