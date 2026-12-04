@@ -42,6 +42,18 @@ static void limits(void)
     assert(ini_parse(&config, &report, bounds, sizeof bounds) == INI_OK && report.invalid == 1);
 }
 
+static void loose_files(const struct file_system *files, const char *root)
+{
+    const char *exe = legacy_requirements[0].path;
+    const char *dll = legacy_requirements[1].path;
+    enum launcher_file_status result[LEGACY_FILE_COUNT];
+    assert(files->make_directories(files->user, "EP9/TSBin") == FILE_OK);
+    assert(files->write_atomic(files->user, exe, "", 0) == FILE_OK);
+    assert(files->write_atomic(files->user, dll, "wrong", 5) == FILE_OK);
+    assert(!launcher_validate_legacy(root, NULL, NULL, result));
+    assert(result[0] == LAUNCHER_FILE_EMPTY && result[1] == LAUNCHER_FILE_HASH);
+}
+
 static void validation(const char *root, const char *archive, const char *index)
 {
     enum launcher_file_status files[LEGACY_FILE_COUNT];
@@ -74,5 +86,6 @@ int main(int argc, char **argv)
     assert(files.read_file(files.user, LAUNCHER_STATUS_FILE, saved, sizeof saved, &bytes) == FILE_OK);
     assert(bytes == size && !memcmp(text, saved, size));
     assert(!launcher_prepare(&files, argv[1], NULL, NULL, &result) && !result.defaults_written);
+    loose_files(&files, argv[1]);
     return 0;
 }

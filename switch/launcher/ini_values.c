@@ -38,7 +38,7 @@ static bool known_edition(const char *value)
 {
     static const char *const packs[] = {
         "Base", "EP1", "EP2", "EP3", "EP4", "EP5", "EP6", "EP7", "EP8", "EP9",
-        "SP1", "SP2", "SP4", "SP5", "SP6", "SP7", "SP8", "SP9"};
+        "SP1", "SP2", "SP4", "SP5", "SP6", "SP7"};
     for (size_t index = 0; index < sizeof packs / sizeof packs[0]; ++index)
         if (!strcmp(packs[index], value)) return true;
     return false;
