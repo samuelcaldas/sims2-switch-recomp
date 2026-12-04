@@ -62,3 +62,10 @@
 - **Caveat:** that job's log contains `SIMS2_SWITCH_BOOT_OK` but none of `SIMS2_SWITCH_AUDIO_OPEN/WRITE/DONE`, so it did **not** exercise `switch/probe_audio`; the fallback chain above is emitted by Ryujinx at startup and does not depend on the NRO. `switch/probe_audio` has no Makefile yet (source only, **NOT BUILT, NEVER RUN**).
 - **Option 2 (`SDL_AUDIODRIVER=disk`) with `probe_audio.nro`:** **NOT VERIFIED.** The `NO_AUDIO_RAW` reported for it cannot be attributed to the probe; see the inconclusive `sims2.nro` result above.
 - **Conclusion (VERIFIED, emulator startup):** Ryujinx 1.3.31 starts with `AudioBackend=SDL2`, fails to open ALSA in the headless container, and falls back to `Dummy`. This settles the Dummy-vs-SDL2 question. Status remains **Proposed** (Option 1 with `pulseaudio` null-sink + `parec` is required for verifiable capture).
+
+### Verified `probe_audio` Run (`20261204-195350-9314d5`, `nro_sha256=c540d84a8230654317f94a1ec30ed09634d8f334f80b3d89d90227712150675c`, EMULATOR-ONLY)
+- `SIMS2_SWITCH_AUDIO_OPEN init=0x0 start=0x0`
+- `SIMS2_SWITCH_AUDIO_WRITE idx=0 rc=0x0`
+- `SIMS2_SWITCH_AUDIO_DONE`
+- Under `Dummy`, `audoutInitialize()`, `audoutStartAudioOut()`, and `audoutPlayBuffer()` all return `0x0`.
+- Re-testing Option 2 (`SDL_AUDIODRIVER=disk` + `SDL_DISKAUDIOFILE=/tmp/audio.raw`) with this `probe_audio.nro` still returned `NO_AUDIO_RAW`.

@@ -33,13 +33,14 @@ int main(void)
     AudioOutBuffer bufs[2];
     char line[96];
 
-    emit("SIMS2_SWITCH_BOOT_OK");
     Result rc = audoutInitialize();
     Result start_rc = R_SUCCEEDED(rc) ? audoutStartAudioOut() : rc;
     snprintf(line, sizeof line, "SIMS2_SWITCH_AUDIO_OPEN init=0x%x start=0x%x", rc, start_rc);
     emit(line);
-    if (R_FAILED(start_rc))
+    if (R_FAILED(start_rc)) {
+        emit("SIMS2_SWITCH_BOOT_OK");
         return 1;
+    }
 
     int offset = 0;
     for (int i = 0; i < TOTAL_BUFFERS; i++) {
@@ -64,5 +65,6 @@ int main(void)
     audoutStopAudioOut();
     audoutExit();
     emit("SIMS2_SWITCH_AUDIO_DONE");
+    emit("SIMS2_SWITCH_BOOT_OK");
     return 0;
 }
