@@ -47,10 +47,6 @@ LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
 GENERATED_FLAGS := -DRECOMP_GENERATED_CODE -DRECOMP_LOCAL_REGS -DRECOMP_PLAIN_MEMORY -DVOID_GUEST_BASE_RUNTIME \
                    -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno -Wno-unused-function
 
-APP_TITLE   := Sims 2
-APP_AUTHOR  := sims2-port
-APP_VERSION := 0.1.0
-
 ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
             -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime $(APP_CFLAGS) -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
