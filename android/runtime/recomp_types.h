@@ -40,6 +40,17 @@
  * at VOID_GUEST_BASE (void_guest_reserve fails if it lands anywhere else).
  * On ARM32 the 4 GiB span does not fit in size_t and the host shares the
  * address space, so the VA is the host pointer and reservations are separate. */
+/* Switch only: Horizon's address-space layout differs per configuration (ADR 0002), so the
+ * window base is chosen at runtime and published in g_void_guest_base. ADDR() then costs one
+ * global load. Every other target keeps the compile-time constant below. */
+#ifdef VOID_GUEST_BASE_RUNTIME
+#ifndef __SWITCH__
+#error "VOID_GUEST_BASE_RUNTIME is Switch only"
+#endif
+extern uintptr_t g_void_guest_base;
+#define VOID_GUEST_BASE g_void_guest_base
+#endif
+
 #if defined(__aarch64__) || (defined(VOID_DESKTOP_TEST) && defined(__x86_64__))
 #ifndef VOID_GUEST_BASE
 #define VOID_GUEST_BASE 0x2000000000ull
