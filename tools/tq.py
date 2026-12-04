@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True  # a sandboxed client may only write under TQ_ROO
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import tq_commands as commands
+import tq_service
 import tq_watch
 from tq_cli_parser import build_parser
 from tq_context import context_from_environment
@@ -79,6 +80,14 @@ def run_status(context, arguments):
     return emit(commands.status_document(context, arguments.id, pid))
 
 
+def run_install_service(context, arguments):
+    document = tq_service.install_service(context, Path.home(), arguments.write, arguments.force)
+    if not arguments.write:
+        print(tq_service.printable(document), end="")
+        return 0
+    return emit({key: document[key] for key in ("path", "status", "commands")})
+
+
 def run_daemon(context, arguments):
     serve_forever(context)
     return 0
@@ -91,7 +100,7 @@ HANDLERS = {
     "list": lambda context, arguments: emit(commands.list_jobs(context, arguments.state, arguments.limit)),
     "cancel": lambda context, arguments: emit(commands.cancel_job(context, arguments.id)),
     "prune": lambda context, arguments: emit(commands.prune(context, arguments.days)),
-    "install-local": run_install,
+    "install-local": run_install, "install-service": run_install_service,
 }
 
 

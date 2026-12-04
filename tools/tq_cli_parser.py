@@ -40,4 +40,7 @@ def build_parser():
     sub.add_parser("prune").add_argument("--days", type=int, default=14)
     install = sub.add_parser("install-local")
     install.add_argument("--force", action="store_true")
+    service = sub.add_parser("install-service", help="print (or --write) the systemd user unit")
+    service.add_argument("--write", action="store_true")
+    service.add_argument("--force", action="store_true")
     return parser
