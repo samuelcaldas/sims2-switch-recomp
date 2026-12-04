@@ -1,0 +1,101 @@
+"""Host TDD checks for switch/launcher/file_log.c."""
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SRC = REPO / "switch" / "launcher" / "file_log.c"
+INC = REPO / "switch" / "launcher"
+
+TEST_HARNESS = r"""
+#include "file_log.h"
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+
+struct fake_fs {
+    char buf[1024 * 1024 + 4096];
+    size_t len;
+    int flushes;
+    int fail_writes;
+};
+
+static int fake_write(void *ctx, const char *data, size_t len) {
+    struct fake_fs *fs = (struct fake_fs *)ctx;
+    if (fs->fail_writes) return -1;
+    if (fs->len + len > sizeof(fs->buf)) return -1;
+    memcpy(fs->buf + fs->len, data, len);
+    fs->len += len;
+    return 0;
+}
+
+static void fake_flush(void *ctx) {
+    struct fake_fs *fs = (struct fake_fs *)ctx;
+    fs->flushes++;
+}
+
+int main(void) {
+    struct fake_fs fs = {0};
+    struct file_log_sink sink = { &fs, fake_write, fake_flush };
+    struct file_log log;
+
+    /* 0 lines */
+    file_log_init(&log, &sink, 1024 * 1024);
+    file_log_close(&log);
+    assert(fs.len == 0);
+
+    /* 1 line */
+    memset(&fs, 0, sizeof(fs));
+    file_log_init(&log, &sink, 1024 * 1024);
+    file_log_write(&log, "SIMS2_SWITCH_BOOT_OK");
+    assert(fs.flushes == 1);
+    assert(strstr(fs.buf, "SIMS2_SWITCH_BOOT_OK\n") != NULL);
+
+    /* Many lines up to limit -> LOG TRUNCATED */
+    memset(&fs, 0, sizeof(fs));
+    file_log_init(&log, &sink, 64);
+    file_log_write(&log, "SIMS2_SWITCH_LINE_ONE_0123456789");
+    file_log_write(&log, "SIMS2_SWITCH_LINE_TWO_0123456789_OVERFLOW");
+    file_log_write(&log, "SIMS2_SWITCH_SHOULD_NOT_APPEAR");
+    assert(strstr(fs.buf, "LOG TRUNCATED\n") != NULL);
+    assert(strstr(fs.buf, "SHOULD_NOT_APPEAR") == NULL);
+
+    /* Write failure -> never aborts, disables further writes */
+    memset(&fs, 0, sizeof(fs));
+    fs.fail_writes = 1;
+    file_log_init(&log, &sink, 1024);
+    file_log_write(&log, "SIMS2_SWITCH_FAIL");
+    assert(fs.len == 0);
+    return 0;
+}
+"""
+
+
+def main():
+    if not SRC.is_file():
+        print(f"FAIL: missing {SRC}", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        harness = tmp_path / "test_file_log.c"
+        exe = tmp_path / "test_file_log"
+        harness.write_text(TEST_HARNESS, encoding="utf-8")
+        proc = subprocess.run(
+            ["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+             f"-I{INC}", str(SRC), str(harness), "-o", str(exe)],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            print(proc.stderr, file=sys.stderr)
+            return proc.returncode
+        run = subprocess.run([str(exe)], capture_output=True, text=True)
+        if run.returncode != 0:
+            print(run.stderr, file=sys.stderr)
+            return run.returncode
+    print("switch file_log checks OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
