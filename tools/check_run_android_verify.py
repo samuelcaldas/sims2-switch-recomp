@@ -60,6 +60,26 @@ print(f"OK {{check}}")
             statuses = {r["check"]: r["status"] for r in data["results"]}
             self.assertEqual(statuses["tools/check_platform_guards.py"], "FAIL")
 
+    def test_failure_reason_comes_from_stderr_not_a_success_line_on_stdout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "docker"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "print('stage one passed')\n"
+                "print('dlmalloc missing: init the submodule', file=sys.stderr)\n"
+                "sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--docker-bin", str(fake)],
+                capture_output=True, text=True,
+            )
+            data = json.loads(proc.stdout)
+            reasons = {r["check"]: r["reason"] for r in data["results"]}
+            self.assertIn("dlmalloc missing", reasons["tools/check_guest_mem_routing.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

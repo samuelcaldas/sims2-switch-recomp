@@ -36,7 +36,7 @@ and `tools/build_android.py` targets Windows-hosted NDK paths.
 | Check | Status | Notes |
 | --- | --- | --- |
 | `tools/check_zig_build.py` | PASS | `PASS: debug policy, unchanged compiler flags, process exclusion, crash release, two slots` |
-| `tools/check_guest_mem_routing.py` | FAIL | `memory.c: no raw mmap/munmap/mprotect/madvise outside marked segmented regions` |
+| `tools/check_guest_mem_routing.py` | PASS on `main`; FAIL in a fresh worktree | On `main`: `guest_mem routing checks passed`. In a fresh worktree it stops at `dlmalloc missing: git submodule update --init reference/dlmalloc && python3 tools/prepare_dependencies.py dlmalloc` (uninitialised submodule, an environment gap, not a `memory.c` defect). An earlier version of this table reported the preceding success line of the same run as the failure reason; `run_android_verify.py` now takes the reason from stderr on failure. |
 | `tools/check_platform_guards.py` | PASS | `PASS` |
 | `tools/check_memory_metadata.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |
 | `tools/check_vm_host_pages.py` | SKIPPED | Windows-only (`clang.exe` + `ctypes.windll`) |

@@ -26,6 +26,14 @@ WINDOWS_ONLY_CHECKS = (
 )
 
 
+def last_line_for(proc: subprocess.CompletedProcess) -> str:
+    """Last line of the stream that carries the verdict: stderr on failure, stdout on success."""
+    failed = proc.returncode != 0
+    preferred, fallback = (proc.stderr, proc.stdout) if failed else (proc.stdout, proc.stderr)
+    lines = preferred.strip().splitlines() or fallback.strip().splitlines() or [""]
+    return lines[-1]
+
+
 def run_check_in_container(
     docker_bin: str,
     context: str,
@@ -44,7 +52,7 @@ def run_check_in_container(
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     status = "PASS" if proc.returncode == 0 else "FAIL"
-    reason = (proc.stdout.strip().splitlines() or proc.stderr.strip().splitlines() or [""])[-1]
+    reason = last_line_for(proc)
     return {
         "check": check_rel,
         "status": status,
