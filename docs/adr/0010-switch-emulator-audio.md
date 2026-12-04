@@ -34,3 +34,17 @@
    - **Risk:** UNVERIFIED whether Ryujinx 1.3.31's bundled `libSDL2.so` has the `disk` driver compiled in or if it throttles emulation speed differently.
 3. **Option 3 (Current): `Dummy` / no capture**
    - Zero cost, but audio remains `UNVERIFIED` in emulator runs.
+
+## Experiment Results (2026-12-04, `switch-emulator-audio-exp`)
+
+### Option 2 Test (`SDL_AUDIODRIVER=disk` + `SDL_DISKAUDIOFILE=/tmp/audio.raw`)
+- **Command:** `docker --context docker-dev run --rm --network none -e SDL_AUDIODRIVER=disk -e SDL_DISKAUDIOFILE=/tmp/audio.raw ... sims2-switch-emulator bash -c 'timeout 12 /opt/ryujinx/Ryujinx /nro/sims2.nro ...'`
+- **Observed Output:**
+  - `00:00:00.172 |I| Configuration LogValueChange: AudioBackend set to: SDL2`
+  - `00:00:00.172 |I| Configuration LogValueChange: AudioVolume set to: 1`
+  - `NO_AUDIO_RAW` (`/tmp/audio.raw` was not created).
+- **Conclusion:** Option 2 did not produce an audio file with `sims2.nro` (either because `sims2.nro` does not open an `audout` session or because `libSDL2.so` in Ryujinx 1.3.31 lacks the `disk` driver). Status remains **Proposed**.
+
+### Clarification: `Config.json` (`SDL2`) vs. ADR 0006 (`Dummy`)
+- Ryujinx's default `Config.json` sets `AudioBackend` to `SDL2` (verified in log: `AudioBackend set to: SDL2`).
+- ADR 0006 described the effective behavior in `sims2-switch-emulator`: because no PulseAudio/PipeWire/ALSA daemon is running inside the container, `SDL2` has no real audio sink, so no audible/capturable output is produced.
