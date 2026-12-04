@@ -11,6 +11,7 @@
 #ifndef VOID_HOST_H
 #define VOID_HOST_H
 
+#include "platform.h"
 #include "recomp_types.h"
 #include "sims2_edition.h"
 #include <stdarg.h>
