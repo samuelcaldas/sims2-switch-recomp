@@ -217,6 +217,7 @@ NATIVE = r'''
 #include <unistd.h>
 #include <sys/mman.h>
 #include <errno.h>
+#include "guest_mem.h"
 #define GPTR(a) ((uint8_t *)(uintptr_t)(VOID_GUEST_BASE+(uint32_t)(a)))
 static void void_log(const char *fmt,...) { va_list ap;va_start(ap,fmt);vprintf(fmt,ap);puts("");va_end(ap); }
 '''
@@ -249,7 +250,7 @@ int main(void) {
 }
 ''')
     subprocess.run([str(B.CLANG), *B.HOST_FLAGS, '-Wl,-z,max-page-size=16384',
-                    '-Wl,-z,common-page-size=16384', str(probe), '-o', str(OUT / 'probe')], check=True)
+                    '-Wl,-z,common-page-size=16384', str(probe), 'android/host/guest_mem_posix.c', '-o', str(OUT / 'probe')], check=True)
     (OUT / 'results.json').write_text(json.dumps({'simulated_host_pages': [4096, 16384], 'pass': True,
         'checks': 'actual VM C: unaligned commit/protect/decommit, exact 4K metadata, sibling and guard data, '
                   'zero recommit, physical union, multi-run failure rollback, mapped-view preservation',
