@@ -20,14 +20,15 @@ sys.path.insert(0, str(TOOLS))
 import switch_toolchain  # noqa: E402
 
 MEMORY = "android/host/memory.c"
-RAW_CALL = re.compile(r"\b(mmap|munmap|mprotect|madvise)\s*\(")
+COMPAT_DECLARATION = re.compile(r"^(?:int |void \*)compat_\w+\(.*\);$")
+RAW_CALL = re.compile(r"\b(?:compat_)?(mmap|munmap|mprotect|madvise)\s*\(")
 HOST_COMMAND = ["cc", "-E", "-P", "-DVOID_DESKTOP_TEST", "-D_GNU_SOURCE", "-Itools/desktop/include",
                 "-Iandroid/runtime", "-Iandroid/host", MEMORY]
 SWITCH_COMMAND = ["aarch64-none-elf-gcc", "-E", "-P", "-D__SWITCH__", "-DVOID_GUEST_BASE_RUNTIME",
                   "-D_GNU_SOURCE", "-I/src/switch/compat/include", "-I/src/android/runtime", "-I/src/android/host",
                   "-idirafter", "/stubs", "/src/" + MEMORY]
-# Empty stand-ins for POSIX headers newlib lacks until the switch/compat shims exist (idirafter: real ones win).
-STUB_HEADERS = ("sys/mman.h", "sys/prctl.h")
+# Empty stand-ins for POSIX headers newlib lacks until a switch/compat shim exists (sys/mman.h is real now; its macros rename calls to compat_*, which RAW_CALL still catches) (idirafter: real ones win).
+STUB_HEADERS = ("sys/prctl.h",)
 TOOLCHAIN_PATH = "/opt/devkitpro/devkitA64/bin:/usr/local/bin:/usr/bin:/bin"
 TYPES_HEADER = ROOT / "android/runtime/recomp_types.h"
 AARCH64_BLOCK = re.compile(r"#if defined\(__aarch64__\).*?#elif defined\(__arm__\)", re.S)
@@ -37,7 +38,8 @@ SEGMENTED_OFF = "#define VOID_GUEST_SEGMENTED 0"
 def raw_mapping_calls(preprocessed_text):
     """Return the preprocessed lines that call mmap/munmap/mprotect/madvise (extern declarations excluded)."""
     lines = (line.strip() for line in preprocessed_text.splitlines())
-    return [line for line in lines if RAW_CALL.search(line) and not line.startswith("extern")]
+    return [line for line in lines if RAW_CALL.search(line) and not line.startswith("extern")
+            and not COMPAT_DECLARATION.match(line)]
 
 
 def aarch64_is_not_segmented(header_text):
@@ -59,6 +61,15 @@ class RawMappingCallTests(unittest.TestCase):
 
     def test_empty_text_has_no_calls(self):
         self.assertEqual(raw_mapping_calls(""), [])
+
+    def test_compat_declaration_is_not_reported(self):
+        self.assertEqual(raw_mapping_calls("int compat_munmap(void *address, size_t length);"), [])
+
+    def test_return_of_compat_call_is_reported(self):
+        self.assertEqual(len(raw_mapping_calls("return compat_munmap(a, b);")), 1)
+
+    def test_renamed_compat_call_is_reported(self):
+        self.assertEqual(len(raw_mapping_calls("  x = compat_mmap(a, b);")), 1)
 
     def test_names_that_only_contain_the_word_are_ignored(self):
         self.assertEqual(raw_mapping_calls("guest_mmap(a); my_munmap (b);"), [])

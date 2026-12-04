@@ -1,7 +1,7 @@
 {
  "android/host/audio.c": "fail: android/host/audio.c:46:10: fatal error: dlfcn.h: No such file or directory",
  "android/host/com.c": "pass",
- "android/host/core.c": "fail: android/host/core.c:9:10: fatal error: sys/mman.h: No such file or directory",
+ "android/host/core.c": "fail: android/host/core.c:10:10: fatal error: dlfcn.h: No such file or directory",
  "android/host/crt_native.c": "pass",
  "android/host/d3d9_atc.c": "pass",
  "android/host/d3d9_device.c": "fail: android/host/d3d9_device.c:496:58: error: implicit declaration of function 'gettid'; did you mean 'getuid'? [-Wimplicit-function-declaration]",
@@ -25,9 +25,9 @@
  "android/host/iostat.c": "pass",
  "android/host/kernel32.c": "fail: android/host/kernel32.c:198:42: error: 'struct tm' has no member named 'tm_gmtoff'",
  "android/host/main.c": "pass",
- "android/host/memory.c": "fail: android/host/memory.c:13:10: fatal error: sys/mman.h: No such file or directory",
+ "android/host/memory.c": "fail: android/host/memory.c:14:10: fatal error: sys/prctl.h: No such file or directory",
  "android/host/pe.c": "pass",
- "android/host/readcache.c": "fail: android/host/readcache.c:48:10: fatal error: sys/uio.h: No such file or directory",
+ "android/host/readcache.c": "fail: android/host/readcache.c:305:5: error: unknown type name 'cpu_set_t'",
  "android/host/registry.c": "pass",
  "android/host/script.c": "pass",
  "android/host/sims2_audio.c": "pass",
@@ -56,7 +56,7 @@
  "android/host/system.c": "fail: android/host/system.c:257:16: error: implicit declaration of function 'clock_nanosleep' [-Wimplicit-function-declaration]",
  "android/host/threads.c": "fail: android/host/threads.c:15:10: fatal error: dlfcn.h: No such file or directory",
  "android/host/user32.c": "pass",
- "android/host/zip_files.c": "fail: android/host/zip_files.c:10:10: fatal error: sys/mman.h: No such file or directory",
+ "android/host/zip_files.c": "fail: android/host/zip_files.c:11:10: fatal error: sys/syscall.h: No such file or directory",
  "android/render/s2r_core.c": "fail: android/render/s2r_core.c:25:10: fatal error: jni.h: No such file or directory",
  "android/render/s2r_draw.c": "fail: android/render/s2r_draw.c:16:10: fatal error: sys/system_properties.h: No such file or directory",
  "android/render/s2r_ff.c": "pass",
@@ -65,7 +65,7 @@
  "android/render/s2r_gles.c": "fail: android/render/s2r_gles.c:16:10: fatal error: android/native_window.h: No such file or directory",
  "android/render/s2r_present.c": "fail: android/render/s2r_present.c:42:16: error: implicit declaration of function 'clock_nanosleep' [-Wimplicit-function-declaration]",
  "android/render/s2r_process.c": "pass",
- "android/render/s2r_shaderlib.c": "fail: android/render/s2r_shaderlib.c:30:10: fatal error: sys/mman.h: No such file or directory",
+ "android/render/s2r_shaderlib.c": "fail: android/render/s2r_shaderlib.c:32:10: fatal error: sys/system_properties.h: No such file or directory",
  "android/render/s2r_texcache.c": "pass",
  "android/render/s2r_translate.c": "pass",
  "android/render/s2r_uifilter.c": "pass",
@@ -77,5 +77,7 @@
  "reference/mojoshader/profiles/mojoshader_profile_bytecode.c": "pass",
  "reference/mojoshader/profiles/mojoshader_profile_common.c": "pass",
  "reference/mojoshader/profiles/mojoshader_profile_d3d.c": "pass",
- "reference/mojoshader/profiles/mojoshader_profile_glsl.c": "pass"
+ "reference/mojoshader/profiles/mojoshader_profile_glsl.c": "pass",
+ "switch/compat/compat_mman.c": "pass",
+ "switch/compat/compat_uio.c": "pass"
 }
