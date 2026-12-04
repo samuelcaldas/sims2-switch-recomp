@@ -12,7 +12,8 @@
    built for ARM32 (VOID_GUEST_SEGMENTED) and run under qemu-arm; otherwise
    that step is reported as skipped, never as passed.
 4. The VM fixtures of tools/check_vm_host_pages.py (simulated 4 KiB and
-   16 KiB host pages) and tools/check_memory_metadata.py (metadata, queries,
+   16 KiB host pages), its device probe (real mappings, here on the 4 KiB
+   build host) and tools/check_memory_metadata.py (metadata, queries,
    user-top walk) are built natively from the current memory.c and must pass.
 5. tools/check_guest_mem.py.
     python3 tools/check_guest_mem_routing.py"""
@@ -165,6 +166,19 @@ def run_page_fixture(work):
     print('check_vm_host_pages fixture: simulated 4 KiB and 16 KiB hosts pass', flush=True)
 
 
+def run_native_page_probe(work):
+    import check_vm_host_pages as pages
+    source, binary = work / 'vm_host_pages_probe.c', work / 'vm_host_pages_probe'
+    source.write_text(pages.NATIVE + pages.COMMON + vm_slice() + pages.CASES +
+                      'int main(void) { uint32_t line = scenarios(); printf("line %u\\n", line); return line != 0; }\n')
+    subprocess.run(['cc', '-O2', '-std=gnu11', '-w', '-pthread', '-I' + str(ROOT / 'android/host'), str(source),
+                    str(BACKEND), '-o', str(binary)], check=True)
+    ran = subprocess.run([str(binary)], capture_output=True, text=True)
+    if ran.returncode:
+        sys.exit('check_vm_host_pages device probe failed on this host: ' + ran.stdout.strip())
+    print('check_vm_host_pages device probe: real mappings on this host pass', flush=True)
+
+
 def run_metadata_fixture(work):
     import check_memory_metadata as metadata
     from check_virtual_query import function
@@ -197,6 +211,7 @@ def main():
         run_arm(Path(tmp))
         sys.path.insert(0, str(ROOT / 'tools'))
         run_page_fixture(Path(tmp))
+        run_native_page_probe(Path(tmp))
         run_metadata_fixture(Path(tmp))
     subprocess.run([sys.executable, str(ROOT / 'tools/check_guest_mem.py')], check=True)
     print('guest_mem routing checks passed')
