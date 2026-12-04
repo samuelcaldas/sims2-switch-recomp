@@ -1,5 +1,6 @@
 /* M3 NRO entry (spike, not playable): runs the lifted game on a 64 MiB game thread. */
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <switch.h>
@@ -9,6 +10,7 @@
 #include "../../platform/svc_port_libnx.h"
 #include "../../runtime/switch_milestone.h"
 #include "../../runtime/switch_trace.h"
+#include "../../runtime/switch_zip_env.h"
 #include "../../src/heartbeat.h"
 #include "m3_boot.h"
 
@@ -86,6 +88,7 @@ int main(void)
     guest_mem_switch_set_observer(observe_guest_mem);
     svc_port_libnx_set_log(emit_debug_line);
     switch_install_exception_hook();
+    switch_zip_env_prepare(open(M3_GAME_ZIP, O_RDONLY), M3_GAME_ZIP_INDEX, emit_debug_line);
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
     return 0;

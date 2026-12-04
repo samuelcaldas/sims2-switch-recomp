@@ -57,6 +57,7 @@
  "android/host/threads.c": "pass",
  "android/host/user32.c": "pass",
  "android/host/zip_files.c": "pass",
+ "android/launcher/native/zipmount.c": "pass",
  "android/render/s2r_core.c": "pass",
  "android/render/s2r_draw.c": "pass",
  "android/render/s2r_ff.c": "pass",
@@ -90,5 +91,5 @@
  "switch/runtime/switch_platform.c": "pass",
  "switch/runtime/switch_trace.c": "pass",
  "switch/runtime/switch_trace_query.c": "pass",
- "switch/runtime/switch_zipmount_stub.c": "pass"
+ "switch/runtime/switch_zip_env.c": "pass"
 }

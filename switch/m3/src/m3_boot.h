@@ -8,6 +8,9 @@
 #define M3_GAME_ROOT "sdmc:/switch/sims2/game"
 #define M3_USER_DATA "sdmc:/switch/sims2/userdata"
 #define M3_IMAGES "sdmc:/switch/sims2/images"
+/* Optional stored game ZIP, read in place through its index (tools/build_switch_zip_index.py). */
+#define M3_GAME_ZIP "sdmc:/switch/sims2/game.zip"
+#define M3_GAME_ZIP_INDEX M3_GAME_ROOT "/game.zmi"
 
 struct m3_boot_deps {
     void (*emit_line)(const char *line);
