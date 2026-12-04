@@ -1,0 +1,36 @@
+# ADR 0010: Verifiable Audio Capture in Headless Ryujinx Emulator
+
+- **Status:** Proposed (investigation only; no Dockerfile/runner changes on `main`)
+- **Date:** 2026-12-04
+- **Branch:** `switch-emulator-audio-adr`
+
+## Context
+
+`sims2-switch-emulator` runs Ryujinx 1.3.31 headless. Per `docs/adr/0006-switch-audio-facts.md`, audio output in the emulator is currently `UNVERIFIED` because no audio sink/capture is configured.
+
+## Observed Facts in `sims2-switch-emulator` (`docker-dev`, `--network none`)
+
+### What Worked
+1. Running `/opt/ryujinx/Ryujinx --help` inside `sims2-switch-emulator` generated a default `Config.json` and logged:
+   - `Configuration LogValueChange: AudioBackend set to: SDL2`
+   - `Configuration LogValueChange: AudioVolume set to: 1`
+2. Bundled/system libraries present in `sims2-switch-emulator`:
+   - `/opt/ryujinx/libSDL2.so` (2,514,872 bytes)
+   - `/opt/ryujinx/libsoundio.so` (88,584 bytes)
+   - `/lib/x86_64-linux-gnu/libpulse.so.0`, `/lib/x86_64-linux-gnu/libpulse-simple.so.0`, `/lib/x86_64-linux-gnu/libSDL2-2.0.so.0`
+
+### What Is Missing
+- `pulseaudio` daemon, `parec`, `ffmpeg`, and `aplay` are **not** installed in `sims2-switch-emulator` (`which pulseaudio parec ffmpeg aplay` returned empty).
+- `libopenal` is not installed (`ldconfig -p` showed only `libpulse` and `libSDL2`).
+
+## Ranked Options
+
+1. **Option 1 (Recommended): `SDL2` + `pulseaudio` (`module-null-sink`) + `parec`**
+   - Start `pulseaudio --daemonize=no --exit-idle-time=-1` with `pactl load-module module-null-sink sink_name=ryujinx_null`, run Ryujinx with `AudioBackend=SDL2` and `PULSE_SINK=ryujinx_null`, and record `ryujinx_null.monitor` via `parec --format=s16le --rate=48000 --channels=2 > /out/audio.raw`.
+   - **Image cost:** `pulseaudio` + `pulseaudio-utils` (pinned by `apt` version in `docker/switch-emulator/Dockerfile`, ~15–25 MB).
+   - **Runner cost:** `tools/run_switch_emulator.py` starts `pulseaudio` + `parec` in the container entrypoint and checks `audio.raw` for non-zero PCM samples.
+2. **Option 2: `SDL2` with `SDL_AUDIODRIVER=disk`**
+   - Uses SDL2's built-in disk audio driver (`SDL_DISKAUDIOFILE=/out/audio.raw`) without `pulseaudio`.
+   - **Risk:** UNVERIFIED whether Ryujinx 1.3.31's bundled `libSDL2.so` has the `disk` driver compiled in or if it throttles emulation speed differently.
+3. **Option 3 (Current): `Dummy` / no capture**
+   - Zero cost, but audio remains `UNVERIFIED` in emulator runs.
