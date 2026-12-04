@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #define VOID_MEM_DIAG_IMPL 1
 #include "host.h"
+#include "guest_mem.h"
 #include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -132,12 +133,15 @@ static int host_scan_maps(void)
 static int host_map_new(uint32_t address, uint32_t size)
 {
     void *want = GPTR(address);
+    /* GUEST_MEM_SEGMENTED_BEGIN: one host mapping per allocation at its own VA
+     * (MAP_FIXED_NOREPLACE), outside any guest_mem reservation. */
     void *got = mmap(want, size, PROT_NONE,
         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
     if (got != want) {
         if (got != MAP_FAILED) munmap(got, size);
         return 0;
     }
+    /* GUEST_MEM_SEGMENTED_END */
     prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)got, (unsigned long)size, (unsigned long)"sims2-guest");
     return 1;
 }
@@ -209,15 +213,9 @@ int void_guest_reserve(void)
         hold_image(image_holds[i].base, image_holds[i].size);
 #else
     void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
-    void *got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (got == MAP_FAILED) {
-        void_log("[void] guest window reservation failed: %s", strerror(errno));
-        return 0;
-    }
-    if (got != want) {
-        void_log("[void] guest window landed at %p instead of %p", got, want);
-        munmap(got, VOID_GUEST_SPAN);
+    if (!guest_mem_reserve(want, VOID_GUEST_SPAN)) {
+        if (errno == EADDRINUSE) void_log("[void] guest window could not land at %p", want);
+        else void_log("[void] guest window reservation failed: %s", strerror(errno));
         return 0;
     }
 #endif

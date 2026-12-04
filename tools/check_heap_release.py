@@ -36,7 +36,7 @@ def main():
     override = [f'-DMEMORY_C="{memory.as_posix()}"'] if args.memory else []
     subprocess.run([str(B.CLANG), *B.COMMON, '-O2', '-std=gnu11', '-Wall', '-Wno-unused-function',
                     '-Wno-unused-variable', '-Wno-unused-but-set-variable', '-Iandroid/runtime', '-Iandroid/host',
-                    *override, '-Wl,-z,max-page-size=16384', 'android/tools/heap_check.c', '-o', str(binary)],
+                    *override, '-Wl,-z,max-page-size=16384', 'android/tools/heap_check.c', 'android/host/guest_mem_posix.c', '-o', str(binary)],
                    cwd=B.ROOT, check=True)
     sources = {'android/tools/heap_check.c': B.ROOT / 'android/tools/heap_check.c',
                'android/host/memory.c' if not args.memory else str(memory): memory,
