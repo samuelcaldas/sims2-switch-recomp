@@ -22,6 +22,17 @@ EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
 endif
+# M3_LINK=1 (tools/build_switch_runtime.py --link): the M3 NRO. SOURCE_DIR=m3/src; the host runtime objects come
+# from RUNTIME_OBJECT_DIR (compiled by the sweep, includes switch/runtime and switch/compat) and the patched
+# generated objects from GEN_OBJECT_DIR. host_runtime_stubs.c is never part of this branch.
+ifeq ($(M3_LINK),1)
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c
+RUNTIME_OBJECT_DIR ?= /runtime_obj
+GEN_OBJECT_DIR ?= /gen_obj
+EXTRA_OBJECTS := $(wildcard $(RUNTIME_OBJECT_DIR)/*.o) $(wildcard $(GEN_OBJECT_DIR)/*.o)
+M3_INCLUDES := -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
+PORTLIBS ?= $(DEVKITPRO)/portlibs/switch
+endif
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
               $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
 LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
@@ -36,6 +47,10 @@ ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
             -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
 LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=none
+ifeq ($(M3_LINK),1)
+CFLAGS  += $(M3_INCLUDES)
+LDFLAGS += -Wl,-Map=$(OUTPUT_DIR)/$(TARGET).map
+endif
 ifeq ($(FULL_LINK),1)
 # Nothing references the generated code yet, so section GC would discard it and hide unresolved
 # symbols and branch-range problems; keep every section so the link really covers the full set.
@@ -43,6 +58,9 @@ LDFLAGS += -Wl,--no-gc-sections
 LIBMATH := -lm
 endif
 LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH)
+ifeq ($(M3_LINK),1)
+LIBS     := -L$(PORTLIBS)/lib -L$(LIBNX)/lib -lEGL -lglapi -ldrm_nouveau -lGLESv2 -lz -lstdc++ -lm -lnx
+endif
 
 .PHONY: all clean
 all: $(OUTPUT_DIR)/$(TARGET).nro
@@ -55,6 +73,10 @@ $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/%.o: platform/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/heartbeat.o: src/heartbeat.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 

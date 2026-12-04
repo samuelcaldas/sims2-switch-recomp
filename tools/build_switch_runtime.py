@@ -21,6 +21,9 @@ from switch_toolchain import DEFAULT_CONTEXT, DEFAULT_IMAGE, require_docker
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "build/switch/runtime"
 GEN_DIR = REPO_ROOT / "build/switch/gen"
+GEN_PATCHED = REPO_ROOT / "build/switch/gen-patched/obj"
+LINK_DIR = REPO_ROOT / "build/switch/m3"
+LINK_TARGET = "sims2_m3"
 COMPILER = "aarch64-none-elf-gcc"
 COMPILER_PATH = "/opt/devkitpro/devkitA64/bin:/usr/local/bin:/usr/bin:/bin"
 EXCLUDED_HOST = frozenset({"android_main.c", "perf_hint.c", "guest_mem_posix.c", "zipmount.c"})
@@ -181,9 +184,56 @@ def sweep(jobs, context, image):
     return {path: result_text(report) for path, report in reports.items()}
 
 
+def missing_link_objects():
+    """Empty string when every runtime and generated object exists, else the reason the link cannot start."""
+    from build_switch_generated import default_generated_dir, find_sources
+    runtime = ["%s.o" % relative(path).replace("/", "__") for path in runtime_sources()]
+    generated = [path.stem + ".o" for path in find_sources(default_generated_dir())] + ["sims2_resource_enum.o"]
+    lacking = [name for name in runtime if not (OUT_DIR / "obj" / name).is_file()]
+    lacking += [name for name in generated if not (GEN_PATCHED / name).is_file()]
+    return "missing %d objects (first: %s); run the sweep and tools/build_switch_generated.py --variant patched" % (
+        len(lacking), lacking[0]) if lacking else ""
+
+
+def link_prefix(context):
+    """docker run argv for the link: repo ro at /src, objects ro, output at /out."""
+    user = "%d:%d" % (os.getuid(), os.getgid())
+    return ["docker", "--context", context, "run", "--rm", "-u", user, "-e", "PATH=" + COMPILER_PATH,
+            "-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/runtime_obj:ro" % (OUT_DIR / "obj"),
+            "-v", "%s:/gen_obj:ro" % GEN_PATCHED, "-v", "%s:/out" % LINK_DIR]
+
+
+def run_link(prefix, image):
+    """Run make M3_LINK=1 and return the combined output (never raises on a failed link)."""
+    LINK_DIR.mkdir(parents=True, exist_ok=True)
+    command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
+                        "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
+                        "GEN_OBJECT_DIR=/gen_obj"]
+    done = subprocess.run(command, capture_output=True, text=True)
+    return "exit %d\n%s%s" % (done.returncode, done.stdout, done.stderr)
+
+
+def read_link_map():
+    path = LINK_DIR / (LINK_TARGET + ".map")
+    return path.read_text(errors="replace") if path.is_file() else ""
+
+
+def link(jobs_context, image):
+    """Link build/switch/m3/sims2_m3.nro from the existing objects; abort before docker when any is missing."""
+    reason = missing_link_objects()
+    if reason:
+        raise SystemExit(reason)
+    require_docker(jobs_context)
+    output = run_link(link_prefix(jobs_context), image)
+    print(output[-6000:])
+    if not (LINK_DIR / (LINK_TARGET + ".nro")).is_file():
+        raise SystemExit("link failed: no %s.nro produced" % LINK_TARGET)
+
+
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compile-only", action="store_true", help="compile and report (the only mode so far)")
+    parser.add_argument("--link", action="store_true", help="link build/switch/m3/sims2_m3.nro from existing objects")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--require-clean", action="store_true")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
@@ -193,6 +243,9 @@ def parse_arguments(argv):
 
 def main(argv):
     arguments = parse_arguments(argv)
+    if arguments.link:
+        link(os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT), arguments.image)
+        return 0
     B.OUT, B.RENDER_GEN = REPO_ROOT / "build/switch", GEN_DIR
     patched = ensure_mojoshader_patched()
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)

@@ -278,7 +278,18 @@ Not yet measured here: whether the objects link (Tasks 14a, 14b) or run (Task 15
 
 ## Link results
 
-NOT RUN (Tasks 14a, 14b fill this section).
+Measured on 2026-12-04 (Docker `docker-dev`, image `sims2-switch-toolchain`, devkitA64 GCC 15.2.0), compile and link only; nothing is run. VERIFIED-MEASURED. Task 14b adds sizes, veneer count and the undefined-symbol snapshot.
+
+**Link-time RED (first link that reached the linker, 632 `undefined reference` lines, 33 distinct symbols; the raw output is kept in `/tmp/switch-m3-link/undefined-first-raw.txt`).** An earlier attempt failed only on `cannot find -lnx` (the Makefile branch lacked `-L$(LIBNX)/lib`) and is not counted.
+
+| Group | Symbols | Fix (all in `switch/`, no generated code touched) |
+|---|---|---|
+| C++ runtime of the Mesa static libs (`libEGL.a`, `libglapi.a`) | `operator new/delete` variants, `__cxa_guard_acquire/release`, `std::_Rb_tree_*`, `std::__detail::_List_node_base::*`, `std::__throw_*`, `_Prime_rehash_policy::_M_need_rehash` (about 580 lines) | add `-lstdc++` to the M3 `LIBS` |
+| POSIX functions newlib declares but does not define | `pread`, `pwrite`, `posix_memalign`, `pause`, `dirfd`, `fstatat`, `unlinkat`, `utimensat`, `futimens` | new `switch/compat/compat_posix_gaps.c`; semantic decisions in its header comment: `pread`/`pwrite` are seek-transfer-restore under one mutex (atomic only against each other), `dirfd`/`fstatat`/`unlinkat` fail with `EOPNOTSUPP` (the shader-cache trim in `d3d9_shader.c` skips its entries), `utimensat`/`futimens` fail with `ENOSYS` |
+| Launcher zip mount (spec finding 4: `zipmount.c` is not a runtime source, but `zip_files.c` calls it) | `zm_from_env`, `zm_find`, `zm_pread`, `zm_list`, `zm_count` | new `switch/runtime/switch_zipmount_stub.c`: no zip mount exists on Switch, `zm_from_env` returns NULL |
+| M2 heartbeat | `heartbeat_run` | `switch/src/heartbeat.c` joins the M3 source list |
+
+**Link result.** After the fixes `python3 tools/check_switch_m3_link.py` exits 0: no `multiple definition`, no `undefined reference`, no `relocation truncated to fit`, `host_runtime_stubs` absent from `build/switch/m3/sims2_m3.map`, `crt_native` objects linked. Native override (nm over the objects): `sub_A08264A0` is defined (`T`) in `android__host__crt_native.c.o` and in no generated object, and `sub_A08264A0_lifted` is defined in a generated object. Link wall time of the check (docker make incl. the three small compiles and the ELF/NRO steps) about 4.6 minutes. Output: `sims2_m3.elf` 177,741,592 B, `sims2_m3.nro` 146,479,301 B (links with default section GC; the sizes and veneer count are rechecked in Task 14b). The link does not show the NRO runs: Task 15 NOT RUN.
 
 ## Probe results (EMULATOR-ONLY)
 

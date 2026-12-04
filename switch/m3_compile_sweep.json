@@ -80,10 +80,12 @@
  "reference/mojoshader/profiles/mojoshader_profile_glsl.c": "pass",
  "switch/compat/compat_mman.c": "pass",
  "switch/compat/compat_nx.c": "pass",
+ "switch/compat/compat_posix_gaps.c": "pass",
  "switch/compat/compat_process.c": "pass",
  "switch/compat/compat_uio.c": "pass",
  "switch/compat/compat_wrappers.c": "pass",
  "switch/runtime/switch_exception.c": "pass",
  "switch/runtime/switch_milestone.c": "pass",
- "switch/runtime/switch_platform.c": "pass"
+ "switch/runtime/switch_platform.c": "pass",
+ "switch/runtime/switch_zipmount_stub.c": "pass"
 }
