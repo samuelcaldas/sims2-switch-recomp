@@ -1,0 +1,214 @@
+/* Host checks for the Switch guest_mem backend, driven through a fake svc_port. */
+#include "guest_mem_switch.h"
+#include "../host/guest_mem.h"
+
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+
+#define PAGE_BYTES 4096u
+#define POOL_PAGES 8u
+#define WINDOW_BASE 0x2000000000ull
+#define WINDOW_SPAN (4ull << 30)
+#define LOG_CAPACITY 64u
+#define NEVER (-1)
+#define PATTERN 0xAB
+
+enum call_kind { CALL_MAP, CALL_UNMAP };
+struct call { enum call_kind kind; void *address; };
+
+static struct call call_log[LOG_CAPACITY];
+static size_t call_count;
+static int mapped_count;
+static int maps_until_failure = NEVER;
+static int unmap_result;
+static void *last_reserve_want;
+
+static void expect(int condition, const char *what)
+{
+    if (condition)
+        return;
+    fprintf(stderr, "FAIL: %s\n", what);
+    exit(1);
+}
+
+static void record(enum call_kind kind, void *address)
+{
+    expect(call_count < LOG_CAPACITY, "call log capacity");
+    call_log[call_count].kind = kind;
+    call_log[call_count++].address = address;
+}
+
+static int fake_reserve(void *want, size_t span, void **out_base)
+{
+    last_reserve_want = want;
+    void *memory = mmap(NULL, span, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (memory == MAP_FAILED)
+        return -ENOMEM;
+    *out_base = memory;
+    return 0;
+}
+
+static int fake_release(void *base, size_t span) { return munmap(base, span); }
+
+static int fake_map(void *address, size_t size)
+{
+    expect(size == PAGE_BYTES, "map one page at a time");
+    record(CALL_MAP, address);
+    if (maps_until_failure == 0)
+        return -ENOMEM;
+    if (maps_until_failure > 0)
+        maps_until_failure--;
+    mapped_count++;
+    return 0;
+}
+
+static int fake_unmap(void *address, size_t size)
+{
+    expect(size == PAGE_BYTES, "unmap one page at a time");
+    record(CALL_UNMAP, address);
+    if (unmap_result != 0)
+        return unmap_result;
+    mapped_count--;
+    return 0;
+}
+
+static int fake_set_rw(void *address, size_t size) { (void)address; (void)size; return 0; }
+
+static const struct svc_port FAKE_PORT = { fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw };
+
+static void clear_log(void) { call_count = 0; }
+
+static void expect_fail(int result, int error_number, const char *what)
+{
+    expect(result == -1 && errno == error_number, what);
+}
+
+static void check_bind_and_order(void)
+{
+    errno = 0;
+    expect(guest_mem_reserve((void *)WINDOW_BASE, WINDOW_SPAN) == NULL && errno == EINVAL, "reserve before bind -> EINVAL");
+    expect(guest_mem_switch_bind(NULL, POOL_PAGES) == -EINVAL, "NULL port rejected");
+    expect(guest_mem_switch_bind(&FAKE_PORT, 0) == -EINVAL, "zero pages rejected");
+    expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == 0, "bind");
+    expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == -EBUSY, "second bind -> EBUSY");
+    expect(guest_mem_page_size() == PAGE_BYTES, "page size 4096");
+}
+
+static uint8_t *reserve_window(void)
+{
+    uint8_t *base = guest_mem_reserve((void *)WINDOW_BASE, WINDOW_SPAN);
+    expect(base != NULL, "reserve");
+    expect(last_reserve_want == (void *)WINDOW_BASE, "reserve_va received WINDOW_BASE");
+    return base;
+}
+
+static void check_commit_sizes(uint8_t *base)
+{
+    expect_fail(guest_mem_commit(base, 0, GUEST_MEM_RW), EINVAL, "commit 0 -> EINVAL");
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0 && mapped_count == 1, "commit 1 page");
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0 && mapped_count == 0, "decommit 1 page");
+    expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW) == 0 && mapped_count == 4, "commit 4 pages");
+    expect_fail(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW), EEXIST, "overlapping commit -> EEXIST");
+    expect(guest_mem_decommit(base, 4 * PAGE_BYTES) == 0 && mapped_count == 0, "decommit 4 pages");
+}
+
+static void check_commit_rolls_back(uint8_t *base)
+{
+    maps_until_failure = 2;
+    expect_fail(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "mid-range failure -> ENOMEM");
+    maps_until_failure = NEVER;
+    expect(mapped_count == 0, "rollback returns the fake's mapped count to 0");
+    expect(guest_mem_commit(base, POOL_PAGES * PAGE_BYTES, GUEST_MEM_RW) == 0, "pool fully free after rollback");
+    expect(guest_mem_decommit(base, POOL_PAGES * PAGE_BYTES) == 0, "decommit full pool");
+    expect_fail(guest_mem_commit(base, (POOL_PAGES + 1) * PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "pool exhaustion -> ENOMEM");
+}
+
+static void check_decommit_idempotent(uint8_t *base)
+{
+    clear_log();
+    expect(guest_mem_decommit(base, 3 * PAGE_BYTES) == 0, "decommit of uncommitted range succeeds");
+    expect(call_count == 0, "no port unmap for uncommitted pages");
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit for enoent case");
+    unmap_result = -ENOENT;
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "port ENOENT ignored");
+    unmap_result = 0;
+    unmap_result = -EIO;
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit again");
+    expect_fail(guest_mem_decommit(base, PAGE_BYTES), EIO, "other port errors propagate");
+    unmap_result = 0;
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "cleanup");
+    mapped_count = 0;
+}
+
+static void check_zero_after_recommit(uint8_t *base)
+{
+    clear_log();
+    expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit");
+    memset(base, PATTERN, 4 * PAGE_BYTES);
+    expect(guest_mem_decommit(base, 4 * PAGE_BYTES) == 0, "decommit");
+    expect(call_log[call_count - 1].kind == CALL_UNMAP, "port saw unmap_pages");
+    expect(guest_mem_commit(base, 4 * PAGE_BYTES, GUEST_MEM_RW) == 0, "recommit");
+    for (size_t index = 0; index < 4 * PAGE_BYTES; index++)
+        expect(base[index] == 0, "every byte zero after recommit");
+    expect(guest_mem_decommit(base, 4 * PAGE_BYTES) == 0, "cleanup");
+}
+
+static void check_reset(uint8_t *base)
+{
+    expect(guest_mem_commit(base, 2 * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit");
+    memset(base, PATTERN, 2 * PAGE_BYTES);
+    clear_log();
+    expect(guest_mem_reset(base, 2 * PAGE_BYTES) == 0, "reset");
+    expect(call_count == 4, "reset makes 2 unmaps and 2 maps");
+    expect(call_log[0].kind == CALL_UNMAP && call_log[1].kind == CALL_UNMAP, "unmap first");
+    expect(call_log[2].kind == CALL_MAP && call_log[3].kind == CALL_MAP, "then map");
+    expect(call_log[0].address == base && call_log[2].address == base, "same range");
+    for (size_t index = 0; index < 2 * PAGE_BYTES; index++)
+        expect(base[index] == 0, "zero after reset");
+    expect(mapped_count == 2, "pages still committed after reset");
+    maps_until_failure = 0;
+    expect_fail(guest_mem_reset(base, 2 * PAGE_BYTES), ENOMEM, "reset recommit failure -> ENOMEM");
+    maps_until_failure = NEVER;
+    expect(mapped_count == 0, "range left decommitted");
+    expect(guest_mem_decommit(base, 2 * PAGE_BYTES) == 0, "second decommit still succeeds");
+}
+
+static void check_rejections(uint8_t *base)
+{
+    expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_R, 1), EINVAL, "shared map_file -> EINVAL");
+    expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_RX, 0), ENOTSUP, "RX map_file -> ENOTSUP");
+    expect_fail(guest_mem_map_file(base, PAGE_BYTES, 0, 0, GUEST_MEM_RWX, 0), ENOTSUP, "RWX map_file -> ENOTSUP");
+    expect_fail(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RX), ENOTSUP, "RX commit -> ENOTSUP");
+    expect_fail(guest_mem_commit(base + WINDOW_SPAN - PAGE_BYTES, 2 * PAGE_BYTES, GUEST_MEM_RW), EINVAL, "commit past reservation end -> EINVAL");
+    expect_fail(guest_mem_commit(base + 1, PAGE_BYTES, GUEST_MEM_RW), EINVAL, "unaligned commit -> EINVAL");
+    expect(mapped_count == 0, "rejections change nothing");
+}
+
+static void check_release(uint8_t *base)
+{
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit before release");
+    expect_fail(guest_mem_release(base, WINDOW_SPAN), EBUSY, "release with committed pages -> EBUSY");
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "decommit");
+    expect_fail(guest_mem_release(base, PAGE_BYTES), EINVAL, "release with wrong size -> EINVAL");
+    expect(guest_mem_release(base, WINDOW_SPAN) == 0, "release");
+    expect_fail(guest_mem_release(base, WINDOW_SPAN), EINVAL, "second release -> EINVAL");
+}
+
+int main(void)
+{
+    check_bind_and_order();
+    uint8_t *base = reserve_window();
+    check_commit_sizes(base);
+    check_commit_rolls_back(base);
+    check_decommit_idempotent(base);
+    check_zero_after_recommit(base);
+    check_reset(base);
+    check_rejections(base);
+    check_release(base);
+    puts("guest_mem_switch checks passed");
+    return 0;
+}
