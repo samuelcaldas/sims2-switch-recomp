@@ -3,16 +3,17 @@
 # Reproducibility: no __DATE__/__TIME__ in sources, -ffile-prefix-map strips
 # build paths, and the object dir is fixed. nacptool/elf2nro embed no
 # timestamps (verified by byte-identical double builds in check_switch_nro.py).
+# These must come before the include: switch_rules fills unset APP_* with 'Unspecified ...'.
+APP_TITLE   ?= The Sims 2 (Switch spike)
+APP_AUTHOR  ?= Owner TBD
+APP_VERSION ?= 0.1.0-spike
+APP_ICON    ?= assets/icon.jpg
 include $(DEVKITPRO)/libnx/switch_rules
 
 OUTPUT_DIR ?= /out
 OBJECT_DIR := /tmp/sims2-obj
 TARGET     ?= sims2
 SOURCE_DIR ?= src
-APP_TITLE   ?= The Sims 2 (Switch spike)
-APP_AUTHOR  ?= Owner TBD
-APP_VERSION ?= 0.1.0-spike
-APP_ICON    ?= assets/icon.jpg
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
 # The default app also links the guest_mem backend and the generated-code window exerciser.
 ifeq ($(SOURCE_DIR),src)
