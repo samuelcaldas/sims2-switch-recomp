@@ -12,7 +12,7 @@ SOURCE_DIR ?= src
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
 # The default app also links the guest_mem backend and the generated-code window exerciser.
 ifeq ($(SOURCE_DIR),src)
-EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/window_placement.c gen_probe/window_exerciser.c
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c gen_probe/window_exerciser.c
 endif
 # FULL_LINK=1 (tools/check_switch_m2_link.py): also link the real generated objects, taken from
 # GEN_OBJECT_DIR (built by tools/build_switch_generated.py --all), plus the host-runtime stubs.

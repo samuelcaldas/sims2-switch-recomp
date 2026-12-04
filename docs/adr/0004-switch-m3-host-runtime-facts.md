@@ -72,6 +72,36 @@ decommit does not promise memory return, but reset does ("return their memory to
 chunk-granular reset is a written contract deviation. Owner approval: **PENDING OWNER**. M3 is not
 declared a pass without that approval (same rule as the M2 fallback).
 
+Implemented in Task 5 (`switch/platform/guest_mem_switch.c`, `page_bitmap.c`, `backing_config.h`):
+
+- Constants: `SWITCH_CHUNK_BYTES` 2 MiB, `SWITCH_BACKING_POOL_BYTES` 768 MiB, `SWITCH_HANDLE_BUDGET` =
+  pool / chunk = 384 (derived; a compile-time assert in `guest_mem_switch_check.c` pins it). The budget is a
+  backend field (`guest_mem_switch_set_handle_budget`) so tests inject a small one.
+- The page pool counts chunks. A per-page committed bitmap (`page_bitmap`) tracks guest pages. Invariant: a mapped
+  chunk has at least one committed page; a chunk mapped by a failing commit is the one with none, which is how the
+  rollback finds only its own chunks.
+- Commit maps each missing chunk with one `map_pages(chunk_base, 2 MiB)` call and zero-fills newly committed pages
+  (the source memory is stale after a remap); committed pages keep contents. Over budget: -1/`ENOMEM`, log
+  `SVC_FAIL handle budget`, nothing mapped. Over pool: -1/`ENOMEM`, nothing mapped.
+- Decommit clears bits and unmaps a chunk when its last committed page goes. Reset unmaps and remaps only chunks
+  wholly inside the range (memory returned) and zero-fills everything else in place (memory kept). That is the
+  deviation above. On a failed re-commit the range is left decommitted.
+- `guest_mem_reserve` rejects an unaligned `want` (`EINVAL`, no port call) and a port base that is not chunk
+  aligned (port reservation released, `EINVAL`). The libnx port searches `span + 2 MiB` and rounds the base up.
+- libnx port: one code-memory object per `map_pages` call; sizes are page aligned and at most one chunk
+  (`EINVAL` otherwise; the backend only passes whole chunks); each source chunk is 2 MiB aligned inside the pool
+  allocation; `prepare_backing` takes 4 KiB pages and rounds up to chunks.
+- Backend peak and live chunks: `guest_mem_switch_stats` (printed by Task 13's heartbeat).
+- Window self-test: the four test pages share one chunk, so its port log is prepare, reserve, map, fill, unmap, map,
+  fill, unmap, release (reset keeps the chunk, no port call). The two "dirty previous page" scenarios were dropped:
+  they relied on a 4 KiB page map and the fake now fills mapped chunks with stale `0xEE`, which the backend must zero.
+- Host results (this host, `cc`): an image-sized commit of 4,556 pages is exactly 9 `map_pages` calls and 9 live
+  handles (budget 384); the commit reads zero over stale chunk memory. VERIFIED-MEASURED (host fake port).
+- Emulator (EMULATOR-ONLY, not hardware): the rebuilt M2 self-test NRO (`tools/build_switch.py --output
+  /tmp/switch-m3-selftest`) with `--marker SIMS2_SWITCH_WINDOW_OK --timeout 120` exited 0 and printed
+  `SIMS2_SWITCH_WINDOW_BASE 0xd5b200000 span 0x100000000` (2 MiB aligned) then `SIMS2_SWITCH_WINDOW_OK
+  5ed7b5b151232325`. Large-commit behaviour in the emulator (9 chunks) is NOT RUN until Task 15.
+
 ## Early feasibility
 
 Task 0 probes, run 2026-12-04 on base eb2fd61, nothing committed. Mark: VERIFIED-MEASURED.
@@ -134,7 +164,7 @@ NOT RUN (Tasks 8a-8c fill this section).
 |---|---|---|
 | Emulator process budget | about 3.2 GiB | VERIFIED-MEASURED in M2 (ADR 0002), emulator only |
 | Code (M2 NRO 131 MB; M3 adds the host objects) | at least 131 MB | VERIFIED-MEASURED (M2); M3 size UNVERIFIED until Task 14b |
-| Guest window backing pool | 768 MiB = 384 chunks of 2 MiB | design constants; sufficiency UNVERIFIED |
+| Guest window backing pool | 768 MiB = 384 chunks of 2 MiB | design constants (`backing_config.h`, budget derived); image commit = 9 chunks VERIFIED-MEASURED on the host fake port; sufficiency in the emulator UNVERIFIED (Task 15) |
 | Game thread stack (libnx heap, finding 25) | 64 MiB | VERIFIED-SRC (size); fit UNVERIFIED |
 | Guest threads (`HOST_STACK_SIZE`, newlib pthread) | 32 MiB each | VERIFIED-SRC (size); count unknown |
 | Host heap (dlmalloc, zip, texture and shader copies, shim mappings) | unknown | UNVERIFIED |

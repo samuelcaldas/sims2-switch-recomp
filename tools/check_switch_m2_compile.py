@@ -15,7 +15,7 @@ PLATFORM = ROOT / 'switch/platform'
 HOST_TEST = ROOT / 'android/tools/svc_port_libnx_check.c'
 STUB_INCLUDE = ROOT / 'android/tools/fixtures/libnx_stub'
 ADAPTER = PLATFORM / 'svc_port_libnx.c'
-DEVICE_SOURCES = ('svc_port_libnx.c', 'guest_mem_switch.c', 'page_pool.c', 'window_placement.c')
+DEVICE_SOURCES = ('svc_port_libnx.c', 'guest_mem_switch.c', 'page_pool.c', 'page_bitmap.c', 'window_placement.c')
 HOST_SUCCESS = 'svc_port_libnx checks passed'
 DEVICE_FLAGS = ('-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -O2 -Wall -Werror '
                 '-D__SWITCH__ -I/opt/devkitpro/libnx/include -I/src/switch/platform')
