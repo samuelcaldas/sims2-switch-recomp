@@ -1,0 +1,5 @@
+interface:
+  display_name: "Test queue"
+  short_description: "Run slow Docker, emulator and check jobs through the shared queue"
+policy:
+  allow_implicit_invocation: true

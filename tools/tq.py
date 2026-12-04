@@ -55,7 +55,7 @@ def run_logs(context, arguments):
 
 
 def run_install(context, arguments):
-    return emit(install_local(current_worktree(Path.cwd()), arguments.force))
+    return emit(install_local(current_worktree(Path.cwd()), arguments.force, arguments.cli))
 
 
 def run_ensure_daemon(context, arguments):

@@ -23,10 +23,10 @@ class InstallTest(TempCase):
         self.assertTrue(text.startswith("# Mine\nkeep me\n"))
         stale = text.replace("tq submit", "tq OLD") if "tq submit" in text else text + "x"
         start = text.index(BEGIN_MARKER)
-        (self.main / "AGENTS.md").write_text(text[:start] + BEGIN_MARKER + "\nstale\n" + END_MARKER + "\ntail\n")
+        (self.main / "AGENTS.md").write_text(text[:start] + BEGIN_MARKER + "\nOLDBLOCKTEXT\n" + END_MARKER + "\ntail\n")
         install_local(self.main)
         updated = (self.main / "AGENTS.md").read_text()
-        self.assertNotIn("stale", updated)
+        self.assertNotIn("OLDBLOCKTEXT", updated)
         self.assertTrue(updated.startswith("# Mine"))
         self.assertTrue(updated.rstrip().endswith(END_MARKER) or "tail" in updated)
         self.assertEqual(updated.count(BEGIN_MARKER), 1)
