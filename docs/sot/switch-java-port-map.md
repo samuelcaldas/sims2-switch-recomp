@@ -238,3 +238,25 @@ correction.
 | X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L1/R1 always turn the camera |
 | X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital) |
 | X9 | pointer drawing (`onDraw`), device hot-plug listener | none | NOT PORTED (overlay / adapter) |
+
+### WorldTargetMenu.java -> `switch/app/target_menu.[ch]` + `target_menu_input.c`
+
+Check: `tools/check_switch_target_menu.py` (probe `target_menu_check.c`). Layout and hit-test model
+only: nothing is drawn (the Android `Button`/`ScrollView`/gradient drawing is NOT PORTED; the future
+GLES overlay reads rows, rects and lead lines from this model). Text width and line height are
+injected (`target_menu_metrics`); the test uses 8 px per byte and 20 px.
+
+| Row | Java behaviour | C | Coverage |
+|---|---|---|---|
+| W1..W7 | sort: ground last, then anchor y, then anchor x, stable; label "Ground" for key -1, name otherwise, blank (all bytes <= 0x20) gives "Object N" with the sorted 1-based index (`:70-72`) | `sort_targets`, `fill_label` | TESTED |
+| W8..W14 | list side = more room (right on ties), width and gap rules, vertical centring, safe margins 12 dp / 8 dp (`:96-120`) | `place_list` | TESTED (hand-computed numbers) |
+| W15..W18 | width cap 270 dp, floor 134 dp, clamp at screen edge, dp rounding at density 1.5 | same | TESTED |
+| W19 | letterbox scale and offsets from game size (`:55-57`) | `target_menu_build` | TESTED |
+| W20..W22 | tall list scrolls, scrollbar flag, scroll clamp | `target_menu_scroll` | TESTED |
+| W23..W28 | hit test: edges inclusive left/top, exclusive right/bottom, NaN is background, follows scroll | `target_menu_hit_test` | TESTED |
+| W29, W30 | lead line from the list edge to the target, hidden when the row centre leaves the list (strict) | `target_menu_lead_line` | TESTED |
+| W31..W33 | row select, stale world closes (`isCurrent`), out-of-range ignored | `target_menu_select` | TESTED |
+| W34..W40 | pad: B/Escape up closes, A down then up activates the focused row, focus clamps (no wrap), scrolls into view | `target_menu_pad`, `target_menu_move_focus` | TESTED |
+| W41..W47 | errors (empty, over 16, bad geometry, NULL) leave the menu untouched; name length clamped to 48 | `target_menu_build` | TESTED |
+| X10 | pointer-driven row highlight (pressed state), row and lead colours, gradients | none | NOT PORTED (drawing) |
+| X11 | `performClick` on background tap closes | caller: `target_menu_hit_test` BACKGROUND | caller contract, NOT TESTED end to end |
