@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-switch-m3-host-runtime-design.md`
 
+**Status (2026-12-04): spike, not playable; NOT hardware.** Task 15 rows are recorded without a STOP line. After the bring-up fix (`bb68058`, private views read through a bounce buffer) the guest reaches its first Direct3D 9 device creation in the emulator, where the renderer cannot start (ADR 0004 "M3 bring-up iterations"). The facts check stays RED.
+
 ## Global Constraints
 - Full-memory title takeover is the only Switch launch mode. M3 is a spike: every status line says "spike, not playable".
 - Work only in the worktree `.worktrees/switch-m3` (branch `switch-m3`). The main checkout is read-only.

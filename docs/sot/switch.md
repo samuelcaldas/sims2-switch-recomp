@@ -81,8 +81,16 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
     results"); the emulator gate reached the guest entry point `0xA08248A3` in three identical runs
     (13 peak chunks, `stack_sz=67108816`) but printed **no** `SIMS2_SWITCH_STOP` line before the
     600 s timeout (exit 3), last `HOST_STAGE` `machine_enter`, last import `MapViewOfFile`. The facts
-    check stays RED and **M3 is not reached**. Whether the guest is blocked or spinning is UNVERIFIED.
-    No hardware run exists (ADR 0003 PENDING OWNER).
+    check stays RED and **M3 is not reached**. No hardware run exists (ADR 0003 PENDING OWNER).
+  - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
+
+    | iteration | last import / stage | cause | fix commit |
+    |---|---|---|---|
+    | 1 | `MapViewOfFile` (blocked, progress frozen) | private view `pread` straight into code-memory window pages (type 0x15); fs IPC rejects it (`InvalidCurrentMemory`) and the read never returns | `bb68058` heap bounce buffer in `guest_mem_map_file` |
+    | 2 | `IDirect3D9::CreateDevice` (3 identical runs, exit 4) | `s2r_init`: no RGBA8888 OpenGL ES 3 window config; `_exit(1)` without a STOP line | none: first D3D9 device creation reached, renderer work is elsewhere |
+
+    Bring-up diagnostics stay in the NRO: `SIMS2_SWITCH_TRACE` lines and a heartbeat
+    `SIMS2_SWITCH_PROGRESS` line (`switch/runtime/switch_trace.[ch]`, `tools/check_switch_m3_trace.py`).
   - Android NDK identity: NOT RUN. `tools/check_switch_m3_identity.py` is a desktop-stand-in
     preprocessed identity check only; it is not an NDK build and not a pass for Android.
 
@@ -132,7 +140,8 @@ verified. If no merge-base can be determined the check runs without `--base` and
   ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
 - Identity checks: `tools/check_switch_m3_identity.py` is a separate desktop-stand-in check of the
   `android/` files M3 touched; Android NDK identity: NOT RUN (no NDK here), never a pass.
-- M3 spike, not playable: the guest entry is reached in the emulator but no STOP line is printed;
+- M3 spike, not playable: in the emulator the guest now runs past startup to its first Direct3D 9
+  device creation, where the renderer cannot start (no EGL window config); no STOP line is printed;
   no rendering, audio, input, gameplay, performance or compatibility is claimed (EMULATOR-ONLY).
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator

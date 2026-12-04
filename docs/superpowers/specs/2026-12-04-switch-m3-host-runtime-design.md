@@ -321,7 +321,9 @@ emulator gate           SIMS2_SWITCH_GUEST_ENTRY then SIMS2_SWITCH_STOP <reason>
   and placement. They join ADR 0003 when the owner runs the hardware gate. M3 adds no hardware claim.
 
 ## Go/no-go
-**Status today: spike, not playable.**
+**Status today: spike, not playable.** Emulator bring-up (ADR 0004 "M3 bring-up iterations",
+EMULATOR-ONLY, NOT hardware): the guest reaches its first `IDirect3D9::CreateDevice`, where the renderer
+fails to start; no `SIMS2_SWITCH_STOP` line yet, so the gate below is not met.
 
 M3 is reached (in the emulator only) if all hold:
 1. All selected host, render, MojoShader, compat and Switch runtime sources compile with devkitA64 GCC
