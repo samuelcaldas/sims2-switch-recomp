@@ -85,13 +85,22 @@ def run_install(context, arguments):
     return emit(install_local(current_worktree(Path.cwd()), arguments.force))
 
 
+def run_ensure_daemon(context, arguments):
+    document = ensure_daemon(context)
+    if document.get("stale"):
+        print("tq: WARNING the running daemon uses stale code (%s). Jobs may stall. Stop it with "
+              "`kill %d` (running jobs are cancelled) and start a fresh one." % (document["source"], document["pid"]),
+              file=sys.stderr)
+    return emit(document)
+
+
 def run_daemon(context, arguments):
     serve_forever(context)
     return 0
 
 
 HANDLERS = {
-    "ensure-daemon": lambda context, arguments: emit(ensure_daemon(context)),
+    "ensure-daemon": run_ensure_daemon,
     "daemon": run_daemon, "submit": run_submit, "wait": run_wait, "result": run_result, "logs": run_logs,
     "status": lambda context, arguments: emit(commands.status_document(context, arguments.id,
                                                                        running_pid(context))),

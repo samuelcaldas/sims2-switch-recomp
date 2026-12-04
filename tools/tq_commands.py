@@ -3,6 +3,7 @@ import os
 import time
 
 import tq_cache
+import tq_daemon_info
 import tq_kinds
 from tq_context import TOOLS_DIRECTORY
 from tq_errors import InvalidInput
@@ -116,7 +117,7 @@ def status_document(context, identifier, daemon_pid):
     counts = {}
     for job in jobs:
         counts[job["state"]] = counts.get(job["state"], 0) + 1
-    return {"daemon": daemon_pid, "load": round(os.getloadavg()[0], 2), "counts": counts,
+    return {"daemon": daemon_pid, **tq_daemon_info.daemon_state(context, daemon_pid), "load": round(os.getloadavg()[0], 2), "counts": counts,
             "running": [job_summary(context, job) for job in jobs if job["state"] == "running"],
             "queued": [job_summary(context, job) for job in jobs if job["state"] == "queued"]}
 
