@@ -7,7 +7,7 @@ from pathlib import Path
 
 BRANCH_REACH_BYTES = 128 * 1024 * 1024
 MIB = 1024 * 1024
-MIN_HEADROOM_MIB = -10.0
+MIN_HEADROOM_MIB = -5.0  # regression guard, see ADR 0007
 
 TEXT_HEADER_RE = re.compile(r"^\.text\s+0x[0-9a-fA-F]+\s+(0x[0-9a-fA-F]+)")
 FUNC_SECT_RE = re.compile(r"^\s+\.text\.([^\s]+)")
