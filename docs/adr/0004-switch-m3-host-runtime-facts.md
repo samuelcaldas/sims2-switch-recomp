@@ -172,7 +172,14 @@ Task 7 (`sys/mman.h`, `sys/uio.h`, `compat_mman.c`, `compat_uio.c`; host-tested 
 
 ## Semantic decisions
 
-NOT RUN (Tasks 8a-8c fill this section).
+Task 8a (`dlfcn.h`, `sys/syscall.h`, `sys/prctl.h`, `sys/system_properties.h`, `android/native_window.h`, `compat_process.c`, `compat_seams.h`; host-tested with `cc`, cross-compiled with devkitA64 GCC in Docker, sweep VERIFIED-MEASURED). `ls` in the toolchain image: none of the five headers exists in newlib, so none is a wrapper. The headers rename their functions to `compat_*` by macro (like Task 7) so host tests do not clash with glibc.
+- `dlopen`/`dlsym`/`dladdr` are inert (`dlerror` is "dlopen unavailable on Switch"). `d3d9_texcache.c` therefore never loads `libs2texconv.so`; `core.c`/`threads.c` backtrace and hold-site symbolisation get no module base. Behaviour change vs Android, accepted for the spike.
+- `gettid()` is an atomic per-thread counter, not a kernel id. Grep of every use: `s2r_gles.c:275,452` (same-thread comparison, safe), `d3d9_thread.c:206` and `d3d9_device.c:496` (ids handed to `void_perf_hint_start`, whose source `perf_hint.c` is not built on Switch, safe), `threads.c:430,531,1661` (stored as `holder_host_tid`/`main_guest_tid`). Kernel-id use: `threads.c:255` sends `syscall(SYS_tgkill, getpid(), tid, ...)` with `holder_host_tid`. `SYS_tgkill` is deliberately not defined, so that line does not compile; it needs a guarded edit in Task 10 (hold sampler off on Switch). `threads.c:1670` (`main_guest_tid` consumer) is not yet inspected and is a Task 9/10 item.
+- `__NR_memfd_create` is not defined (`zip_files.c:168`, Task 10).
+- `pthread_getcpuclockid` resolves in libnx (Task 3 bit 1), no shim. `pthread_setname_np` (bit 0 clear) is NOT provided yet: it needs a declaration and a no-op body, deferred to the Task 8b pthread wrapper (callers: `audio.c`, `iostat.c`, `registry.c`, `d3d9_thread.c`, `s2r_gles.c`). Not hidden: those files fail until 8b.
+- Sweep: 82 files (the new `compat_process.c` passes); pass 66, fail 16. Flipped to pass: `d3d9_texcache.c`, `memory.c`, `s2r_draw.c`, `s2r_shaderlib.c`. `compat_set_core_mask` is declared in `compat_seams.h` for Task 8c and unused here.
+
+Tasks 8b-8c add the remaining decisions (NOT RUN).
 
 ## Memory budget
 
