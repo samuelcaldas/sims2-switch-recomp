@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include <switch.h>
 
 #define BOOT_MARKER "SIMS2_SWITCH_BOOT_OK"
@@ -12,6 +13,8 @@ int main(void)
 
     printf("%s\n", BOOT_MARKER);
     fflush(stdout);
+    /* Also emit via the kernel debug log so emulators can capture it headlessly. */
+    svcOutputDebugString(BOOT_MARKER, strlen(BOOT_MARKER));
 
     while (appletMainLoop()) {
         padUpdate(&pad);
