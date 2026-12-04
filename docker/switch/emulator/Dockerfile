@@ -6,7 +6,8 @@
 # (ADEMOLA200/Ryujinx-Canary-Builds); the original Ryujinx repository is no
 # longer available. The owner must vet this binary. See
 # docs/adr/0001-switch-emulator-acceptance.md.
-FROM ubuntu:24.04
+# Base digest pulled 2026-12-03 from ubuntu:24.04.
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=America/Sao_Paulo \
