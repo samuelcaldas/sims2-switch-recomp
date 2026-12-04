@@ -20,6 +20,11 @@ SOURCE_FACTS = (
     ("reference/libnx/nx/source/runtime/init.c", "fsdevMountSdmc"),
     ("tools/build_android.py", "def override_source("),
 )
+PROBE_KEYS = ("sdmc_exe_size", "sdmc_dll_size", "userdata_writable", "sdmc_opendir",
+              "sdmc_join_stat", "sdmc_fopen_write", "code_memory_handles", "chunk_map",
+              "pthread_stack_depth_mib", "tls_pthread", "tls_libnx", "thread_null_stack_rc",
+              "thread_null_stack_sz", "pthread_symbols")
+PROBE_HEADING = "## Probe results (EMULATOR-ONLY)"
 INDEX_LINK = "0004-switch-m3-host-runtime-facts.md"
 
 
@@ -36,6 +41,20 @@ def check_adr(text):
         assert row.search(text), "ADR 0004 lacks fact row %d" % number
 
 
+def probe_section(text):
+    start = text.index(PROBE_HEADING) + len(PROBE_HEADING)
+    following = text.find("\n## ", start)
+    return text[start:following if following >= 0 else len(text)]
+
+
+def check_probe_results(text):
+    section = probe_section(text)
+    assert "NOT RUN" not in section, "probe results are NOT RUN"
+    for key in PROBE_KEYS:
+        row = re.compile(r"^\| `PROBE3 %s` \| -?\d+ \|" % key, re.MULTILINE)
+        assert row.search(section), "probe results lack a value for " + key
+
+
 def check_source_facts():
     for relative, needle in SOURCE_FACTS:
         assert needle in read_required(ROOT / relative), "%s lacks %s" % (relative, needle)
@@ -43,6 +62,7 @@ def check_source_facts():
 
 def main():
     check_adr(read_required(ADR))
+    check_probe_results(read_required(ADR))
     check_source_facts()
     assert INDEX_LINK in read_required(ADR_INDEX), "docs/adr/README.md lacks " + INDEX_LINK
     print("switch m3 facts OK")

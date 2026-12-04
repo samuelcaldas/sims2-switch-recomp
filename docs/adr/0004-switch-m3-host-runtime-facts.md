@@ -49,13 +49,13 @@ relied on). Rows marked EMULATOR-ONLY, when they exist, are emulator results, ne
 
 | Finding | Settled by | Status |
 |---|---|---|
-| 13 (handle limit, per-chunk handles) | Tasks 3, 5 | NOT RUN |
+| 13 (handle limit, per-chunk handles) | Tasks 3, 5 | Task 3 measured (1006 handles, emulator); Task 5 NOT RUN |
 | 17 (MojoShader patch applied in worktree copy) | Task 6 | NOT RUN |
-| 18 (Ryujinx SD card path) | Task 3 | NOT RUN |
-| 20 and 21 (TLS on libnx threads, pthread stack sizes) | Tasks 3, 15 | NOT RUN |
-| 25 (64 MiB game-thread stack from the libnx heap) | Tasks 3, 13, 15 | NOT RUN |
-| 26 (`pthread_setname_np`, `pthread_getcpuclockid`, `pthread_attr_setstacksize` at link) | Tasks 3, 14a | NOT RUN |
-| 27 (device-prefixed `sdmc:` paths in host file code) | Tasks 3, 12b | NOT RUN |
+| 18 (Ryujinx SD card path) | Task 3 | measured in the emulator (EXE size matched) |
+| 20 and 21 (TLS on libnx threads, pthread stack sizes) | Tasks 3, 15 | Task 3 measured (emulator); Task 15 NOT RUN |
+| 25 (64 MiB game-thread stack from the libnx heap) | Tasks 3, 13, 15 | Task 3 measured (emulator); Tasks 13, 15 NOT RUN |
+| 26 (`pthread_setname_np`, `pthread_getcpuclockid`, `pthread_attr_setstacksize` at link) | Tasks 3, 14a | Task 3: `pthread_setname_np` undeclared or failing; Task 14a NOT RUN |
+| 27 (device-prefixed `sdmc:` paths in host file code) | Tasks 3, 12b | Task 3: stat, opendir, fopen OK; Task 12b NOT RUN |
 | 5 (compile of files the recon did not cover) | Tasks 6-10 | NOT RUN |
 
 M3 is never declared reached while any row here, or any probe or gate row below, is NOT RUN.
@@ -123,7 +123,26 @@ NOT RUN (Tasks 14a, 14b fill this section).
 
 ## Probe results (EMULATOR-ONLY)
 
-NOT RUN (Task 3 fills this section). Results here are emulator results, never hardware results.
+Measured on 2026-12-04 in the pinned Ryujinx 1.3.31 emulator (Docker) with `sims2_probe_m3.nro` (built with `-mtp=soft`, two builds byte-identical, SHA-256 `cf2a9d1acd48...df68c4`), `--sdmc` a private copy of `Sims2EP9.exe` and `ijl15.dll` (cross-device, so copied, deleted afterwards). These are emulator results, never hardware results. Game files were only stat'ed or listed.
+
+| Key | Value | Reading |
+|---|---|---|
+| `PROBE3 sdmc_exe_size` | 18662744 | Equals the original EXE size: the `--sdmc` symlink mount works and is visible at `sdmc:/switch/sims2/game/` (finding 18 settled in the emulator: the `/tmp/ryu/sdcard` path is correct) |
+| `PROBE3 sdmc_dll_size` | 352256 | Equals the original DLL size |
+| `PROBE3 userdata_writable` | 1 | `sdmc:/switch/sims2/userdata` is writable (runner creates it) |
+| `PROBE3 sdmc_opendir` | 2 | `opendir`/`readdir` on `.../EP9/TSBin` returned 2 entries; the probe does not distinguish the two files from `.` and `..`, so directory listing content is not settled (Task 12b/13 do not depend on it: they stat known names) |
+| `PROBE3 sdmc_join_stat` | 0 | A base + `/` + relative join stats fine under the `sdmc:` prefix |
+| `PROBE3 sdmc_fopen_write` | 0 | `fopen` for write with a POSIX-style join under `sdmc:` works (finding 27 partly settled: stat, opendir, fopen; `realpath`/`getcwd`/`access` still untested, Task 12b) |
+| `PROBE3 code_memory_handles` | 1006 | Per-process handle limit is about 1024 (finding 13 settled: INFERRED value confirmed in the emulator). Raw first-fail result 53761 (`PROBE3 code_memory_first_fail`). The M2 per-page backing cannot hold the 4,556-page EXE, so Task 5 (2 MiB chunks) is required |
+| `PROBE3 chunk_map` | 0 | One 2 MiB code-memory object maps at a 2 MiB-aligned address, every page writes and reads back, unmap and close succeed: the Task 5 precondition holds in the emulator (not shown on hardware) |
+| `PROBE3 pthread_stack_depth_mib` | 31 | A pthread with a 32 MiB `pthread_attr_setstacksize` stack recursed to 31 MiB without fault (finding 21: the size is honoured in the emulator) |
+| `PROBE3 tls_pthread` | 1234 | `__thread` write/read-back works on a pthread with `-mtp=soft` |
+| `PROBE3 tls_libnx` | 4321 | Same on a `threadCreate` thread (finding 20 TLS settled in the emulator) |
+| `PROBE3 thread_null_stack_rc` | 0 | `threadCreate` with `stack_mem == NULL` and 64 MiB succeeds, starts and joins (finding 25) |
+| `PROBE3 thread_null_stack_sz` | 67108816 | `threadGetSelf()->stack_sz` is 64 MiB minus the TLS and reent area, as the libnx source says |
+| `PROBE3 pthread_symbols` | 6 | Bits 1 and 2 set: `pthread_getcpuclockid` and `pthread_attr_setstacksize` resolve and succeed. Bit 0 clear: `pthread_setname_np` is not declared by the devkitA64 headers; the probe declared it weak and either it did not resolve or returned non-zero (not distinguished). Task 7/8 must supply or stub it (finding 26 partly settled) |
+
+Probe-development notes (recorded because they are corrections, not results): the first emulator run printed `chunk_map=1369` and the second `4953`; both were probe bugs (a 2 MiB alignment source of NULL was ruled out by the printed source pointer, and `virtmemFindAslr` returned NULL because the caller did not hold `virtmemLock`). The fixed probe takes the lock; only the third run's value is recorded above.
 
 ## Emulator results (EMULATOR-ONLY)
 
