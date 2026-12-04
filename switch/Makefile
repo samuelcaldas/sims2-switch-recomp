@@ -7,8 +7,8 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 OUTPUT_DIR ?= /out
 OBJECT_DIR := /tmp/sims2-obj
-TARGET     := sims2
-SOURCE_DIR := src
+TARGET     ?= sims2
+SOURCE_DIR ?= src
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES))
 
