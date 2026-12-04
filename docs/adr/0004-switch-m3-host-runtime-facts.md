@@ -158,6 +158,50 @@ Backend decisions (Task 4, `switch/platform/guest_mem_switch.c`):
   `pread` copies the file, the tail past end-of-file is zero, and a read error decommits the range.
   A view is a copy, so later file changes are not visible (INFERRED to be acceptable for the two read-only images).
 
+## Host paths
+
+Task 12b. Every path `void_game_main(game, data, images, 0)` and the files it calls derive, for the M3 arguments
+`game = sdmc:/switch/sims2/game`, `data = sdmc:/switch/sims2/userdata` (`M3_USER_DATA`), `images = sdmc:/switch/sims2/images`.
+Decision: the log, registry and settings files live under `data`; nothing is written under `game` or `images`.
+Marks: HOST-TESTED = exercised by `android/tools/sdmc_paths_check.c` on a host directory literally named `sdmc:`
+(`python3 tools/check_switch_m3_paths.py`); DERIVED = read from the cited line, not executed by the test;
+DEVICE UNVERIFIED = needs the Task 3 libc probe rows (`fopen`, `opendir`, `stat` on `sdmc:`) and Task 15.
+
+| Path | Source | Switch value | Mark |
+| --- | --- | --- | --- |
+| `data` directory | `main.c:136` `mkdir(data)` | `sdmc:/switch/sims2/userdata` | DERIVED |
+| log file | `main.c:138` `void_log_open("%s/sims2.log")` | `userdata/sims2.log` | HOST-TESTED, DEVICE UNVERIFIED |
+| `void_files_init` game root | `files.c` `void_files_init`, `game_root` | `sdmc:/switch/sims2/game`, must exist (guarded fail-fast, below) | HOST-TESTED |
+| `void_files_init` mounts | `files.c` `add_mount` x7 | `userdata/{Temp,Documents,AppData,PublicDocuments,ProgramData,drive_c}` and `game` for `C:\Games\The Sims 2 Legacy` | HOST-TESTED (all new files stay under `userdata`) |
+| drive-root folders | `files.c` `root_dirs` | `userdata/drive_c/{Games,ProgramData,Users,Users/Player,Users/Public,Windows}` | HOST-TESTED |
+| diagnostics traces | `files.c` `iotrace`, `pathtrace` | `userdata/iotrace*.log`, `userdata/pathtrace*.log`, only when the flag file exists | DERIVED |
+| TS2 extender profile | `main.c:145` `s2_extender_init(data)` | `userdata/TS2Extender.ini` (read only) | DERIVED |
+| overlay | `main.c:170` `void_files_overlay("%s/overlay")` | `sdmc:/switch/sims2/images/overlay` (absent is accepted) | HOST-TESTED |
+| shader library folder | `main.c:174` `s2r_lib_set_folder("%s/shaders")` | `sdmc:/switch/sims2/images/shaders` (read only; M3 needs it absent) | DERIVED |
+| registry | `main.c:179`, `registry.c:241` `"%s/registry.txt"` | `userdata/registry.txt` (written through `registry.txt.tmp` and `rename`) | HOST-TESTED, DEVICE UNVERIFIED |
+| settings (userProps.xml) | `sims2_settings.c:1010` | `userdata/Documents/EA Games/The Sims 2 Legacy/Config/userProps.xml` (read, rewritten only when it exists) | DERIVED |
+| minimal-graphics backup | `sims2_settings.c:996` | beside `userProps.xml` | DERIVED |
+| language file | `main.c:190`, `sims2_shims.c:968` | `userdata/language.txt` (read only) | DERIVED |
+| binaries | `main.c:194` `"%s/%s", game, "EP9/TSBin"` | `sdmc:/switch/sims2/game/EP9/TSBin` (`Sims2EP9.exe`, `ijl15.dll`) | HOST-TESTED (a read through `void_path_to_host`) |
+| directory-cache opt-out | `dircache.c:60` | `userdata/nodircache` flag file | DERIVED |
+| shader cache and dumps | `d3dx9.c:643-712`, `d3d9_shader.c:440` | `userdata/shadercache/...`, `userdata/shaderdump/...` | DERIVED |
+
+Findings:
+- The colon in `sdmc:` is not treated as a drive letter by `opendir`, `stat`, `access` or the relative join; the guest-visible
+  `C:\...` names are translated by `files.c` mounts and do not involve the host prefix. HOST-TESTED.
+- `add_mount` runs `mkdirs` on every mount directory, the game root included, so the old `stat(game_root)` check in
+  `void_files_init` could never fail: a missing game directory was created empty and init returned success. RED before the edit
+  (the test saw success and a new `absent` directory). One guarded edit in `files.c`: on Switch (and under the host-test macro
+  `VOID_FILES_REQUIRE_GAME_ROOT`, defined by no real build) `void_files_init` stats the game root first, logs
+  `[void] game root <path> is missing` and returns 0, which `main.c` reports as `STOP host-stage-failed files`. Desktop and Android
+  keep their behaviour (the block is preprocessed out; `check_switch_m3_identity.py` covers `files.c`).
+- `void_files_init` appends to a static mount table and is meant to run once; the failing-directory case therefore runs in a
+  forked child before the parent's own init. Calling it twice in one process overflows `mounts[8]` (fortify abort).
+- Test limits: `void_files_std_init`, guest handles and the zip mount (`zm_from_env` returns NULL) are stubbed or not run;
+  unreferenced renderer and guest-memory symbols are left unresolved (`--unresolved-symbols=ignore-all`) and a call would crash the test.
+  The log code is the slice of `core.c` from `log_lock` to the dispatch section, compiled unchanged on the desktop stand-in.
+- Nothing here claims libnx or Ryujinx behaviour of `sdmc:`; that is the Task 3 probe and Task 15.
+
 ## Compile sweep
 
 Baseline, Task 6 (2026-12-04, `python3 tools/build_switch_runtime.py --compile-only`, devkitA64 GCC 15.2.0 in Docker, before any shim or guarded edit; VERIFIED-MEASURED, emulator not involved). Snapshot: `switch/m3_compile_sweep.json`.

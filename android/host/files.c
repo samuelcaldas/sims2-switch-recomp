@@ -106,6 +106,15 @@ static void add_mount(const char *win, const char *host_fmt, const char *base)
 
 int void_files_init(const char *game, const char *data)
 {
+#if VOID_PLATFORM_IS_SWITCH || defined(VOID_FILES_REQUIRE_GAME_ROOT)
+    /* add_mount creates every mount directory, the game root included, so the stat further down can
+     * never see a missing one. A missing sdmc: game directory must fail here, before it is created. */
+    struct stat root_status;
+    if (stat(game, &root_status) || !S_ISDIR(root_status.st_mode)) {
+        void_log("[void] game root %s is missing", game);
+        return 0;
+    }
+#endif
     snprintf(game_root, sizeof game_root, "%s", game);
     snprintf(data_root, sizeof data_root, "%s", data);
     snprintf(cwd, sizeof cwd, "%s", s2_game_bin());
