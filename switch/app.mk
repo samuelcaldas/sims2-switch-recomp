@@ -54,4 +54,7 @@ endif
 ifeq ($(M3_LINK),1)
 include launcher/launcher.mk
 include audio/runtime.mk
+EXTRA_SOURCES += $(wildcard app/*.c)
+APP_CFLAGS += -Iapp -Ihost -Ilauncher -I../android/host -std=gnu11
+APP_LIBS += -lm
 endif

@@ -356,13 +356,22 @@ Switch record format (Android never reads it): `profile`, `package`, `folder`, `
 VERIFIED by linking the actual adapter with counting implementations compiled
 against Android's `input.h` and `sims2_settings.h`.
 
-The M3 seam is `input_session_init` with the game viewport, runtime port, touch-world
-queries, UI callbacks, and loaded preferences. Call `input_applet_start` once,
-`input_applet_update` once per frame after the applet event pump, and
-`input_applet_stop` before teardown. The operation-mode callback chooses the active
-profile. Session updates apply swipe controls, radius, stick deadzone, pointer speed
-and acceleration. The game should provide the `bridge_ui` callbacks for menus and text.
-Real dock/undock notifications and the game integration remain UNVERIFIED.
+The M3 game integration starts `switch_game_input_start` after launcher validation and
+calls `switch_game_input_frame` from `d3d_present`, on the guest game thread before the
+render command is queued. This reads one libnx HID snapshot and updates the session once
+per game present. `input_world_runtime` binds touch-world queries to the same `s2_touch_*`
+functions used by Android JNI. The dock/handheld operation-mode callback selects the
+session profile. `[handheld] touch` gates touchscreen points and each profile's
+`pointer_accel` sets pad acceleration; remaining control values use the documented
+`preferences_defaults` values. Optional `bridge_ui` actions for menus and text remain
+disconnected.
+
+With `[debug] input_script = true`, the game reads the next frame from
+`sdmc:/switch/sims2/input.txt` on each present and uses the same session and runtime
+port. `text=...` directives are skipped by the game-frame reader and consumed by the
+keyboard probe. At most eight `SIMS2_SWITCH_INPUT_EVENT n=<count>` lines are emitted
+per run; `n` counts mutating `s2_touch_*` bridge calls, not rendered frames.
+`SIMS2_SWITCH_INPUT_SCRIPT done` marks end of the fixture, after which live HID is used.
 
 `sdmc:/switch/sims2/input.txt` holds one complete snapshot per line:
 
@@ -379,7 +388,8 @@ Stick axes range from -32767 to 32767, with positive Y up. Handheld rows accept
 up to ten unique finger IDs with 1280×720 pixel coordinates. Docked rows have
 no fingers. The probe synthesizes timestamps at 16 ms intervals and accepts a
 512-byte line buffer. Its fixture covers a touch tap, a docked pointer move,
-camera movement, and a controller key press and release.
+camera movement, and a controller key press and release. The M3 integration uses
+the real game-present cadence and reports its runtime-boundary event count.
 
 Build with `python3 tools/build_switch.py --source app_probe/input --target input_probe`.
 Create the synthetic `input.txt` with `python3 tools/write_switch_input_fixture.py <sdmc>`.
@@ -387,7 +397,9 @@ The runner copies it from the read-only game fixture into its private emulated
 SD root. Supply the same game-folder layout as the M3 runner. Three EMULATOR-ONLY runs emitted
 `SIMS2_SWITCH_INPUT_OK 6dfff229`.
 
-`app_probe/keyboard` calls the existing `text_input_swkbd_interface` through
-`text_input_ask`. Ryujinx 1.3.31 logged creation of `SoftwareKeyboard` but gave
-no completion marker within 120 seconds. Text entry, cancellation, and takeover
-behaviour are UNVERIFIED.
+`app_probe/keyboard` reads `text=...` from the same `input.txt` fixture and uses
+`text_input_scripted_interface` so the probe completes deterministically in headless
+Ryujinx. Without that directive it still exercises `text_input_swkbd_interface`.
+The earlier Ryujinx 1.3.31 run logged creation of `SoftwareKeyboard` but gave no
+completion marker within 120 seconds. Scripted text is the tested route; applet
+completion, cancellation, and takeover behaviour remain UNVERIFIED.

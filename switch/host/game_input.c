@@ -1,0 +1,161 @@
+#include "game_input.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <switch.h>
+
+#include "input.h"
+#include "input_applet.h"
+#include "input_script.h"
+#include "input_session.h"
+#include "input_world.h"
+#include "preferences.h"
+#include "runtime_input_port.h"
+#include "sims2_settings.h"
+
+enum { SCRIPT_LINE_CAPACITY = 512, INPUT_MARKER_LIMIT = 8 };
+struct game_input_state {
+    struct launcher_config config;
+    struct input_applet applet;
+    struct input_session session;
+    struct input_script script;
+    struct input_world_context world_context;
+    FILE *script_file;
+    unsigned logged_events;
+    bool started, script_done, script_failed;
+};
+
+static struct game_input_state game_input;
+
+static void emit(const char *line)
+{
+    svcOutputDebugString(line, strlen(line));
+}
+
+static void emit_input_event(unsigned count)
+{
+    char line[64];
+    snprintf(line, sizeof line, "SIMS2_SWITCH_INPUT_EVENT n=%u", count);
+    emit(line);
+}
+
+static bool script_comment_or_text(const char *line)
+{
+    while (*line == ' ' || *line == '\t') ++line;
+    return !*line || *line == '#' || !strncmp(line, "text=", 5);
+}
+
+static bool read_script_frame(struct input_frame *frame)
+{
+    char line[SCRIPT_LINE_CAPACITY];
+    while (fgets(line, sizeof line, game_input.script_file)) {
+        size_t size = strcspn(line, "\r\n");
+        line[size] = 0;
+        if (script_comment_or_text(line)) continue;
+        if (input_script_parse(&game_input.script, line) != SCRIPT_OK) {
+            game_input.script_failed = true;
+            emit("SIMS2_SWITCH_INPUT_SCRIPT error=parse");
+            fclose(game_input.script_file);
+            game_input.script_file = NULL;
+            return false;
+        }
+        if (input_script_frame(&game_input.script, game_input.script.index,
+                               game_input.applet.clock.now_ms(game_input.applet.clock.user), frame) == INPUT_FRAME_OK)
+            return true;
+        game_input.script_failed = true;
+        emit("SIMS2_SWITCH_INPUT_SCRIPT error=frame");
+        fclose(game_input.script_file);
+        game_input.script_file = NULL;
+        return false;
+    }
+    game_input.script_done = true;
+    bool failed = ferror(game_input.script_file) != 0;
+    fclose(game_input.script_file);
+    game_input.script_file = NULL;
+    emit(failed ? "SIMS2_SWITCH_INPUT_SCRIPT error=read" : "SIMS2_SWITCH_INPUT_SCRIPT done");
+    return false;
+}
+
+static void preferences_from_ini(struct preferences *preferences, const struct launcher_config *config)
+{
+    preferences_defaults(preferences);
+    for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
+        preferences->profiles[mode].acceleration_percent = config->profiles[mode].pointer_acceleration;
+}
+
+static void session_start(const struct launcher_config *config)
+{
+    struct runtime_input_port port = runtime_input_port_host();
+    struct preferences preferences;
+    struct touch_world world;
+    int width, height;
+    preferences_from_ini(&preferences, config);
+    game_input.world_context = (struct input_world_context){&game_input.config, INPUT_MODE_HANDHELD};
+    world = input_world_runtime(&game_input.world_context);
+    void_input_screen_size(&width, &height);
+    if (width <= 0 || height <= 0) {
+        width = config->profiles[INPUT_MODE_HANDHELD].render_width;
+        height = config->profiles[INPUT_MODE_HANDHELD].render_height;
+    }
+    input_session_init(&game_input.session, &port, NULL, &world, &preferences, width, height);
+}
+
+bool switch_game_input_start(const struct launcher_config *config)
+{
+    if (!config) return false;
+    game_input.config = *config;
+    session_start(config);
+    input_applet_start(&game_input.applet);
+    if (config->input_script) {
+        game_input.script_file = fopen("sdmc:/switch/sims2/input.txt", "r");
+        if (!game_input.script_file) {
+            emit("SIMS2_SWITCH_INPUT_SCRIPT error=open");
+            input_applet_stop(&game_input.applet);
+            return false;
+        }
+    }
+    game_input.started = true;
+    return true;
+}
+
+static enum input_frame_status next_frame(struct input_frame *frame)
+{
+    if (game_input.script_file && read_script_frame(frame)) return INPUT_FRAME_OK;
+    return input_applet_read_frame(&game_input.applet, frame);
+}
+
+static void report_new_touch_calls(unsigned before)
+{
+    unsigned count = runtime_input_touch_event_count();
+    if (count <= before || game_input.logged_events >= INPUT_MARKER_LIMIT) return;
+    emit_input_event(count);
+    ++game_input.logged_events;
+}
+
+void switch_game_input_frame(void)
+{
+    struct input_frame frame;
+    unsigned before;
+    enum input_frame_status status;
+    if (!game_input.started) return;
+    before = runtime_input_touch_event_count();
+    if (next_frame(&frame) != INPUT_FRAME_OK) return;
+    game_input.world_context.mode = frame.mode;
+    if (frame.mode == INPUT_MODE_HANDHELD && !game_input.config.profiles[frame.mode].touch)
+        frame.touch_count = 0;
+    status = input_session_update(&game_input.session, &frame);
+    if (status != INPUT_FRAME_OK) {
+        char line[80];
+        snprintf(line, sizeof line, "SIMS2_SWITCH_INPUT error=session status=%d", status);
+        emit(line);
+        return;
+    }
+    report_new_touch_calls(before);
+}
+
+void switch_game_input_stop(void)
+{
+    if (game_input.script_file) fclose(game_input.script_file);
+    input_applet_stop(&game_input.applet);
+    game_input = (struct game_input_state){0};
+}

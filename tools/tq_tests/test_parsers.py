@@ -1,5 +1,5 @@
 from support import unittest
-from tq_parsers import parse_check_all, parse_emulator_log
+from tq_parsers import parse_build_runtime, parse_check_all, parse_emulator_log
 
 CHECK_ALL = """check_guest_mem.py        PASS     guest_mem OK
 check_switch_nro.py       SKIPPED  needs Docker: docker context 'docker-dev' is not usable: x
@@ -55,6 +55,21 @@ class EmulatorParserTest(unittest.TestCase):
         digest = parse_emulator_log([])
         self.assertIsNone(digest["first"])
         self.assertEqual(digest["heartbeats"], 0)
+
+
+class BuildRuntimeParserTest(unittest.TestCase):
+    def test_compile_errors_fail_even_when_tool_exit_is_zero(self):
+        job = {"args": {"target": "compile"}}
+        lines = ["mojoshader patch applied: False; files 92, pass 91, fail 1"]
+        result = parse_build_runtime(job, 0, lines, {})
+        self.assertEqual((result.verdict, result.reason), ("fail", "compile-errors"))
+        self.assertEqual(result.summary["failed"], 1)
+
+    def test_clean_compile_passes_without_an_nro(self):
+        job = {"args": {"target": "compile"}}
+        lines = ["mojoshader patch applied: False; files 92, pass 92, fail 0"]
+        result = parse_build_runtime(job, 0, lines, {})
+        self.assertEqual((result.verdict, result.reason), ("pass", "compile-clean"))
 
 
 if __name__ == "__main__":

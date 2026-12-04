@@ -74,10 +74,11 @@ def build_generated(arguments, worktree, config, job_id):
 
 def build_runtime(arguments, worktree, config, job_id):
     script = script_path(worktree, "build_switch_runtime.py")
-    flag = {"compile": "--compile-only", "link": "--link"}[arguments["target"]]
+    if arguments["target"] == "compile":
+        return Invocation([sys.executable, str(script), "--compile-only", "--require-clean"])
     nro = "build/switch/m3/sims2_m3.nro"
     extra = {"nro": str(Path(worktree) / nro), "nro_display": nro}
-    return Invocation([sys.executable, str(script), flag], extra)
+    return Invocation([sys.executable, str(script), "--link"], extra)
 
 
 def emulator_options(arguments, config, runner):

@@ -509,10 +509,16 @@ static int64_t frame_budget_ns(void)
 
 void s2_preview_frame_submitted(void);
 #include "sims2_window_search.h"
+#if VOID_PLATFORM_IS_SWITCH && defined(VOID_SWITCH_M3_GAME_INPUT)
+#include "game_input.h"
+#endif
 
 void d3d_present(d3d_device *d)
 {
     static uint64_t frame_start;
+#if VOID_PLATFORM_IS_SWITCH && defined(VOID_SWITCH_M3_GAME_INPUT)
+    switch_game_input_frame();
+#endif
     uint64_t now = void_monotonic_ns();
     if (frame_start) s2_load_present(now - frame_start);
     void_crash_marker_present();
