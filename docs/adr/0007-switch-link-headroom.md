@@ -38,8 +38,7 @@ which is `3.27 MiB` past the 128 MiB boundary (`headroom_mib = -3.27 MiB`).
 128 MiB with zero `relocation truncated to fit` (ADR 0004: 344 linker veneers, no failure), because ld inserts veneers for far `bl`
 targets. The earlier statement "about 10 MiB of headroom" (in project notes) is **not supported** by this measurement and should be
 treated as UNVERIFIED. The true limit (the size at which a call or reference cannot be veneered, or ld stub groups fail) has not been found;
-finding it needs a build with deliberately more code. Measured before the audio, input and INI work merged (baseline `2ee30a2`); the
-numbers must be re-measured on the current `main`.
+finding it needs a build with deliberately more code. The first two rows were measured before the audio, input and INI work merged (baseline `2ee30a2`); the later rows are on `b8fce66` (re-measured).
 
 ## Findings
 
@@ -52,3 +51,13 @@ numbers must be re-measured on the current `main`.
    bytes).
 3. Further headroom gains require cold-module `-Os`/`-O1` compilation or
    text-section clustering, tracked separately.
+
+4. **Synthetic probes (link only).** Padding of +4, +8 and +16 MiB of NOP `.text` (kept with `-Wl,-u,sims2_synth_pad`, a probe-only
+   Makefile edit that was removed before merge) linked without `relocation truncated to fit` or a stub-group failure, up to about
+   147.29 MiB of `.text`. NRO sizes and SHA-256 are measured; the `.text` and headroom figures for the probe rows are derived
+   (baseline plus the pad, marked `~`), not read from each map file.
+5. **Conclusion and limits (UNVERIFIED beyond what is stated).** The true overflow limit was **not found**: it is above +16 MiB of
+   extra `.text`. The `-5 MiB` regression guard (`MIN_HEADROOM_MIB`) is therefore very conservative; it is a guard against unnoticed
+   growth, not a hardware limit. The probes only inflate a separate pad section, so they do not stress call distances between real
+   generated functions the way growth inside the generated code would; they were not run in the emulator, so nothing is claimed about
+   the padded NROs running. The probe job logs were produced through the test queue (`tools/tq.py`).
