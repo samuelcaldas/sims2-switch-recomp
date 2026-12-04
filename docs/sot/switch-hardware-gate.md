@@ -48,3 +48,11 @@ sdmc:/switch/sims2/
 - Game files are opened **read-only**; saves are intended to go to `sdmc:/switch/sims2/userdata/` (not verified on hardware).
 - Nothing is flashed, no NAND writes occur, and no online features are used.
 - To roll back, simply delete `sdmc:/switch/sims2/` from the SD card.
+
+## Automated SD Card Staging (`tools/package_switch_sdcard.py`)
+With `--game-zip <ZIP> --include-private`:
+1. Generates `game/game.zmi` via `python3 -I tools/build_switch_zip_index.py`.
+2. Extracts only `EP9/TSBin/Sims2EP9.exe` and `EP9/TSBin/ijl15.dll` into `game/EP9/TSBin/` and verifies their SHA-256 digests against `switch/launcher/files_check.c` (fails loudly on mismatch).
+3. Stages `game.zip` (`--move-zip` renames in-place on the same filesystem instead of copying 13 GB).
+4. Writes `MANIFEST.sha256` covering all staged files except `game.zip`, and `README.txt` with the real SD layout.
+Verified by `python3 tools/check_switch_hardware_kit.py` (8 tests).
