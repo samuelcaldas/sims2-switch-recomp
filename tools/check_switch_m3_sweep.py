@@ -74,6 +74,16 @@ def check_snapshot():
         compare(json.loads(report.read_text()), json.loads(SNAPSHOT.read_text()))
 
 
+def check_snapshot_clean():
+    """After Task 10 every runtime source compiles: the snapshot may hold no failure."""
+    if not SNAPSHOT.is_file():
+        sys.exit("missing snapshot %s" % SNAPSHOT)
+    failing = [name for name, text in json.loads(SNAPSHOT.read_text()).items() if verdict(text) != "pass"]
+    if failing:
+        sys.exit("snapshot still lists failing files: " + ", ".join(failing))
+    print("snapshot is clean")
+
+
 def verdict(text):
     return text.split(":")[0]
 
@@ -91,6 +101,7 @@ def main():
     check_flags()
     check_entry_hook()
     print("runtime_sources, host_flags and entry hook OK")
+    check_snapshot_clean()
     check_snapshot()
 
 

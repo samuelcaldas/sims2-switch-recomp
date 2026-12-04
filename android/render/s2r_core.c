@@ -22,7 +22,9 @@
 #include "../host/hud.h"
 #include "../host/sims2_settings.h"
 #include "../launcher/native/replacements/renderer_failure.h"
+#if !VOID_PLATFORM_IS_SWITCH
 #include <jni.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -776,6 +778,7 @@ void s2r_present(d3d_device *d, uint64_t game_cpu_ns, uint64_t game_wait_ns, uin
 }
 
 /* ------------------------------------------------------------------ JNI */
+#if !VOID_PLATFORM_IS_SWITCH
 /* GameActivity, before nativeStart: the launcher's renderer (0 retired legacy
  * id, now native OpenGL ES; 1 native OpenGL ES; 2 native Vulkan on the system
  * driver; 3 on Mesa Turnip; 4 on Mesa PanVK), where the APK's libraries were
@@ -803,9 +806,12 @@ JNIEXPORT void JNICALL Java_org_sims2_port_GameActivity_nativeRenderer(JNIEnv *e
     }
 }
 
+#endif
+
 /* The app's private cache folder (empty before nativeRenderer): the GLES program binaries go there too. */
 const char *void_app_cache_dir(void) { return cache_dir; }
 
+#if !VOID_PLATFORM_IS_SWITCH
 /* -1 until a device and a live backend both exist. Then 1 native OpenGL ES,
  * 2 Vulkan on the system driver, 3 on Turnip, 4 on PanVK. */
 JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNIEnv *env, jclass type)
@@ -818,3 +824,4 @@ JNIEXPORT jint JNICALL Java_org_sims2_port_GameActivity_nativeRendererActive(JNI
     }
     return 1;
 }
+#endif
