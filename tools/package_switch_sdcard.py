@@ -71,6 +71,7 @@ def extract_and_verify_binaries(archive_path, game_dir, expected_hashes):
                 shutil.copyfileobj(src, dst)
             actual = sha256_file(dest)
             if actual != expected_sha:
+                dest.unlink()  # never leave a file that failed verification on the staged card
                 raise SystemExit(f"ERROR: SHA-256 mismatch for {rel_path}: expected {expected_sha}, got {actual}")
 
 

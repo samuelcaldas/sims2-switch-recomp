@@ -138,6 +138,9 @@ class PackageSwitchSdcardTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("SHA-256 mismatch", proc.stderr)
+            leftovers = list((tmp_path / "stage").rglob("Sims2EP9.exe"))
+            self.assertEqual(leftovers, [], "a binary that failed verification was left on the staged card")
+            self.assertTrue(archive.exists(), "the source zip must not be moved when verification fails")
 
     def test_move_zip_removes_source_on_same_filesystem(self):
         import hashlib, json
