@@ -195,7 +195,25 @@ def run_metadata_fixture(work):
     for name, count in METADATA_EXPORTS:
         getattr(lib, 'test_' + name).argtypes = [ctypes.c_uint32] * count
         getattr(lib, 'test_' + name).restype = ctypes.c_uint32
-    print(f'check_memory_metadata fixture: {len(metadata.exercise(lib))} operations pass', flush=True)
+    rows = metadata.exercise(lib)
+    check_baseline_differential(metadata, rows)
+    print(f'check_memory_metadata fixture: {len(rows)} operations pass', flush=True)
+
+
+def check_baseline_differential(metadata, rows):
+    """--baseline must accept an equivalent run whose OS-call counters differ and
+    reject one whose operation result differs."""
+    other_calls = [row[:-1] + [[count + 1 for count in row[-1]]] for row in rows]
+    metadata.assert_same_results(rows, other_calls)
+    changed = [list(row) for row in rows]
+    changed[0][2] ^= 1
+    try:
+        metadata.assert_same_results(rows, changed)
+    except AssertionError:
+        print('check_memory_metadata --baseline differential: ignores OS-call counters, catches a changed result',
+              flush=True)
+        return
+    sys.exit('check_memory_metadata --baseline differential missed a changed result')
 
 
 def main():
