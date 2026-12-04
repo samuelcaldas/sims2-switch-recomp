@@ -64,6 +64,7 @@ struct pad_sink {
 struct pad_mapper {
     struct pad_sink sink;
     float x, y;
+    float pointer_speed, acceleration_scale, deadzone;
     uint64_t last_ms, last_scroll_ms, hold_ms;
     uint32_t previous_buttons;
     enum input_mode mode;
@@ -76,6 +77,9 @@ float pad_normalize_axis(float value, float flat);
 
 /* Reset to a centred pointer; `sink.emit` must be non-NULL. */
 void pad_mapper_init(struct pad_mapper *mapper, struct pad_sink sink);
+
+/* Apply validated preference multipliers and normalized deadzone. */
+void pad_mapper_profile(struct pad_mapper *mapper, float speed, float acceleration, float deadzone);
 
 /* Process one frame. A frame that fails input_frame_validate is ignored (status returned). */
 enum input_frame_status pad_mapper_update(struct pad_mapper *mapper, const struct input_frame *frame);

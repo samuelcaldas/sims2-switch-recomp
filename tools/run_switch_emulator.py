@@ -27,6 +27,7 @@ EXIT_NO_MARKER = 4
 POLL_SECONDS = 1
 EMULATOR_SCRIPT = (
     "set -eu; mkdir -p /tmp/ryu/system; "
+    "if [ -d /work/sdmc ]; then ln -s /work/sdmc /tmp/ryu/sdcard; fi; "
     "ln -s /keys/prod.keys /tmp/ryu/system/prod.keys; "
     "cp /work/app.nro /tmp/app.nro; "  # Ryujinx opens the NRO read-write
     "Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; "
@@ -50,12 +51,16 @@ def validate_inputs(nro: Path, keys: Path, timeout: int) -> None:
         raise ValueError("%s is not readable: %s" % (KEYS_FILE, prod_keys))
 
 
-def docker_command(context, image, name, nro, keys):
-    return ["docker", "--context", context, "run", "--rm", "--name", name,
+def docker_command(context, image, name, nro, keys, sdmc=None):
+    command = ["docker", "--context", context, "run", "--rm", "--name", name,
             "--network", "none", "--security-opt", "no-new-privileges",
             "-v", "%s:/work/app.nro:ro" % nro.resolve(),
             "-v", "%s:/keys:ro" % keys.resolve(),
-            image, "sh", "-c", EMULATOR_SCRIPT]
+            ]
+    if sdmc is not None:
+        command += ["--user", "%d:%d" % (os.getuid(), os.getgid()),
+                    "-v", "%s:/work/sdmc:rw" % sdmc.resolve()]
+    return command + [image, "sh", "-c", EMULATOR_SCRIPT]
 
 
 HEARTBEAT_PREFIX = "SIMS2_SWITCH_HEARTBEAT"
@@ -149,10 +154,10 @@ def watch(source, timeout, marker, clock=time.monotonic, soak=0):
     return judge_soak(source, soak, clock)
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0):
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None):
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
-    process = subprocess.Popen(docker_command(context, image, name, nro, keys),
+    process = subprocess.Popen(docker_command(context, image, name, nro, keys, sdmc),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
@@ -174,6 +179,7 @@ def parse_arguments(argv):
     parser.add_argument("--image", default=DEFAULT_IMAGE)
     parser.add_argument("--marker", default=BOOT_MARKER, help="text that signals success")
     parser.add_argument("--log", type=Path, help="tee emulator output to a file under /tmp")
+    parser.add_argument("--sdmc", type=Path, help="dedicated writable SD card test directory")
     parser.add_argument("--soak", type=int, default=0,
                         help="seconds to keep reading after the marker; needs 90%% heartbeats")
     return parser.parse_args(argv)
@@ -192,12 +198,17 @@ def main(argv):
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
         validate_options(arguments.log, arguments.soak)
+        if arguments.sdmc is not None:
+            sdmc = arguments.sdmc.resolve()
+            keys = arguments.keys.resolve()
+            if not sdmc.is_dir() or sdmc == keys or sdmc in keys.parents or keys in sdmc.parents:
+                raise ValueError("SD directory must exist and be separate from the keys directory")
     except ValueError as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
-               arguments.marker, arguments.log, arguments.soak)
+               arguments.marker, arguments.log, arguments.soak, arguments.sdmc)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code

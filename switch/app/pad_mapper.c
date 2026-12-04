@@ -20,7 +20,16 @@ float pad_normalize_axis(float value, float flat)
 
 void pad_mapper_init(struct pad_mapper *mapper, struct pad_sink sink)
 {
-    *mapper = (struct pad_mapper){.sink = sink, .x = 0.5f, .y = 0.5f};
+    *mapper = (struct pad_mapper){.sink = sink, .x = 0.5f, .y = 0.5f,
+        .pointer_speed = 1.0f, .acceleration_scale = 1.0f, .deadzone = PAD_STICK_DEADZONE};
+}
+
+void pad_mapper_profile(struct pad_mapper *mapper, float speed, float acceleration, float deadzone)
+{
+    mapper->pointer_speed = speed;
+    mapper->acceleration_scale = acceleration;
+    mapper->deadzone = deadzone;
+    mapper->hold_ms = 0;
 }
 
 void pad_mapper_release(struct pad_mapper *mapper)
@@ -75,7 +84,7 @@ static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t
 static float acceleration(const struct pad_mapper *mapper)
 {
     float progress = fminf(1.0f, (float)mapper->hold_ms / (float)PAD_ACCEL_RAMP_MS);
-    return 1.0f + (PAD_ACCEL_MAX_MULTIPLIER - 1.0f) * progress;
+    return 1.0f + (PAD_ACCEL_MAX_MULTIPLIER - 1.0f) * progress * mapper->acceleration_scale;
 }
 
 static void move_pointer(struct pad_mapper *mapper, float ax, float ay, bool slow, float dt)
@@ -84,10 +93,9 @@ static void move_pointer(struct pad_mapper *mapper, float ax, float ay, bool slo
     bool pushing = ax != 0.0f || ay != 0.0f;
     if (!pushing || slow)
         mapper->hold_ms = 0;
-    if (slow)
-        speed = PAD_POINTER_SLOW_SPEED;
-    else
+    if (!slow)
         speed *= acceleration(mapper);
+    speed *= mapper->pointer_speed;
     mapper->x = clampf(mapper->x + ax * speed * dt, PAD_POINTER_MARGIN, 1.0f - PAD_POINTER_MARGIN);
     mapper->y = clampf(mapper->y + ay * speed * dt, PAD_POINTER_MARGIN, 1.0f - PAD_POINTER_MARGIN);
     if (pushing && !slow)
@@ -96,8 +104,8 @@ static void move_pointer(struct pad_mapper *mapper, float ax, float ay, bool slo
 
 static void move_camera(struct pad_mapper *mapper, const struct input_frame *frame, float dt)
 {
-    float rx = pad_normalize_axis(frame->right_stick.x, PAD_STICK_DEADZONE);
-    float ry = pad_normalize_axis(-frame->right_stick.y, PAD_STICK_DEADZONE);
+    float rx = pad_normalize_axis(frame->right_stick.x, mapper->deadzone);
+    float ry = pad_normalize_axis(-frame->right_stick.y, mapper->deadzone);
     uint32_t held = frame->button_mask;
     bool tilt = (held & INPUT_BUTTON_STICK_RIGHT) != 0;
     float turn = (((held & INPUT_BUTTON_R) != 0) - ((held & INPUT_BUTTON_L) != 0)) * PAD_CAMERA_TURN_RATE * dt;
@@ -143,8 +151,8 @@ enum input_frame_status pad_mapper_update(struct pad_mapper *mapper, const struc
     now_ms = mapper->last_ms;
     handle_pressed(mapper, frame->button_mask & ~mapper->previous_buttons, now_ms);
     mapper->previous_buttons = frame->button_mask;
-    ax = pad_normalize_axis(frame->left_stick.x, PAD_STICK_DEADZONE);
-    ay = pad_normalize_axis(-frame->left_stick.y, PAD_STICK_DEADZONE);
+    ax = pad_normalize_axis(frame->left_stick.x, mapper->deadzone);
+    ay = pad_normalize_axis(-frame->left_stick.y, mapper->deadzone);
     if (docked)
         move_pointer(mapper, ax, ay, (frame->button_mask & INPUT_BUTTON_STICK_LEFT) != 0, dt);
     move_camera(mapper, frame, dt);

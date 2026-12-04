@@ -151,7 +151,16 @@ def check_log_tee():
     assert runner.is_allowed_log_path(Path("/tmp/switch-m2-x.log")), "log under /tmp rejected"
 
 
+def check_sdmc_mount():
+    import run_switch_emulator as runner
+    root = Path("/tmp").resolve()
+    command = runner.docker_command("test", "test", "test", root / "test.nro", root / "keys", root / "sd")
+    assert str(root / "sd") + ":/work/sdmc:rw" in command
+    assert str(root / "keys") + ":/keys:ro" in command
+
+
 def main():
+    check_sdmc_mount()
     check_base_image_pinned()
     check_watch_marker_and_exit()
     check_watch_real_thread_timeout()

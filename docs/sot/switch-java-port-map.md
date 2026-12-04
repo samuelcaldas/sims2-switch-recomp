@@ -348,3 +348,46 @@ Switch record format (Android never reads it): `profile`, `package`, `folder`, `
 | X19 | canonical path and symlink checks | none | DEVIATION: FAT has neither; segment charset validation instead |
 | X20 | AlertDialog UI, progress thread, localisation | none | NOT PORTED |
 | X21 | real stdio/libnx `file_system`, SHA-256, UUID, clock adapters | none | NOT WRITTEN; UNVERIFIED on emulator and hardware |
+
+### Runtime input probe and replay
+
+`runtime_input_port_host()` binds the input bridge to the same `void_input_*` and
+`s2_touch_*` calls as the JNI motion, click, key, camera, and scroll entry points.
+VERIFIED by linking the actual adapter with counting implementations compiled
+against Android's `input.h` and `sims2_settings.h`.
+
+The M3 seam is `input_session_init` with the game viewport, runtime port, touch-world
+queries, UI callbacks, and loaded preferences. Call `input_applet_start` once,
+`input_applet_update` once per frame after the applet event pump, and
+`input_applet_stop` before teardown. The operation-mode callback chooses the active
+profile. Session updates apply swipe controls, radius, stick deadzone, pointer speed
+and acceleration. The game should provide the `bridge_ui` callbacks for menus and text.
+Real dock/undock notifications and the game integration remain UNVERIFIED.
+
+`sdmc:/switch/sims2/input.txt` holds one complete snapshot per line:
+
+```text
+frame mode buttons left_x left_y right_x right_y [finger_id x y ...]
+0 0 0 0 0 0 0 1 640 360
+1 0 0 0 0 0 0
+2 1 0x8 32767 0 0 32767
+```
+
+Frame numbers start at zero and are consecutive. Integers accept decimal or C
+base prefixes. Mode is 0 handheld or 1 docked. Buttons are a 16-bit held mask.
+Stick axes range from -32767 to 32767, with positive Y up. Handheld rows accept
+up to ten unique finger IDs with 1280×720 pixel coordinates. Docked rows have
+no fingers. The probe synthesizes timestamps at 16 ms intervals and accepts a
+512-byte line buffer. Its fixture covers a touch tap, a docked pointer move,
+camera movement, and a controller key press and release.
+
+Build with `python3 tools/build_switch.py --source app_probe/input --target input_probe`.
+Create a fresh test SD tree with `python3 tools/write_switch_input_fixture.py <sdmc>`
+and pass it to the runner with `--sdmc <sdmc>`. This optional mount is writable,
+so use a dedicated test tree. Three EMULATOR-ONLY runs emitted
+`SIMS2_SWITCH_INPUT_OK 6dfff229`.
+
+`app_probe/keyboard` calls the existing `text_input_swkbd_interface` through
+`text_input_ask`. Ryujinx 1.3.31 logged creation of `SoftwareKeyboard` but gave
+no completion marker within 120 seconds. Text entry, cancellation, and takeover
+behaviour are UNVERIFIED.

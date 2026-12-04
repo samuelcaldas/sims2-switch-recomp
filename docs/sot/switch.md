@@ -166,3 +166,11 @@ and the neighbourhood-recovery adapters on the emulator (host-tested only).
 ## Audio spike
 
 The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. Guest audio integration and physical audio output are UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
+
+## Runtime input spike
+
+The input session processes libnx HID snapshots per frame and uses operation
+mode to pick a control profile. The replay probe linked the JNI-equivalent
+adapter against signature-checked counting fakes and produced the same result
+in three EMULATOR-ONLY runs. The keyboard probe reached applet creation and
+timed out waiting for completion. [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay)

@@ -31,3 +31,8 @@ endif
 $(OBJECT_DIR)/%.o: audio/%.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+ifeq ($(SOURCE_DIR),app_probe/input)
+EXTRA_SOURCES += host/runtime_input_port_host.c
+APP_CFLAGS += -I../android/host -std=gnu11
+endif
