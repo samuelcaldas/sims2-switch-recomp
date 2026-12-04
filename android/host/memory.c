@@ -230,6 +230,38 @@ static int host_prot(uint32_t protect)
     }
 }
 
+static guest_mem_prot guest_access(int prot)
+{
+    if (prot & PROT_WRITE) return GUEST_MEM_RW;
+    if (prot & PROT_READ) return GUEST_MEM_R;
+    return GUEST_MEM_NONE;
+}
+
+/* Set the host protection (PROT_*) of guest pages. 0 on success. */
+static int guest_protect(void *host, size_t size, int prot)
+{
+#if VOID_GUEST_SEGMENTED
+    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
+    return mprotect(host, size, prot);
+    /* GUEST_MEM_SEGMENTED_END */
+#else
+    return guest_mem_commit(host, size, guest_access(prot));
+#endif
+}
+
+/* Drop the contents of guest pages and make them inaccessible. 0 on success. */
+static int guest_discard(void *host, size_t size)
+{
+#if VOID_GUEST_SEGMENTED
+    /* GUEST_MEM_SEGMENTED_BEGIN: per-allocation mappings, no guest_mem reservation. */
+    madvise(host, size, MADV_DONTNEED);
+    return mprotect(host, size, PROT_NONE);
+    /* GUEST_MEM_SEGMENTED_END */
+#else
+    return guest_mem_decommit(host, size);
+#endif
+}
+
 static int valid_protect(uint32_t protect)
 {
     switch (protect & ~PAGE_GUARD_ & 0xFFFu) {
@@ -294,11 +326,11 @@ static int host_protect_pages(uint32_t first, uint32_t last, uint8_t state, uint
     for (uint32_t p = begin + step; p <= end; p += step) {
         int prot = host_page_protection(p, first, last, state, protect);
         if (prot == held) continue;
-        if (mprotect(GPTR(run << 12), (size_t)(p - run) << 12, held)) return 0;
+        if (guest_protect(GPTR(run << 12), (size_t)(p - run) << 12, held)) return 0;
         run = p;
         held = prot;
     }
-    return mprotect(GPTR(run << 12), (size_t)(end + step - run) << 12, held) == 0;
+    return guest_protect(GPTR(run << 12), (size_t)(end + step - run) << 12, held) == 0;
 }
 
 static int host_protect_range(uint32_t first, uint32_t last, uint8_t state, uint16_t protect)
@@ -328,7 +360,7 @@ static int commit_range(uint32_t address, uint32_t size, uint32_t protect)
         return host_protect_range(first, last, ST_COMMIT, (uint16_t)protect);
     }
     void *host = GPTR(address);
-    if (mprotect(host, size, host_prot(protect))) {
+    if (guest_protect(host, size, host_prot(protect))) {
         void_log("[void] mprotect commit %08X+%08X failed: %s", address, size, strerror(errno));
         return 0;
     }
@@ -504,15 +536,14 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
                 int live = 0;
                 for (uint32_t q = p; q < p + step; ++q)
                     if (page_state[q] == ST_COMMIT) live = 1;
-                if (!live && !madvise(GPTR(p << 12), host_page, MADV_DONTNEED))
+                if (!live && !guest_discard(GPTR(p << 12), host_page))
                     for (uint32_t q = p; q < p + step; ++q)
                         if (page_state[q] == ST_RESERVE) page_protect[q] = 0;
             }
         } else {
             void *host = GPTR(first << 12);
             size_t span = (size_t)(last - first + 1) << 12;
-            madvise(host, span, MADV_DONTNEED);
-            mprotect(host, span, PROT_NONE);
+            guest_discard(host, span);
             for (uint32_t p = first; p <= last; ++p) { page_state[p] = ST_RESERVE; page_protect[p] = 0; }
         }
     } else {
@@ -534,7 +565,7 @@ int void_vm_protect(uint32_t address, uint32_t size, uint32_t protect, uint32_t 
     }
     if (old) *old = page_protect[first];
     if (host_page > GUEST_PAGE ? !host_protect_range(first, last, ST_COMMIT, (uint16_t)protect) :
-        mprotect(GPTR(first << 12), (size_t)(last - first + 1) << 12, host_prot(protect))) {
+        guest_protect(GPTR(first << 12), (size_t)(last - first + 1) << 12, host_prot(protect))) {
         pthread_mutex_unlock(&vm_lock);
         void_set_last_error(ERROR_INVALID_PARAMETER_);
         return 0;
