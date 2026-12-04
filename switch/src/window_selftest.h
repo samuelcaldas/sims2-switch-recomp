@@ -6,9 +6,6 @@
 
 #include "../platform/svc_port.h"
 
-/* Fixed guest window base; a different value needs a recorded hardware probe and owner approval. */
-#define WINDOW_BASE 0x2000000000ull
-
 struct selftest_deps {
     const struct svc_port *port;
     uint64_t (*fill_and_sum)(uintptr_t guest_va, size_t length); /* window_exerciser_fill_and_sum on device */
@@ -22,6 +19,8 @@ uint64_t window_checksum(const uint8_t *data, size_t length);
 const char *window_selftest_stage_name(int stage_code);
 
 /*
+ * The window base is chosen at runtime by the port (guest_mem_reserve(NULL, span)) and published
+ * in g_void_guest_base (guest_base.h); guest address 0 is that base.
  * Runs bind, reserve, commit, fill, decommit, recommit, zero check, refill, reset,
  * zero check, decommit, release in that order. Emits exactly one line: the last one,
  * "SIMS2_SWITCH_WINDOW_OK <16 hex digits>" after every stage passed, or

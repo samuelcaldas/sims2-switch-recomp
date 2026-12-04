@@ -58,7 +58,7 @@ static int stage_bind(struct run_context *context)
 
 static int stage_reserve(struct run_context *context)
 {
-    context->base = guest_mem_reserve((void *)(uintptr_t)WINDOW_BASE, WINDOW_SPAN_BYTES);
+    context->base = guest_mem_reserve(NULL, WINDOW_SPAN_BYTES);
     return context->base == NULL ? -1 : 0;
 }
 
@@ -87,7 +87,7 @@ static int stage_zero(struct run_context *context)
     return check_all_zero(context->base);
 }
 
-/* Writes through the generated-code addressing path; guest address 0 is WINDOW_BASE. */
+/* Writes through the generated-code addressing path; guest address 0 is g_void_guest_base. */
 static int fill_and_read_back(struct run_context *context, uint64_t *checksum)
 {
     uint64_t sum = context->deps->fill_and_sum(0, TEST_BYTES);
