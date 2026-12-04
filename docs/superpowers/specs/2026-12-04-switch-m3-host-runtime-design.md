@@ -338,8 +338,10 @@ EMULATOR-ONLY; never a hardware claim; status stays spike, not playable.
 
 ## Go/no-go
 **Status today: spike, not playable.** Emulator bring-up (ADR 0004 "M3 bring-up iterations",
-EMULATOR-ONLY, NOT hardware): the guest reaches its first `IDirect3D9::CreateDevice`, where the renderer
-fails to start; no `SIMS2_SWITCH_STOP` line yet, so the gate below is not met.
+EMULATOR-ONLY, NOT hardware): the game presents its first frame through the Switch GLES renderer in three
+fresh runs (`SIMS2_SWITCH_FIRST_PRESENT frame=1`, exit 0), reading its data from the stored game ZIP mounted
+read-only. Gate item 4 (ruling above) holds in the emulator; item 5 still waits on the owner (UTC offset 0
+acknowledgement), so M3 is not declared reached here.
 
 M3 is reached (in the emulator only) if all hold:
 1. All selected host, render, MojoShader, compat and Switch runtime sources compile with devkitA64 GCC

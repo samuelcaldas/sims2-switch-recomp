@@ -80,14 +80,23 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   - M3 gate rows (all EMULATOR-ONLY, pinned third-party Ryujinx): probes measured (ADR 0004 "Probe
     results"); the emulator gate reached the guest entry point `0xA08248A3` in three identical runs
     (13 peak chunks, `stack_sz=67108816`) but printed **no** `SIMS2_SWITCH_STOP` line before the
-    600 s timeout (exit 3), last `HOST_STAGE` `machine_enter`, last import `MapViewOfFile`. The facts
-    check stays RED and **M3 is not reached**. No hardware run exists (ADR 0003 PENDING OWNER).
+    600 s timeout (exit 3), last `HOST_STAGE` `machine_enter`, last import `MapViewOfFile` (Task 15,
+    kept as history). Gate ruling 2026-12-04: the M3 end point is the first present. At `b526f5d` the
+    game prints `SIMS2_SWITCH_FIRST_PRESENT frame=1` in three of three fresh runs (exit 0, NRO
+    `18ae5f08...`), with the stored game ZIP mounted read-only (`--zip`, index from
+    `tools/build_switch_zip_index.py`, never extracted). EMULATOR-ONLY; frame content and anything after
+    the first frame are not verified. No hardware run exists (ADR 0003 PENDING OWNER).
   - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
 
     | iteration | last import / stage | cause | fix commit |
     |---|---|---|---|
     | 1 | `MapViewOfFile` (blocked, progress frozen) | private view `pread` straight into code-memory window pages (type 0x15); fs IPC rejects it (`InvalidCurrentMemory`) and the read never returns | `bb68058` heap bounce buffer in `guest_mem_map_file` |
     | 2 | `IDirect3D9::CreateDevice` (3 identical runs, exit 4) | `s2r_init`: no RGBA8888 OpenGL ES 3 window config; `_exit(1)` without a STOP line | none: first D3D9 device creation reached, renderer work is elsewhere |
+    | 3 | renderer start | merged main's GLES renderer, window seam on the default NWindow; silent guest fatal | `aad2faf`, `6432b45`, `120cdd5` |
+    | 4 | renderer start | `STOP fatal` Libnx NotInitialized made visible (`--wrap=fatalThrow`) | `e478aec`, `0738f27` |
+    | 5 | renderer start | `consoleInit` held the default NWindow; mesa's `nwindowConfigureBuffer` failed | `101c989` |
+    | 6 | `STOP guest-exit -1` after `MessageBox("")` | renderer up; no game data on sdmc | `bf2240d`, `7c776ef`, `e685c0a`, `b526f5d` (stored ZIP via zipmount.c) |
+    | 7 | `SIMS2_SWITCH_FIRST_PRESENT frame=1`, 3/3 runs | - | - |
 
     Bring-up diagnostics stay in the NRO: `SIMS2_SWITCH_TRACE` lines and a heartbeat
     `SIMS2_SWITCH_PROGRESS` line (`switch/runtime/switch_trace.[ch]`, `tools/check_switch_m3_trace.py`).
@@ -117,7 +126,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
 | M3 patched generated build and link (Docker) | `python3 tools/check_switch_m3_generated.py`, `python3 tools/check_switch_m3_link.py` |
 | M3 probes and facts | `python3 tools/check_switch_m3_probe.py`, `python3 tools/check_switch_m3_facts.py` (RED until the emulator rows are real), `check_switch_m3_emulator_rows.py` |
-| M3 emulator run (needs `--keys` and `--sdmc`) | `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --timeout 600 --marker SIMS2_SWITCH_STOP` |
+| M3 emulator run (needs `--keys`, `--sdmc` with `game.zmi`, `--zip`) | `python3 -I tools/build_switch_zip_index.py --zip <ZIP> --out <DIR>/game.zmi`, then `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --zip <ZIP> --timeout 180 --marker SIMS2_SWITCH_FIRST_PRESENT`; `check_switch_zip_index.py`, `check_switch_m3_zip.py` |
 | Java-layer port host checks | `python3 tools/check_switch_input_frame.py`, `check_switch_touch_recognizer.py`, `check_switch_pad_mapper.py`, `check_switch_target_menu.py`, `check_switch_cheat_commands.py`, `check_switch_preferences.py`, `check_switch_neighborhood_recovery.py` |
 | swkbd adapter compile (Docker) | `python3 tools/check_switch_swkbd_compile.py` |
 | These docs | `python3 tools/check_switch_docs.py` |
@@ -194,9 +203,9 @@ and the neighbourhood-recovery adapters on the emulator (host-tested only).
   ARM32 is unchanged. The heap page release is unchanged: one MADV_DONTNEED via `guest_mem_reset`.
 - Identity checks: `tools/check_switch_m3_identity.py` is a separate desktop-stand-in check of the
   `android/` files M3 touched; Android NDK identity: NOT RUN (no NDK here), never a pass.
-- M3 spike, not playable: in the emulator the guest now runs past startup to its first Direct3D 9
-  device creation, where the renderer cannot start (no EGL window config); no STOP line is printed;
-  no rendering, audio, input, gameplay, performance or compatibility is claimed (EMULATOR-ONLY).
+- M3 spike, not playable: in the emulator the game presents its first frame through the Switch GLES
+  renderer (three runs, EMULATOR-ONLY); frame content, audio, input, gameplay, performance and
+  compatibility are not claimed, and nothing is claimed for hardware.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);

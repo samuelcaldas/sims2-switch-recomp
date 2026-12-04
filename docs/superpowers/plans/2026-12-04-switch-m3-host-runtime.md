@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-switch-m3-host-runtime-design.md`
 
-**Status (2026-12-04): spike, not playable; NOT hardware.** Task 15 rows are recorded without a STOP line. After the bring-up fix (`bb68058`, private views read through a bounce buffer) the guest reaches its first Direct3D 9 device creation in the emulator, where the renderer cannot start (ADR 0004 "M3 bring-up iterations"). The facts check stays RED.
+**Status (2026-12-04): spike, not playable; NOT hardware.** Gate ruling (spec): the end point is the first present. At `b526f5d` the game prints `SIMS2_SWITCH_FIRST_PRESENT frame=1` in three fresh emulator runs with the stored game ZIP mounted read-only (ADR 0004 "First-present gate runs", bring-up iterations 3-7); `tools/check_switch_m3_facts.py` is green on those rows. Owner items (UTC offset 0 acknowledgement) remain open.
 
 ## Global Constraints
 - Full-memory title takeover is the only Switch launch mode. M3 is a spike: every status line says "spike, not playable".
