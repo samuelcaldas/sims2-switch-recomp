@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #include <dlfcn.h>
 #include <unwind.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <android/log.h>
 #endif
 
@@ -102,7 +102,7 @@ static void log_va(const char *fmt, va_list ap)
     pthread_mutex_lock(&log_lock);
     fprintf(stderr, "%s\n", line);
     if (log_file) fprintf(log_file, "%s\n", line);
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     __android_log_write(ANDROID_LOG_INFO, "Sims2", line);
 #endif
     pthread_mutex_unlock(&log_lock);

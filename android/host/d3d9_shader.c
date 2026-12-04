@@ -17,7 +17,7 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <fcntl.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
 #include "d3d9_thread.inc"
@@ -750,7 +750,7 @@ int d3d_program_cache_on(void)
     if (program_cache_state) return program_cache_state > 0;
     program_cache_state = -1;
     const char *env = getenv("S2_PROGRAM_CACHE"), *base = void_app_cache_dir();
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     /* development: debug.s2.progcache=0 links every program from source (the APK takes no environment) */
     static char prop[92];
     __system_property_get("debug.s2.progcache", prop);
@@ -1026,7 +1026,7 @@ uint64_t s2r_fnv64(const void *data, uint32_t size);
  * the native renderer names the bytecode (<data>/shaderdump/<fnv64>.vs|ps.legacy.glsl). */
 static void legacy_dump(const d3d_shader *vs, const d3d_shader *ps, const char *vs_text, const char *ps_text)
 {
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     static int on = -1;
     if (on < 0) { char v[92] = ""; __system_property_get("debug.s2.shaderdump", v); on = v[0] == '1'; }
     if (!on) return;

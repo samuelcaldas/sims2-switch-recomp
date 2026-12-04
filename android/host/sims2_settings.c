@@ -23,7 +23,7 @@
 #include <sys/stat.h>
 #include <stdatomic.h>
 #include <unistd.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
 
@@ -976,7 +976,7 @@ static char *xml_set(char *text, const char *element, const char *name, const ch
  * choices of this run (PORT_OPTION_<KEY>), for A/B runs started with adb on a phone without root. */
 static void option_overrides(void)
 {
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     char value[92] = "";
     __system_property_get("debug.s2.options", value);
     for (char *item = strtok(value, ";,"); item; item = strtok(NULL, ";,")) {

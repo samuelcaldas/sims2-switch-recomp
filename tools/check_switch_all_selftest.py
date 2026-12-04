@@ -1,0 +1,110 @@
+"""Self-test for check_switch_all.py using fake child scripts in a temp dir."""
+import sys
+import tempfile
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+
+import check_switch_all as aggregate  # noqa: E402
+
+SCRIPT_PASS = "print('all good')\n"
+SCRIPT_FAIL = "import sys\nprint('broken')\nsys.exit(1)\n"
+SCRIPT_NOTE = "print('PASS (2 identity checks SKIPPED, not verified)')\n"
+
+
+def write_script(directory, name, body):
+    path = directory / name
+    path.write_text(body)
+    return aggregate.Check(path, needs_docker=name.startswith("docker_"))
+
+
+def run(checks, docker_reason=None, require_all=False):
+    results = aggregate.run_checks(checks, docker_reason)
+    return results, aggregate.exit_code(results, require_all)
+
+
+def statuses(results):
+    return {result.name: result.status for result in results}
+
+
+def check_failing_child(directory):
+    results, code = run([write_script(directory, "ok.py", SCRIPT_PASS),
+                         write_script(directory, "bad.py", SCRIPT_FAIL)])
+    assert statuses(results) == {"ok.py": "PASS", "bad.py": "FAIL"}, statuses(results)
+    assert code != 0, "failing child must give non-zero exit"
+
+
+def check_skipped_child(directory):
+    checks = [write_script(directory, "ok.py", SCRIPT_PASS),
+              write_script(directory, "docker_build.py", SCRIPT_PASS)]
+    results, code = run(checks, docker_reason="docker unreachable")
+    assert statuses(results)["docker_build.py"] == "SKIPPED", statuses(results)
+    assert "docker unreachable" in aggregate.format_table(results)
+    assert "SKIPPED" in aggregate.format_table(results)
+    assert code == 0, "skip alone must not fail without --require-all"
+    _, strict = run(checks, docker_reason="docker unreachable", require_all=True)
+    assert strict != 0, "--require-all must fail when a check is skipped"
+
+
+def check_all_pass(directory):
+    results, code = run([write_script(directory, "ok.py", SCRIPT_PASS),
+                         write_script(directory, "docker_build.py", SCRIPT_PASS)])
+    assert set(statuses(results).values()) == {"PASS"}
+    assert run([], require_all=True)[1] == 0 and code == 0
+
+
+def check_child_note_surfaced(directory):
+    results, code = run([write_script(directory, "guards.py", SCRIPT_NOTE)])
+    assert statuses(results) == {"guards.py": "PASS"}
+    assert "SKIPPED, not verified" in aggregate.format_table(results)
+    assert code == 0
+
+
+def guards_check(base):
+    checks = aggregate.discover_checks(base)
+    return [check for check in checks if check.path.name == aggregate.GUARDS_SCRIPT][0]
+
+
+def check_guards_with_base():
+    guards = guards_check("abc123")
+    assert guards.arguments == ("--base", "abc123"), guards.arguments
+    assert guards.note == ""
+
+
+def check_guards_without_base(directory):
+    guards = guards_check(None)
+    assert guards.arguments == () and aggregate.NO_BASE_NOTE in guards.note
+    assert "identity checks NOT run; not verified" in aggregate.NO_BASE_NOTE
+    fake = aggregate.Check(write_script(directory, "guards.py", "print('PASS')\n").path,
+                           note=guards.note)
+    results, code = run([fake])
+    assert statuses(results) == {"guards.py": "PASS"} and code == 0
+    assert "identity checks NOT run; not verified" in aggregate.format_table(results)
+
+
+def check_discovery():
+    names = [check.path.name for check in aggregate.discover_checks()]
+    assert "check_switch_all.py" not in names
+    for expected in ("check_switch_docs.py", "check_page_pool.py", "check_platform_guards.py",
+                     "check_guest_mem.py", "check_switch_nro.py"):
+        assert expected in names, "not discovered: " + expected
+    nro = [check for check in aggregate.discover_checks() if check.path.name == "check_switch_nro.py"]
+    assert nro[0].needs_docker
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        check_failing_child(directory)
+        check_skipped_child(directory)
+        check_all_pass(directory)
+        check_child_note_surfaced(directory)
+        check_guards_without_base(directory)
+    check_guards_with_base()
+    check_discovery()
+    print("switch aggregate self-test OK")
+
+
+if __name__ == "__main__":
+    main()

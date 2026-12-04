@@ -6,6 +6,7 @@
  * before this library is loaded (android/unpack/unpack.c, [anon:sims2-guest]). */
 #define _GNU_SOURCE
 #include "host.h"
+#include "guest_mem.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -60,6 +61,7 @@ static uint32_t host_page = GUEST_PAGE;
  * anonymous commits remain demand-zero without touching their data pages. */
 #define RESERVED_DIRTY 0xFFFFu
 #define HOST_OWNED 3u
+#define VIEW_GRANULE 2u               /* granule_used of a mapped file view's base */
 
 #if VOID_GUEST_SEGMENTED
 static const struct { uint32_t base, size; } image_holds[] = {
@@ -115,12 +117,15 @@ static int host_scan_maps(void)
 static int host_map_new(uint32_t address, uint32_t size)
 {
     void *want = GPTR(address);
+    /* GUEST_MEM_SEGMENTED_BEGIN: one host mapping per allocation at its own VA
+     * (MAP_FIXED_NOREPLACE), outside any guest_mem reservation. */
     void *got = mmap(want, size, PROT_NONE,
         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
     if (got != want) {
         if (got != MAP_FAILED) munmap(got, size);
         return 0;
     }
+    /* GUEST_MEM_SEGMENTED_END */
     prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)got, (unsigned long)size, (unsigned long)"sims2-guest");
     return 1;
 }
@@ -186,15 +191,9 @@ int void_guest_reserve(void)
         hold_image(image_holds[i].base, image_holds[i].size);
 #else
     void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
-    void *got = mmap(want, VOID_GUEST_SPAN, PROT_NONE,
-        MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (got == MAP_FAILED) {
-        void_log("[void] guest window reservation failed: %s", strerror(errno));
-        return 0;
-    }
-    if (got != want) {
-        void_log("[void] guest window landed at %p instead of %p", got, want);
-        munmap(got, VOID_GUEST_SPAN);
+    if (!guest_mem_reserve(want, VOID_GUEST_SPAN)) {
+        if (errno == EADDRINUSE) void_log("[void] guest window could not land at %p", want);
+        else void_log("[void] guest window reservation failed: %s", strerror(errno));
         return 0;
     }
 #endif
@@ -231,6 +230,87 @@ static int host_prot(uint32_t protect)
     default: return PROT_READ | PROT_WRITE;
     }
 }
+
+/* Host mapping primitives for guest pages. Each returns 0 on success.
+ * guest_protect: set the host protection (PROT_*) of guest pages.
+ * guest_discard: drop their contents and make them inaccessible.
+ * guest_release: return a whole allocation's pages.
+ * guest_map_view: map size bytes of fd from offset over the guest range at base.
+ * guest_zero_pages: give committed read-write heap pages back; they stay
+ * read-write and read zero. */
+#if VOID_GUEST_SEGMENTED
+/* GUEST_MEM_SEGMENTED_BEGIN: on ARM32 every allocation is its own host
+ * mapping at its guest VA, outside any guest_mem reservation. */
+static int guest_protect(void *host, size_t size, int prot)
+{
+    return mprotect(host, size, prot);
+}
+
+static int guest_discard(void *host, size_t size)
+{
+    madvise(host, size, MADV_DONTNEED);
+    return mprotect(host, size, PROT_NONE);
+}
+
+static int guest_release(void *host, uint32_t size)
+{
+    return munmap(host, size);
+}
+
+static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset, int writable, int shared)
+{
+    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
+    void *host = mmap(GPTR(base), size, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
+    return host == MAP_FAILED ? -1 : 0;
+}
+
+static int guest_zero_pages(void *host, size_t size)
+{
+    return madvise(host, size, MADV_DONTNEED);
+}
+/* GUEST_MEM_SEGMENTED_END */
+#else
+static guest_mem_prot guest_access(int prot)
+{
+    if (prot & PROT_WRITE) return GUEST_MEM_RW;
+    if (prot & PROT_READ) return GUEST_MEM_R;
+    return GUEST_MEM_NONE;
+}
+
+/* A guest span rounded up to whole host pages, as the kernel rounds mmap lengths. */
+static size_t host_span(uint32_t size)
+{
+    return ((size_t)size + host_page - 1) & ~(size_t)(host_page - 1);
+}
+
+static int guest_protect(void *host, size_t size, int prot)
+{
+    return guest_mem_commit(host, size, guest_access(prot));
+}
+
+static int guest_discard(void *host, size_t size)
+{
+    return guest_mem_decommit(host, size);
+}
+
+/* A released allocation is a sub-range of the window: guest_mem_release
+ * frees whole reservations only, so its pages are decommitted instead. */
+static int guest_release(void *host, uint32_t size)
+{
+    return guest_mem_decommit(host, host_span(size));
+}
+
+static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset, int writable, int shared)
+{
+    return guest_mem_map_file(GPTR(base), host_span(size), fd, offset, writable ? GUEST_MEM_RW : GUEST_MEM_R, shared);
+}
+
+static int guest_zero_pages(void *host, size_t size)
+{
+    /* Heap pages are private anonymous memory, never views: one DONTNEED zeroes them. */
+    return guest_mem_reset(host, size);
+}
+#endif
 
 static int valid_protect(uint32_t protect)
 {
@@ -296,11 +376,11 @@ static int host_protect_pages(uint32_t first, uint32_t last, uint8_t state, uint
     for (uint32_t p = begin + step; p <= end; p += step) {
         int prot = host_page_protection(p, first, last, state, protect);
         if (prot == held) continue;
-        if (mprotect(GPTR(run << 12), (size_t)(p - run) << 12, held)) return 0;
+        if (guest_protect(GPTR(run << 12), (size_t)(p - run) << 12, held)) return 0;
         run = p;
         held = prot;
     }
-    return mprotect(GPTR(run << 12), (size_t)(end + step - run) << 12, held) == 0;
+    return guest_protect(GPTR(run << 12), (size_t)(end + step - run) << 12, held) == 0;
 }
 
 static int host_protect_range(uint32_t first, uint32_t last, uint8_t state, uint16_t protect)
@@ -330,7 +410,7 @@ static int commit_range(uint32_t address, uint32_t size, uint32_t protect)
         return host_protect_range(first, last, ST_COMMIT, (uint16_t)protect);
     }
     void *host = GPTR(address);
-    if (mprotect(host, size, host_prot(protect))) {
+    if (guest_protect(host, size, host_prot(protect))) {
         void_log("[void] mprotect commit %08X+%08X failed: %s", address, size, strerror(errno));
         return 0;
     }
@@ -455,11 +535,7 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
         while (p < PAGES && page_state[p] != ST_FREE && page_alloc[p] == (page >> 4)) ++p;
         uint32_t span = (p - page) << 12;
         void *host = GPTR(address);
-#if VOID_GUEST_SEGMENTED
-        if (munmap(host, span)) {
-#else
-        if (mmap(host, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) {
-#endif
+        if (guest_release(host, span)) {
             pthread_mutex_unlock(&vm_lock);
             void_set_last_error(ERROR_NOT_ENOUGH_MEMORY_);
             return 0;
@@ -484,14 +560,14 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
         for (uint32_t p = first; p <= last; ++p) {
             if (page_state[p] == ST_FREE) { pthread_mutex_unlock(&vm_lock); void_set_last_error(ERROR_INVALID_ADDRESS_); return 0; }
         }
+        /* A mapped view is released by UnmapViewOfFile; decommitting it
+         * cannot be emulated by zeroing a shared file on recommit. */
+        for (uint32_t p = first; p <= last; ++p) if (granule_used[page_alloc[p]] == VIEW_GRANULE) {
+            pthread_mutex_unlock(&vm_lock);
+            void_set_last_error(ERROR_INVALID_ADDRESS_);
+            return 0;
+        }
         if (host_page > GUEST_PAGE) {
-            /* A mapped view is released by UnmapViewOfFile; decommitting it
-             * cannot be emulated by zeroing a shared file on recommit. */
-            for (uint32_t p = first; p <= last; ++p) if (granule_used[page_alloc[p]] == 2) {
-                pthread_mutex_unlock(&vm_lock);
-                void_set_last_error(ERROR_INVALID_ADDRESS_);
-                return 0;
-            }
             if (!host_protect_range(first, last, ST_RESERVE, 0)) {
                 pthread_mutex_unlock(&vm_lock);
                 void_set_last_error(ERROR_INVALID_PARAMETER_);
@@ -506,15 +582,14 @@ int void_vm_free(uint32_t address, uint32_t size, uint32_t type)
                 int live = 0;
                 for (uint32_t q = p; q < p + step; ++q)
                     if (page_state[q] == ST_COMMIT) live = 1;
-                if (!live && !madvise(GPTR(p << 12), host_page, MADV_DONTNEED))
+                if (!live && !guest_discard(GPTR(p << 12), host_page))
                     for (uint32_t q = p; q < p + step; ++q)
                         if (page_state[q] == ST_RESERVE) page_protect[q] = 0;
             }
         } else {
             void *host = GPTR(first << 12);
             size_t span = (size_t)(last - first + 1) << 12;
-            madvise(host, span, MADV_DONTNEED);
-            mprotect(host, span, PROT_NONE);
+            guest_discard(host, span);
             for (uint32_t p = first; p <= last; ++p) { page_state[p] = ST_RESERVE; page_protect[p] = 0; }
         }
     } else {
@@ -536,7 +611,7 @@ int void_vm_protect(uint32_t address, uint32_t size, uint32_t protect, uint32_t 
     }
     if (old) *old = page_protect[first];
     if (host_page > GUEST_PAGE ? !host_protect_range(first, last, ST_COMMIT, (uint16_t)protect) :
-        mprotect(GPTR(first << 12), (size_t)(last - first + 1) << 12, host_prot(protect))) {
+        guest_protect(GPTR(first << 12), (size_t)(last - first + 1) << 12, host_prot(protect))) {
         pthread_mutex_unlock(&vm_lock);
         void_set_last_error(ERROR_INVALID_PARAMETER_);
         return 0;
@@ -608,9 +683,7 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
         void_set_last_error(ERROR_NOT_ENOUGH_MEMORY_);
         return 0;
     }
-    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
-    void *host = mmap(GPTR(base), span, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
-    if (host == MAP_FAILED) {
+    if (guest_map_view(base, span, fd, offset, writable, shared)) {
         int e = errno;
         set_pages(base >> 12, span >> 12, ST_FREE, 0, 0);
         uint32_t g1 = (uint32_t)(((uint64_t)base + span + GUEST_GRANULARITY - 1) >> 16);
@@ -620,16 +693,21 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
             granule_mapped[g] = 0;
 #endif
         }
-#if VOID_GUEST_SEGMENTED
-        munmap(GPTR(base), span);
-#endif
+        /* A failed fixed map can leave the range unmapped: put the reservation back. */
+        guest_release(GPTR(base), span);
         pthread_mutex_unlock(&vm_lock);
         void_log("[void] mmap view failed: %s", strerror(e));
         void_set_last_error(ERROR_ACCESS_DENIED_);
         return 0;
     }
     set_pages(base >> 12, span >> 12, ST_COMMIT, (uint16_t)(writable ? PAGE_READWRITE_ : PAGE_READONLY_), base >> 12);
-    if (host_page > GUEST_PAGE) granule_used[base >> 16] = 2;
+    /* guest_mem_decommit remaps anonymous memory, so views must refuse decommit
+     * wherever it is used; ARM32 4 KiB decommit keeps the view (madvise). */
+#if VOID_GUEST_SEGMENTED
+    if (host_page > GUEST_PAGE) granule_used[base >> 16] = VIEW_GRANULE;
+#else
+    granule_used[base >> 16] = VIEW_GRANULE;
+#endif
     pthread_mutex_unlock(&vm_lock);
     return base;
 }
@@ -847,7 +925,7 @@ static void heap_release_pages(uint32_t block, uint32_t size)
     if (size < HEAP_RELEASE_MIN) return;
     uint64_t lo = ((uint64_t)block + 64u + host_page - 1u) & ~(uint64_t)(host_page - 1u);
     uint64_t hi = ((uint64_t)block + size - 64u) & ~(uint64_t)(host_page - 1u);
-    if (hi > lo && !madvise(GPTR((uint32_t)lo), (size_t)(hi - lo), MADV_DONTNEED)) heap_released_bytes += hi - lo;
+    if (hi > lo && !guest_zero_pages(GPTR((uint32_t)lo), (size_t)(hi - lo))) heap_released_bytes += hi - lo;
 }
 
 int void_heap_free(uint32_t handle, uint32_t block)
