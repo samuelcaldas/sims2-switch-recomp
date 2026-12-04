@@ -196,3 +196,17 @@ default permission) was not probed: no page was successfully mapped.
 `switch/platform/svc_port_libnx.c`, `guest_mem_switch.c`, `page_pool.c` and `window_placement.c` compile
 with `-Wall -Werror` under devkitA64 (`tools/check_switch_m2_compile.py`). Compiler line:
 `aarch64-none-elf-gcc (devkitA64) 15.2.0`. Compile-only: nothing linked or run on Horizon.
+
+## Emulator results (EMULATOR-ONLY)
+
+Gate NOT PASSED. The owner did not supply a keys directory for this task, so the emulator was not
+started (no `--keys` path was designated; a stray `prod.keys` elsewhere on the host was not used).
+The only built NRO, `build/switch/m2link/sims2_m2.nro`, is a link-only artifact with host-runtime
+stubs and undefined symbols, so it is not a runnable gate image either. Status: spike, not playable.
+
+| Run | Exit code | Result |
+|---|---|---|
+| run1 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
+| run2 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
+| run3 | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
+| soak | NOT RUN (keys not supplied) | NOT RUN (keys not supplied) |
