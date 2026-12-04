@@ -1,8 +1,61 @@
 # Nintendo Switch launcher and mode profiles — design
 
-Status: **draft, owner answered open questions (2026-12-03); awaiting final approval**. Date: 2026-12-03.
+Status: **v1 scope revised by the owner on 2026-12-04: a `.ini` file replaces the launcher UI** (see "Revision 2026-12-04"). Date: 2026-12-03.
 Parent spec: `2026-12-03-nintendo-switch-port-design.md` (this is its M4/M5 front end).
 Do not implement before the parent's M2 spike (guest memory) and M3 (EGL/GLES first frame) have results.
+
+## Revision 2026-12-04 (owner decision): `sims2.ini` replaces the launcher UI in v1
+Owner: "Altere para .ini" (to reduce friction). The screens, the GLES immediate-mode UI, the UI languages work
+and the UI probe NRO below are **deferred to a future goal** (a graphical launcher may come later and would sit on
+top of the same `.ini`). Everything else in this spec (validation, profiles, handheld/docked behaviour, backup rules)
+stays, driven by the file instead of screens. Android is unchanged.
+
+### File and location
+`sdmc:/switch/sims2/sims2.ini`, next to the game files and the `.nro`. UTF-8, `;` comments, `[section]` / `key = value`.
+```ini
+[game]
+edition = EP9            ; Base | EP1..EP9 | SP*  (validated against the known list)
+language = pt-BR         ; game language; default: system language, fallback en
+data = zip               ; zip | folder
+[handheld]
+touch = true
+ui_scale = 100           ; 100..300
+fps_limit = 30
+[docked]
+pointer = sticks         ; sticks only, no gyro
+pointer_accel = 1.0
+fps_limit = 60
+[debug]
+log = true               ; SIMS2_SWITCH_* lines and sdmc log file
+input_script = false     ; frame-indexed input.txt on sdmc (emulator tests)
+```
+### Behaviour
+- No file: the app writes a commented default `sims2.ini`, then continues with those defaults (never stops for this).
+- Parsing is **untrusted input**: size cap (16 KiB), line cap, known keys only, range-clamped values, unknown keys and bad
+  values reported once and ignored, no path traversal (`..`, absolute paths) in any value, never crashes.
+- Validation (SHA-256 of `Sims2EP9.exe` and `ijl15.dll` from `README.md`, zip/folder presence) runs at start. Failure: the game
+  does not start; the app writes `sdmc:/switch/sims2/sims2-status.txt` naming each missing/mismatched file, prints the same
+  text on the libnx console for a few seconds, then exits. Success: the game starts directly, with no screen in between.
+- One profile per mode, applied live on operation-mode change (unchanged from "Handheld vs docked").
+- Messages: the status/validation texts are short, English plus pt-BR only in v1 (the 7-language UI table is deferred).
+- Backup/restore and cleanup keep their rules but have no screen: `[maintenance]` keys (`backup_now`, `restore`, `cleanup`)
+  are one-shot requests that the app clears after acting and reports in `sims2-status.txt`. These are designed here and built
+  after the validation and profile slices.
+
+### Architecture change
+`switch/launcher/` keeps `files_check`, `mode_profile` and `backup_gen` and gains `ini_parse.[ch]` (pure, host-tested: 0/1/many
+keys, oversize, binary garbage, duplicate keys, BOM, CRLF, whitespace-only, max line length, traversal strings, out-of-range
+values) and `status_report.[ch]` (pure text generation). `ui_*.c` is not built in v1. JSON profile persistence is replaced by
+the `.ini` (the `settings.json` schema is dropped for v1; no migration needed because nothing shipped).
+
+### Testing change
+Host checks for ini parsing, defaults writing, validation reporting and profile clamping; one emulator proof: a run with a
+valid ini reaches the game start marker, a run with a wrong-hash file prints the status text and exits without starting
+(both EMULATOR-ONLY). The UI probe and `SIMS2_SWITCH_LAUNCHER_OK` marker are dropped.
+
+### Open item (UNVERIFIED)
+How the game receives its language on the Switch path (Android passes it through the JNI settings contract): read
+`android/host/sims2_settings.c` and `android_main.c` before wiring `language`.
 
 ## Intent
 Replace the Android Java launcher (`android/launcher`, `android/port.json`) with a pre-game screen inside
@@ -61,7 +114,7 @@ generations and a clean-session guard; settings read by the game through `sims2_
   If a Joy-Con is detached or the controller applet is needed, pause and show the applet.
 - Sleep/Home/HOME-menu and dock events via `appletHook`: pause, resume, never corrupt a save.
 
-## Screens (text sketch)
+## Screens (text sketch) — DEFERRED, superseded by the Revision 2026-12-04
 ```
  [ The Sims 2 ]                     handheld | docked (live)
   Game files   OK  (Sims2EP9.exe sha ok, 3 data packages)
@@ -71,7 +124,7 @@ generations and a clean-session guard; settings read by the game through `sims2_
 ```
 Settings: profile tabs Handheld / Docked, each with the profile fields above and a live preview.
 
-## Approaches considered
+## Approaches considered (for the deferred UI)
 1. **Draw the launcher with the game's GLES context and a tiny immediate-mode UI (chosen):** one context,
    no extra dependency beyond a vendored UI lib or a few hundred lines of own widgets; works in both modes;
    testable layout logic on the host.
