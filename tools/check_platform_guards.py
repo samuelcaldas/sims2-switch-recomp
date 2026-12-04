@@ -80,25 +80,45 @@ def check_identity(compiler, base, name, extra_args):
     return 'ok', f'ok identity: {name}'
 
 
-def main():
+def summary(results):
+    skipped = results.count('skipped')
+    if skipped:
+        return f'PASS ({skipped} identity checks SKIPPED, not verified)'
+    if results:
+        return f'PASS (all {len(results)} identity checks verified)'
+    return 'PASS'
+
+
+def run_identity_checks(base, extra_args):
+    compiler = find_compiler()
+    results = []
+    for name in changed_files(base):
+        status, message = check_identity(compiler, base, name, extra_args)
+        print(message)
+        results.append(status)
+    return results
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', help='git revision to compare Android preprocessor output against')
     parser.add_argument('--cpp-arg', action='append', default=[],
                         help='extra preprocessor argument (e.g. -I<ndk stubs>); repeatable')
-    args = parser.parse_args()
-    base = args.base
+    parser.add_argument('--require-identity', action='store_true',
+                        help='fail if any identity check was skipped')
+    args = parser.parse_args(argv)
     offenders = find_offenders()
     for offender in offenders:
         print('FAIL raw __ANDROID__ guard: ' + offender)
-    failed = bool(offenders)
-    if base:
-        compiler = find_compiler()
-        for name in changed_files(base):
-            status, message = check_identity(compiler, base, name, args.cpp_arg)
-            print(message)
-            failed = failed or status == 'failed'
-    print('FAIL' if failed else 'PASS')
-    return 1 if failed else 0
+    results = run_identity_checks(args.base, args.cpp_arg) if args.base else []
+    if offenders or 'failed' in results:
+        print('FAIL')
+        return 1
+    if args.require_identity and 'skipped' in results:
+        print('FAIL (--require-identity: identity checks were skipped)')
+        return 1
+    print(summary(results))
+    return 0
 
 
 if __name__ == '__main__':
