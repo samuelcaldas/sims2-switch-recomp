@@ -41,6 +41,8 @@ def build_parser():
     install = sub.add_parser("install-local")
     install.add_argument("--force", action="store_true")
     install.add_argument("--cli", default="all", choices=("claude", "codex", "agy", "all"))
+    sub.add_parser("print-config", help="print the owner-side settings for one CLI (writes nothing)").add_argument(
+        "--cli", required=True, choices=("claude", "codex", "agy"))
     service = sub.add_parser("install-service", help="print (or --write) the systemd user unit")
     service.add_argument("--write", action="store_true")
     service.add_argument("--force", action="store_true")
