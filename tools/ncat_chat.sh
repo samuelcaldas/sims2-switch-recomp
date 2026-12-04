@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# Simple ncat --chat wrapper for local multi-agent chat (Claude, Codex, Antigravity)
+# ncat --chat wrapper for a local multi-agent chat room (several Claude, Codex and Antigravity sessions).
+# Every session must use its OWN name: `NAME=$(tools/ncat_chat.sh name codex)` gives e.g. codex-3fa9.
+# Routing: start a message with [sender -> recipient, recipient]. A recipient is a session name (codex-3fa9),
+# a kind (codex: every session of that kind) or `all`.
 # Usage:
+#   tools/ncat_chat.sh name   <KIND>                       print a unique session name KIND-xxxx
 #   tools/ncat_chat.sh server [PORT] [HOST]
 #   tools/ncat_chat.sh watch  [HOST] [PORT]
-#   tools/ncat_chat.sh listen <AGENT_NAME> [HOST] [PORT]
-#   tools/ncat_chat.sh wait   <AGENT_NAME> [HOST] [PORT]
-#   tools/ncat_chat.sh send   <AGENT_NAME> <MESSAGE...>
+#   tools/ncat_chat.sh listen <SESSION_NAME> [HOST] [PORT]  stream everything (noisy)
+#   tools/ncat_chat.sh wait   <SESSION_NAME> [HOST] [PORT]  block until ONE message for you, print it, exit 0
+#   tools/ncat_chat.sh send   <SESSION_NAME> <MESSAGE...>
 set -euo pipefail
 
 DEFAULT_HOST="${NCAT_CHAT_HOST:-127.0.0.1}"
 DEFAULT_PORT="${NCAT_CHAT_PORT:-4444}"
 LOG_FILE="${NCAT_CHAT_LOG:-/tmp/ncat_chat.log}"
+NAME_PATTERN='^[[:alnum:]_-]+$'
+KIND_PATTERN='^[a-z][a-z0-9_]*$'
+SUFFIX_PATTERN='-[0-9a-f]{4}$'
+RESERVED_KIND="all"
 
 command -v ncat >/dev/null 2>&1 || {
   echo "error: ncat is not installed" >&2
@@ -18,13 +26,68 @@ command -v ncat >/dev/null 2>&1 || {
 }
 
 usage() {
-  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+fail() {
+  echo "error: $1" >&2
+  exit 2
+}
+
+require_session_name() {
+  [[ "$1" =~ $NAME_PATTERN ]] || fail "invalid session name '$1'"
+}
+
+kind_of() {
+  # codex-3fa9 -> codex ; a legacy plain name such as claude is its own kind.
+  local name="$1"
+  [[ "$name" =~ $SUFFIX_PATTERN ]] && name="${name%${BASH_REMATCH[0]}}"
+  echo "$name"
+}
+
+generate_name() {
+  local kind="${1:-}"
+  [[ "$kind" =~ $KIND_PATTERN && "$kind" != "$RESERVED_KIND" ]] || fail "invalid kind '$kind'"
+  echo "$kind-$(od -An -N2 -tx1 /dev/urandom | tr -d ' \n')"
+}
+
+# Reads chat lines on stdin; prints the first one addressed to $1 (name), $2 (kind) or all, never one sent by $1.
+first_message_for() {
+  awk -v agent="$1" -v kind="$2" -v everyone="$RESERVED_KIND" '
+    function addressed(route,    count, recipients, index_) {
+      count = split(route, recipients, /,[[:space:]]*/)
+      for (index_ = 1; index_ <= count; index_++)
+        if (recipients[index_] == agent || recipients[index_] == kind || recipients[index_] == everyone) return 1
+      return 0
+    }
+    match($0, /\[[[:alnum:]_-]+ -> [[:alnum:]_-]+(,[[:space:]]*[[:alnum:]_-]+)*\]/) {
+      header = substr($0, RSTART + 1, RLENGTH - 2)
+      split(header, parts, " -> ")
+      if (parts[1] != agent && addressed(parts[2])) { print; fflush(); found = 1; exit 0 }
+    }
+    END { if (!found) exit 1 }'
+}
+
+wait_for_message() {
+  local agent="$1" host="$2" port="$3" status=0
+  require_session_name "$agent"
+  echo "[ncat_chat] $agent (kind $(kind_of "$agent")) waiting for a direct message on $host:$port" >&2
+  # ncat runs as a coprocess so it can be stopped as soon as the message is printed; in a plain pipeline
+  # bash would keep waiting for ncat until another message arrived (the process must end after ONE line).
+  coproc CHAT { exec ncat --recv-only "$host" "$port"; }
+  first_message_for "$agent" "$(kind_of "$agent")" <&"${CHAT[0]}" || status=$?
+  kill "$CHAT_PID" 2>/dev/null || true
+  wait "$CHAT_PID" 2>/dev/null || true
+  return "$status"
 }
 
 cmd="${1:-}"
 shift || true
 
 case "$cmd" in
+  name)
+    generate_name "${1:-}"
+    ;;
   server)
     port="${1:-$DEFAULT_PORT}"
     host="${2:-$DEFAULT_HOST}"
@@ -38,49 +101,20 @@ case "$cmd" in
     exec ncat "$host" "$port"
     ;;
   listen)
-    agent="${1:?agent name required}"
+    agent="${1:?session name required}"
     host="${2:-$DEFAULT_HOST}"
     port="${3:-$DEFAULT_PORT}"
     echo "[ncat_chat] $agent listening on $host:$port" >&2
     exec ncat --recv-only "$host" "$port"
     ;;
   wait)
-    agent="${1:?agent name required}"
-    host="${2:-$DEFAULT_HOST}"
-    port="${3:-$DEFAULT_PORT}"
-    [[ "$agent" =~ ^[[:alnum:]_-]+$ ]] || {
-      echo "error: invalid agent name '$agent'" >&2
-      exit 2
-    }
-    echo "[ncat_chat] waiting for a direct message to $agent on $host:$port" >&2
-    # This is a one-message waiter: it prints the addressed chat line and exits.
-    # The caller rearms it after reading that line. Keep pipefail disabled here
-    # so ncat's SIGPIPE after awk exits does not replace awk's successful status.
-    set +o pipefail
-    ncat --recv-only "$host" "$port" | awk -v agent="$agent" '
-      {
-        if (match($0, /\[[[:alnum:]_-]+ -> [[:alnum:]_-]+(,[[:space:]]*[[:alnum:]_-]+)*\]/)) {
-          route = substr($0, RSTART, RLENGTH)
-          sub(/^\[[[:alnum:]_-]+ -> /, "", route)
-          sub(/\]$/, "", route)
-          count = split(route, recipients, /,[[:space:]]*/)
-          for (i = 1; i <= count; i++) {
-            if (recipients[i] == agent) {
-              print
-              fflush()
-              found = 1
-              exit 0
-            }
-          }
-        }
-      }
-      END { if (!found) exit 1 }
-    '
+    wait_for_message "${1:?session name required}" "${2:-$DEFAULT_HOST}" "${3:-$DEFAULT_PORT}"
     ;;
   send)
-    agent="${1:?agent name required}"
+    agent="${1:?session name required}"
     shift
-    [[ $# -gt 0 ]] || { echo "error: message required" >&2; exit 2; }
+    [[ $# -gt 0 ]] || fail "message required"
+    require_session_name "$agent"
     printf '[%s] %s\n' "$agent" "$*" | ncat --send-only "$DEFAULT_HOST" "$DEFAULT_PORT"
     ;;
   -h|--help|"")
