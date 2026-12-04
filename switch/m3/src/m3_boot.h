@@ -1,0 +1,26 @@
+/* M3 boot sequence (spike, not playable): bind the guest memory, start the game thread, call the host. */
+#ifndef SWITCH_M3_BOOT_H
+#define SWITCH_M3_BOOT_H
+
+#include <stddef.h>
+
+#define M3_GAME_STACK_BYTES (64u << 20)
+#define M3_GAME_ROOT "sdmc:/switch/sims2/game"
+#define M3_USER_DATA "sdmc:/switch/sims2/userdata"
+#define M3_IMAGES "sdmc:/switch/sims2/images"
+
+struct m3_boot_deps {
+    void (*emit_line)(const char *line);
+    int (*bind_memory)(void);                                   /* guest_mem_switch_bind(svc_port_libnx(), pool pages) */
+    int (*start_game_thread)(void (*entry)(void *), void *arg, size_t stack_bytes); /* 0 or -errno */
+    int (*game_main)(const char *game, const char *data, const char *images, int selftest);
+    void (*after_start)(void);                                  /* heartbeat on device; no-op in tests */
+};
+
+/* Returns 0, or a negative errno from the failed step. Prints SIMS2_SWITCH_BOOT_OK first. */
+int m3_boot_run(const struct m3_boot_deps *deps);
+
+/* Thread body: game_main with the Android-form command line, then STOP guest-exit <code>. */
+void m3_boot_game_entry(void *deps);
+
+#endif
