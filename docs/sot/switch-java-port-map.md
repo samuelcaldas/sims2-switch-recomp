@@ -284,3 +284,39 @@ interface; the pure logic never includes libnx.
 | X12 | Russian titles, help and group labels (`russianTitle`, `russianHelp`, `groups(true)`) | none | NOT PORTED (locale is a separate Switch decision) |
 | X13 | AlertDialog lists, EditText, `entry.setError`, serial/in-progress button disabling | none | NOT PORTED (UI); the receipt and validation rules are ported |
 | X14 | swkbd shown while the game is running as a takeover | `text_input_swkbd.c` | COMPILE-CHECKED ONLY; opening in the takeover, emulator behaviour, hardware behaviour and the player-cancel result code are UNVERIFIED |
+
+### GamePreferences.java -> `switch/app/preferences.[ch]`, `display_settings.[ch]`, `user_props_xml.[ch]`, `file_system.h`
+
+Checks: `tools/check_switch_preferences.py` (probes `preferences_check.c`, `display_settings_check.c`,
+both over the in-memory `tests/fake_file_system.h`). `file_system.h` is the interface reused by the
+neighbourhood-recovery port. A stdio/libnx adapter for it is NOT WRITTEN yet; nothing here touches a
+real file system.
+
+Two stores, on purpose:
+
+* Controls (per input mode, hints, tools flag, backup option) go to a small `name=value` file
+  (`preferences.h` documents the format). DEVIATION: the launcher spec mentions `settings.json`; the
+  owner decision "one profile per mode" needed a new file, and the format is plain text so the pure
+  C module needs no JSON parser. The spec needs the owner's correction if JSON is wanted.
+* Display options (UI scale, frame-rate limit, render scale, active display mode) stay in the game's
+  `Config/userProps.xml`, byte-compatible with `android/host/sims2_settings.c` (first `key="NAME"`
+  match, next `>`, atoi; replace-or-insert before `</cGZPropertySetString>`; save is strict: size
+  1..4 MiB, open and close tags present, value re-read, atomic write). `sims2_settings.c` is not modified.
+
+| Row | Java / Android behaviour | C | Coverage |
+|---|---|---|---|
+| G1, G2 | defaults: swipe controls true, object height buttons true, game tools false, radius 16, hints not shown | `preferences_defaults` | TESTED |
+| G3 | one profile per mode, independent, round trip | `preferences_save/load` | TESTED; DEVIATION (owner decision) |
+| G4 | file format pinned (header, key order, names equal the SharedPreferences keys) | `preferences_file.c` | TESTED |
+| G5, G6 | `targetRadius` clamp 4..48 on read; pointer speed 25..300, acceleration 0..300, deadzone 16..95 are new for Switch | `preferences_clamp` | TESTED; ranges INFERRED, not yet consumed by `pad_mapper` |
+| G7..G12 | tolerant reader: comments, CRLF, unknown names ignored, malformed lines counted, bad values keep defaults, later line wins, overlong line | `parse_text` | TESTED |
+| G13..G18 | missing file defaults, empty file ok, NUL byte rejected whole, exactly 16 KiB ok and one more rejected, read error, NULL arguments | `preferences_load` | TESTED |
+| G19..G21 | save failure leaves the old file; save clamps a copy | `preferences_save` | TESTED |
+| G22, G23 | `takeHint` true once, per-key hints (cheat menu hold vs qa keys separate) | `preferences_take_hint` | TESTED |
+| G24 | `backUpNeighborhoods(String)`: false only for exactly "0" or "false" | `preferences_parse_backup_option` | TESTED |
+| D1..D9 | userProps.xml matching, replace, insert, damaged element, no closing tag, buffer too small | `user_props_xml.c` | TESTED |
+| D10..D22 | load defaults 300 / 60 / 100; clamps UI 100..300, fps 0 or 15..240, render 25..200 (non-positive UI and render keep defaults, 0 fps allowed); 4 MiB limit exact | `display_settings_load` | TESTED; DEVIATION: the 4 MiB cap also applies to load (Android reads without a cap) |
+| D23..D36 | save rewrites in place, keeps other properties, adds `activeDeviceDisplayMode`, clamps first, rejects empty / missing tags / over 4 MiB, one atomic write, failure keeps the old file | `display_settings_save` | TESTED |
+| X15 | env overrides `S2_UI_SCALE`, `S2_FPS_LIMIT` (clamp 5..240), `S2_RENDER_SCALE`; `PORT_OPTION_*`; `s2MinimalGraphics` | none | NOT PORTED (Android process environment) |
+| X16 | language tables `CODES`, `gameLocale`, `systemLanguage`; 21-language first-start offer texts; minimal-graphics flag files and `armMinimalGraphics`; `migrate`; `profileOptions` | none | NOT PORTED (launcher and locale layers) |
+| X17 | Extender hooks (`optionEditor`, `optionResult`, `ExtenderSettings`) | none | OUT OF SCOPE (owner: TS2 Extender) |
