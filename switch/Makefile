@@ -22,6 +22,7 @@ EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
 endif
+include app.mk
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
               $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
 LINK_OBJECTS = $(OBJECTS) $(EXTRA_OBJECTS)
@@ -34,7 +35,7 @@ APP_VERSION := 0.1.0
 
 ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
-            -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
+            -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime $(APP_CFLAGS) -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
 LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=none
 ifeq ($(FULL_LINK),1)
 # Nothing references the generated code yet, so section GC would discard it and hide unresolved
@@ -42,7 +43,7 @@ ifeq ($(FULL_LINK),1)
 LDFLAGS += -Wl,--no-gc-sections
 LIBMATH := -lm
 endif
-LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH)
+LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH) $(APP_LIBS)
 
 .PHONY: all clean
 all: $(OUTPUT_DIR)/$(TARGET).nro
