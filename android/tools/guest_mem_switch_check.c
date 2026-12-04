@@ -1,5 +1,6 @@
 /* Host checks for the Switch guest_mem backend, driven through a fake svc_port. */
 #include "guest_mem_switch.h"
+#include "guest_base.h"
 #include "../host/guest_mem.h"
 
 #include <errno.h>
@@ -11,7 +12,6 @@
 
 #define PAGE_BYTES 4096u
 #define POOL_PAGES 8u
-#define WINDOW_BASE 0x2000000000ull
 #define WINDOW_SPAN (4ull << 30)
 #define LOG_CAPACITY 64u
 #define NEVER (-1)
@@ -25,7 +25,9 @@ static size_t call_count;
 static int mapped_count;
 static int maps_until_failure = NEVER;
 static int unmap_result;
-static void *last_reserve_want;
+static void *last_reserve_want = (void *)1;
+static size_t prepared_pages;
+static int prepare_result;
 
 static void expect(int condition, const char *what)
 {
@@ -78,7 +80,13 @@ static int fake_unmap(void *address, size_t size)
 
 static int fake_set_rw(void *address, size_t size) { (void)address; (void)size; return 0; }
 
-static const struct svc_port FAKE_PORT = { fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw };
+static int fake_prepare(size_t pages)
+{
+    prepared_pages = pages;
+    return prepare_result;
+}
+
+static const struct svc_port FAKE_PORT = { fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw, fake_prepare };
 
 static void clear_log(void) { call_count = 0; }
 
@@ -90,19 +98,25 @@ static void expect_fail(int result, int error_number, const char *what)
 static void check_bind_and_order(void)
 {
     errno = 0;
-    expect(guest_mem_reserve((void *)WINDOW_BASE, WINDOW_SPAN) == NULL && errno == EINVAL, "reserve before bind -> EINVAL");
+    expect(guest_mem_reserve(NULL, WINDOW_SPAN) == NULL && errno == EINVAL, "reserve before bind -> EINVAL");
     expect(guest_mem_switch_bind(NULL, POOL_PAGES) == -EINVAL, "NULL port rejected");
     expect(guest_mem_switch_bind(&FAKE_PORT, 0) == -EINVAL, "zero pages rejected");
-    expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == 0, "bind");
+    prepare_result = -ENOMEM;
+    expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == -ENOMEM, "backing preparation failure -> -ENOMEM");
+    prepare_result = 0;
+    expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == 0, "bind after failed preparation");
+    expect(prepared_pages == POOL_PAGES, "bind prepares the port backing for the pool size");
     expect(guest_mem_switch_bind(&FAKE_PORT, POOL_PAGES) == -EBUSY, "second bind -> EBUSY");
     expect(guest_mem_page_size() == PAGE_BYTES, "page size 4096");
 }
 
 static uint8_t *reserve_window(void)
 {
-    uint8_t *base = guest_mem_reserve((void *)WINDOW_BASE, WINDOW_SPAN);
+    expect(g_void_guest_base == 0, "runtime base unset before reserve");
+    uint8_t *base = guest_mem_reserve(NULL, WINDOW_SPAN);
     expect(base != NULL, "reserve");
-    expect(last_reserve_want == (void *)WINDOW_BASE, "reserve_va received WINDOW_BASE");
+    expect(last_reserve_want == NULL, "reserve_va received NULL (the port picks the base)");
+    expect(g_void_guest_base == (uintptr_t)base, "g_void_guest_base published after reserve");
     return base;
 }
 
@@ -195,6 +209,7 @@ static void check_release(uint8_t *base)
     expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "decommit");
     expect_fail(guest_mem_release(base, PAGE_BYTES), EINVAL, "release with wrong size -> EINVAL");
     expect(guest_mem_release(base, WINDOW_SPAN) == 0, "release");
+    expect(g_void_guest_base == 0, "runtime base cleared by release");
     expect_fail(guest_mem_release(base, WINDOW_SPAN), EINVAL, "second release -> EINVAL");
 }
 

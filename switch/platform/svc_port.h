@@ -10,11 +10,14 @@
  * aligned by the caller.
  */
 struct svc_port {
-    int (*reserve_va)(void *want, size_t span, void **out_base); /* libnx bookkeeping */
+    /* want NULL: the port picks a base inside a legal region (runtime choice, see ADR 0002). */
+    int (*reserve_va)(void *want, size_t span, void **out_base);
     int (*release_va)(void *base, size_t span);
-    int (*map_pages)(void *address, size_t size);   /* svcMapPhysicalMemory */
-    int (*unmap_pages)(void *address, size_t size); /* svcUnmapPhysicalMemory */
+    int (*map_pages)(void *address, size_t size);   /* svcCreateCodeMemory + svcControlCodeMemory(MapOwner) */
+    int (*unmap_pages)(void *address, size_t size); /* svcControlCodeMemory(UnmapOwner) + svcCloseHandle */
     int (*set_rw)(void *address, size_t size);      /* svcSetMemoryPermission; only if the probe shows non-RW pages */
+    /* Optional (NULL = none needed): provides backing for at most pages 4 KiB pages. Called by bind. */
+    int (*prepare_backing)(size_t pages);
 };
 
 #endif

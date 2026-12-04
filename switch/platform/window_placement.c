@@ -59,3 +59,19 @@ int window_ranges_overlap(struct address_range first, struct address_range secon
         return 0;
     return 1;
 }
+
+enum window_placement_result window_placement_check_excluding(struct address_range window,
+                                                              struct address_range region,
+                                                              const struct address_range *excluded,
+                                                              size_t count)
+{
+    enum window_placement_result inside = window_placement_check(window, region);
+    if (inside != WINDOW_PLACEMENT_OK)
+        return inside;
+    if (count > 0 && excluded == NULL)
+        return WINDOW_PLACEMENT_OVERLAPS_EXCLUDED;
+    for (size_t index = 0; index < count; index++)
+        if (window_ranges_overlap(window, excluded[index]))
+            return WINDOW_PLACEMENT_OVERLAPS_EXCLUDED;
+    return WINDOW_PLACEMENT_OK;
+}

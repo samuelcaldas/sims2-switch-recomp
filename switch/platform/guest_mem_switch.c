@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../android/host/guest_mem.h"
+#include "guest_base.h"
 #include "page_pool.h"
 
 #define PAGE_SIZE_BYTES 4096u
@@ -20,6 +21,8 @@ struct backend_state {
 
 static struct backend_state state;
 
+uintptr_t g_void_guest_base;
+
 int guest_mem_switch_bind(const struct svc_port *port, size_t backing_pages)
 {
     if (port == NULL || backing_pages == 0)
@@ -29,6 +32,11 @@ int guest_mem_switch_bind(const struct svc_port *port, size_t backing_pages)
     page_pool *pool = page_pool_create(PAGE_SIZE_BYTES, backing_pages);
     if (pool == NULL)
         return -ENOMEM;
+    int prepared = port->prepare_backing ? port->prepare_backing(backing_pages) : 0;
+    if (prepared != 0) {
+        page_pool_destroy(pool);
+        return prepared;
+    }
     state.port = port;
     state.pool = pool;
     state.backing_pages = backing_pages;
@@ -75,6 +83,7 @@ void *guest_mem_reserve(void *want, size_t span)
         return errno = -result, NULL;
     state.reserved_base = base;
     state.reserved_span = span;
+    g_void_guest_base = (uintptr_t)base;
     return base;
 }
 
@@ -152,6 +161,7 @@ int guest_mem_release(void *addr, size_t size)
         return fail(-result);
     state.reserved_base = NULL;
     state.reserved_span = 0;
+    g_void_guest_base = 0;
     return 0;
 }
 
