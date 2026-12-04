@@ -13,6 +13,8 @@ MODULE = ROOT / "switch/runtime/switch_milestone.c"
 PLATFORM = ROOT / "switch/runtime/switch_platform.c"
 EXCEPTION = ROOT / "switch/runtime/switch_exception.c"
 PLATFORM_DEFINITIONS = ("void_android_game_exited", "s2r_vulkan_backend", "void_android_window_acquire",
+                        "void_android_window_current", "void_android_window_ack", "void_android_frame_presented",
+                        "void_android_renderer_failed", "switch_gles_report", "switch_gles_report_context",
                         "void_perf_hint_start", "void_perf_hint_report")
 
 
@@ -37,6 +39,12 @@ def check_platform_definitions():
         sys.exit("switch_platform.c does not define %s" % missing)
     if 'switch_milestone_stop("guest-exit"' not in text:
         sys.exit("void_android_game_exited must stop with guest-exit")
+    if 'switch_milestone_stop("renderer-failed"' not in text:
+        sys.exit("void_android_renderer_failed must stop with renderer-failed")
+    if "switch_milestone_first_present()" not in text:
+        sys.exit("void_android_frame_presented must print the first-present milestone")
+    if "nwindowGetDefault()" not in text:
+        sys.exit("the window seam must hand the renderer the default nwindow")
     if "Vulkan is not built for Switch" not in text:
         sys.exit("the Vulkan backend must fail with its note")
 

@@ -60,7 +60,11 @@ void void_android_frame_presented(void);
 void void_android_gpu_strings(const char *renderer, const char *version);
 static void release_window(void *window) { if (window) ANativeWindow_release(window); }
 #else
+#if VOID_PLATFORM_IS_SWITCH
+void void_android_frame_presented(void);   /* switch/runtime/switch_platform.c: the first-present milestone */
+#else
 void void_android_frame_presented(void) {}
+#endif
 static void release_window(void *window) { (void)window; }
 #endif
 __attribute__((weak)) void *void_android_window_current(uint32_t *serial, int wait) { (void)wait; *serial = 0; return NULL; }
