@@ -121,6 +121,9 @@ static void file_views(void)
         recommitted ? MEM8(view) : 0u, file_byte(fd));
     if (view) void_vm_unmap_file(view);
     close(fd);
+    expect("view of a closed file fails", !void_vm_map_file(fd, 0, FILE_SIZE, 0, 0));
+    uint32_t after = void_vm_alloc(0, FILE_SIZE, MEM_RESERVE_ | MEM_COMMIT_, PAGE_READWRITE_);
+    expect("range after a failed view is usable", after && !faults(after, 1) && void_vm_free(after, 0, MEM_RELEASE_));
 }
 
 static void heap_release(void)
