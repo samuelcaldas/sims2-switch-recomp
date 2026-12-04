@@ -1,0 +1,130 @@
+# 0004 Switch M3 host runtime facts
+
+Status: **spike record, not playable**. Date: 2026-12-04. Local only.
+Spec: [M3 host runtime design](../superpowers/specs/2026-12-04-switch-m3-host-runtime-design.md). Plan:
+[M3 host runtime plan](../superpowers/plans/2026-12-04-switch-m3-host-runtime.md).
+
+This ADR records the facts the M3 host runtime port relies on, with their evidence marks. It claims no
+hardware result, no rendering, audio, input or gameplay, and no emulator result yet. Marks:
+**VERIFIED-SRC** (read in repo or libnx source), **VERIFIED-MEASURED** (a command was run),
+**VERIFIED-RECON** (from the M3 compile recon: syntax-only `aarch64-none-elf-gcc -c` in the toolchain
+image, not re-run), **INFERRED** (reasoned, not checked), **UNVERIFIED** (must be checked before it is
+relied on). Rows marked EMULATOR-ONLY, when they exist, are emulator results, never hardware results.
+`tools/check_switch_m3_facts.py` checks the ADR keywords, the 28 fact rows and the source facts.
+
+## Fact table (spec findings 1-28)
+
+| # | Finding | Mark |
+|---|---|---|
+| 1 | Compile clean as-is (syntax-only, `-D__SWITCH__ -DVOID_GUEST_BASE_RUNTIME`): registry, dircache, script, input, strings, iostat, eh (with `-D_longjmp=longjmp`), guest_jmp, hud, main, crt_native, user32, sims2_fast, sims2_settings, sims2_touch, sims2_cheats, sims2_cs_drag, sims2_audio, sims2_castaway_audio, d3d9_atc/ff/filter/format/resource/shader/texel, d3dx9, sims2_bc1/normalmap/shaderasm/text/ui_quality, s2r_format, s2r_texcache, s2r_translate. `pe.c` compiles with `-isystem /opt/devkitpro/portlibs/switch/include` (zlib). All d3d9/s2r files need that include for `GLES3/gl32.h`. The recon compiles used `-w`, which hid warnings (implicit declarations among them); the plan's Task 6 sweep recompiles without `-w` and supersedes this row. Nothing was link-checked. | VERIFIED-RECON (compile-only, `-w`) |
+| 2 | Fail on missing POSIX/Linux/Android APIs that a header shim can supply: `sys/mman.h` (core, memory, zip_files, d3d9_texcache, s2r_shaderlib), `dlfcn.h` (core, threads, audio, d3d9_texcache, perf_hint), `sys/syscall.h` (zip_files, sims2_shims), `sys/prctl.h`, `sys/uio.h`/`pwritev` (readcache), `cpu_set_t`/`sched_*affinity` (readcache, threads, sims2_extender, d3d9_thread), `gettid` (threads, d3d9_device, d3d9_thread, s2r_gles), `clock_nanosleep` (system, d3d9_gl), `CLOCK_THREAD_CPUTIME_ID`/`CLOCK_PROCESS_CPUTIME_ID`, `pthread_getattr_np`, `getpriority`/`setpriority`, `mincore`, `timegm`, `sys/system_properties.h` (s2r_core, s2r_draw, s2r_gles, s2r_shaderlib), `android/native_window.h` (s2r_gles). | VERIFIED-RECON |
+| 3 | Fail on things a header shim cannot supply (need guarded edits): newlib `struct tm` has no `tm_gmtoff`/`tm_zone` (kernel32, sims2_shims); newlib `struct sigaction` has no `sa_sigaction`, no `SA_SIGINFO`, no `siginfo_t.si_addr`, no `ucontext.h` (core fault handler, threads crash handler and hold-sample profiler); `g_mem_base` static initializer is not constant under `-DVOID_GUEST_BASE_RUNTIME` (core.c:25); JNI exports need `jni.h` (`s2r_core`: also reproduced by the desktop-stand-in preprocess, finding 24; the `files.c` JNI section is INFERRED, the clean recon run did not reach it); `UTIME_OMIT`, `FNM_CASEFOLD`, `statvfs` (files); guarding of `sims2_settings` `system_properties` use is INFERRED from a clean `-w` compile. | VERIFIED-RECON (tm, sigaction, `g_mem_base`, `s2r_core`); INFERRED (`files.c` JNI, `sims2_settings`) |
+| 4 | Android-only, excluded on Switch: `android_main.c` (an empty TU without `VOID_ANDROID_APP`; JNI glue), `perf_hint.c`, `guest_mem_posix.c` (superseded by `guest_mem_switch`), the AAudio block of `audio.c` (compiled out without `VOID_ANDROID_APP`). `android/launcher/native/zipmount.c` is launcher code outside `host_sources()` and is excluded from M3 and from the sweep. | VERIFIED-RECON; VERIFIED-SRC (zipmount) |
+| 5 | Not covered by the recon: host `com.c`, `dinput8.c`, `sims2_patches.c`, `sims2_rgb24.c`, `sims2_loading.c`, `sims2_previews.c`, `sims2_tooltip.c`, `sims2_resource.c`, `sims2_safe_quit.c`, `sims2_castaway_lifetime.c`; render `s2r_ff.c`, `s2r_filter.c`, `s2r_present.c`, `s2r_process.c`, `s2r_uifilter.c`; the MojoShader sources; `render_builtins()` output `s2r_builtins.inc`. Linking was not attempted by the recon. | VERIFIED-SRC (file list); UNVERIFIED (compile) |
+| 6 | The Android build compiles **patched** generated sources: `override_source()` renames every `NATIVE_OVERRIDES` function to `<name>_lifted`, routes dispatch entry `0xA09AC040` to `sims2_resource_enumerate`, and applies extender, safe-quit and other patches that call `s2_*` host functions. `crt_native.c` defines `sub_A08264A0` and calls `sub_A08264A0_lifted`. The M2 Switch build compiles the raw sources, so linking the host would give duplicate and undefined symbols. `tools/build_desktop.py` reuses the same pipeline (`import build_android as B`, `B.override_source(origin, local_xmm=True)`, `B.resource_enumeration_source`, `B.render_builtins`) without the NDK. | VERIFIED-SRC; link failure INFERRED |
+| 7 | `override_source()` reads the lifted image (`generated/input/Sims2EP9.exe`) for direct jump tables and checks it against `report.json`; it writes patched copies under `B.OUT/patched`. The image path is `B.ROOT / MODULE_IMAGES[...]` and the extra include flag is `source.parent.relative_to(B.ROOT)`, so the patch step must run with `B.ROOT` at the main checkout (where `generated/` lives) and `B.OUT` in the worktree; the resulting `-Igenerated/<module>` flag then resolves inside docker against the `/src/generated` mount. | VERIFIED-SRC; VERIFIED-MEASURED (finding 23, one file); INFERRED (docker `-Igenerated/<module>` resolution, checked on one file in plan Task 11a) |
+| 8 | Boot sequence (`android/host/main.c` `void_game_main`): fault handlers, log open, extender init, `void_stat_start`, `void_guest_reserve`, `void_threads_init`, `void_dispatch_init`, `void_files_init(game, data)`, overlay, shader folder, registry, settings, language and registry seed, `void_modules_init("<game>/EP9/TSBin")`, `void_machine_enter`, then `void_call_guest(entry)` where `entry = base + AddressOfEntryPoint`. The same file defines `main()` under `#ifndef VOID_ANDROID_APP`. | VERIFIED-SRC |
+| 9 | `pe.c` maps `Sims2EP9.exe` and `ijl15.dll` from `<image_dir>/<file>` (or an overlay path), and refuses an image whose size and CRC differ (`18662744` B, `0x503BF839`; `352256` B, `0x63A7E008`). Imports without a host shim become thunks that log `[void] unimplemented import <dll!name> called from <va>` and call `void_lift_trap`. | VERIFIED-SRC |
+| 10 | `void_log` writes to stderr and a log file only (plus the Android log on Android). On Switch neither reaches the runner. | VERIFIED-SRC |
+| 11 | The fault handler in `core.c` is diagnostic only: it logs the fault, dumps state and re-raises; it never resumes. Startup does not depend on SIGSEGV recovery (no guard-page growth, no lazy commit in the handler). | VERIFIED-SRC (handler); INFERRED (no other dependency) |
+| 12 | `memory.c` uses `guest_mem_commit` both to commit and to change protection of already committed pages (`guest_protect`), maps execute protections to read (`host_prot`), and `PAGE_GUARD` to none. The Switch backend's `guest_mem_commit` books pages in the pool and fails for pages already committed, so re-protection would fail; `guest_mem_map_file` returns `ENOTSUP`. | VERIFIED-SRC |
+| 13 | The Switch backing creates **one code-memory object and one kernel handle per 4 KiB page** (`svc_port_libnx.c` `map_one_page`). `Sims2EP9.exe` alone is about 4,556 pages. Horizon's per-process handle table limit is UNVERIFIED (commonly cited as 1024 entries: INFERRED). This is the first runtime blocker. | VERIFIED-SRC (per page); UNVERIFIED (limit) |
+| 14 | `void_guest_reserve` passes `VOID_GUEST_BASE` as `want`; under `-DVOID_GUEST_BASE_RUNTIME` that is `g_void_guest_base`, which is 0 before the reservation, so the Switch port chooses the base. | VERIFIED-SRC (code); INFERRED (runtime behaviour) |
+| 15 | libnx's default `__appInit` mounts the SD card (`fsdevMountSdmc()`, `nx/source/runtime/init.c:144`); `__libnx_exception_handler` is a weak hook; `threadCreate(Thread*, ThreadFunc, void*, void *stack_mem, size_t stack_sz, int prio, int cpuid)`. | VERIFIED-SRC (pinned libnx) |
+| 16 | The toolchain image ships `libEGL.a`, `libglapi.a`, `libGLESv2.a`, `libdrm_nouveau.a` and `libz.a` under `/opt/devkitpro/portlibs/switch/lib`, and the GLES3/EGL/KHR/zlib headers. | VERIFIED-MEASURED (`ls` in the image) |
+| 17 | In the worktree `reference/mojoshader`, `reference/dlmalloc` and `reference/libnx` are initialised at their pinned revisions; `memory.c`/`host.h` include dlmalloc. Whether the MojoShader port patch (`patches/mojoshader.patch`) is applied in the worktree copy is UNVERIFIED. | VERIFIED-MEASURED (`git submodule status`); UNVERIFIED (patch) |
+| 18 | Ryujinx maps the guest SD card to `<root-data-dir>/sdcard`; the runner uses `--root-data-dir /tmp/ryu`. | INFERRED (to be probed, plan Task 2) |
+| 19 | Nothing in `android/host` names WinMain; the well-defined, evidence-based marker is the host's call of the PE entry point (the CRT startup). A WinMain marker needs its VA derived from evidence. | VERIFIED-SRC (grep) |
+| 20 | Host flags on Android: `-O2 -std=gnu11 -Wall -DRECOMP_TRACE -Iandroid/runtime -Iandroid/host` plus `-femulated-tls`; generated flags have no `RECOMP_TRACE`. Switch uses `-mtp=soft`; TLS behaviour of host code on libnx threads is UNVERIFIED. | VERIFIED-SRC (flags); UNVERIFIED (TLS) |
+| 21 | Guest CreateThread runs host threads with a 32 MiB stack (`threads.c` `HOST_STACK_SIZE`, `pthread_attr_setstacksize`); the Android game thread uses 64 MiB. Whether libnx newlib `pthread_attr_setstacksize` honours these sizes is UNVERIFIED. | VERIFIED-SRC (sizes); UNVERIFIED (libnx) |
+| 22 | `memory.c` on `__aarch64__`: `recomp_types.h:53-59` sets `VOID_GUEST_SEGMENTED 0`. The raw `mmap(PROT_NONE)` in `host_map_new` (`memory.c:119-123`) and the raw `mprotect`/`madvise`/`munmap`/`mmap(MAP_FIXED)` helpers (`memory.c:241-271`, between `GUEST_MEM_SEGMENTED_BEGIN` and `END`) sit inside `#if VOID_GUEST_SEGMENTED`; the non-segmented block (`memory.c:272-313`) calls only `guest_mem_*`, so on Switch (aarch64) the raw calls are not compiled. Preprocessing `memory.c` here with `-DVOID_DESKTOP_TEST` (x86_64, also segmented 0) leaves only libc `extern` declarations of `mmap`, `munmap`, `mprotect`, `madvise` and no call. Outside `memory.c`, `MAP_FIXED` appears only in `guest_mem_posix.c` (excluded on Switch) and `android/unpack/unpack.c` (not a host source). | VERIFIED-SRC; VERIFIED-MEASURED (desktop-stand-in preprocess); the Switch-toolchain preprocess is NOT RUN until plan Task 4 |
+| 23 | Early feasibility, measured on this host: `import build_android` works without `pefile`; with `B.ROOT` and `B.GENERATED` set to the main checkout and `B.OUT` to a `/tmp` directory, `generated_sources()` returns 445 files, `override_source(sources[0], local_xmm=True)` returns `(<OUT>/patched/sims2-x86/sims2_A0000000.c, ['-Igenerated/sims2-x86'])`, and `render_builtins()` runs without glslang. `render_builtins()` writes under the module constant `RENDER_GEN`, computed at import from the worktree root (`build/arm64/gen`, git-ignored), not under `B.OUT`: Switch tools must also set `B.RENDER_GEN`. Not measured: `resource_enumeration_source`, the other 444 files, docker include resolution, `build_desktop.py`'s unrelated failure. | VERIFIED-MEASURED (partial) |
+| 24 | Identity preprocess probe: `cc -E -P -DVOID_DESKTOP_TEST -D_GNU_SOURCE -Itools/desktop/include -Iandroid/runtime -Iandroid/host -Iandroid/render -Ireference/mojoshader <file>` exits 0, with no stub headers, for `android/host/{core,threads,main,files,audio,kernel32,sims2_shims,pe}.c` and `android/render/s2r_gles.c`, and fails for `android/render/s2r_core.c` on `jni.h`. This is a different model from `check_platform_guards.py --base` (the sot says its identity checks are SKIPPED on plain Linux: it models `__aarch64__` without desktop stubs). `VOID_PLATFORM_IS_SWITCH` is 0 under `VOID_DESKTOP_TEST`, so the check proves only that Switch guards are inert for that configuration. | VERIFIED-MEASURED |
+| 25 | libnx `threadCreate` with `stack_mem == NULL` allocates stack, TLS and reent with `__libnx_aligned_alloc(0x1000, stack_sz + tls_sz + reent_sz)` and returns OutOfMemory if that fails; `stack_sz` must be a multiple of 0x1000 (`reference/libnx/nx/source/kernel/thread.c:88-125`). A 64 MiB game stack therefore comes from the process heap; the heap size available in title takeover is UNVERIFIED. | VERIFIED-SRC; UNVERIFIED (heap capacity) |
+| 26 | Link-time unknowns a syntax-only compile cannot show: `pthread_setname_np` (`audio.c:853`, `d3d9_thread.c:207`, `registry.c:159`, `iostat.c:181`), `pthread_getcpuclockid` (`iostat.c:60`), `pthread_attr_setstacksize` (`threads.c:1745`, `system.c:283`). Whether libnx newlib provides them is UNVERIFIED until the probe (Task 3) and the link (Task 14a). | VERIFIED-SRC (call sites); UNVERIFIED (availability) |
+| 27 | Host file code (`files.c`, registry, settings, log open, dircache, `opendir`/`realpath`/`getcwd`/`access`, relative joins) was never exercised with a device-prefixed path such as `sdmc:/switch/...`, which is what the NRO entry hands to `void_game_main`. | UNVERIFIED (Task 3 probe, Task 12b host test) |
+| 28 | `d3d9_texcache.c:88` maps a file with `PROT_READ, MAP_SHARED`; `s2r_shaderlib.c:162` uses `PROT_READ, MAP_PRIVATE`; `zip_files.c:168` creates a file with `syscall(__NR_memfd_create, ...)`. A shim that rejects every `MAP_SHARED` breaks the first; a missing `__NR_memfd_create` breaks the third. | VERIFIED-SRC |
+
+## Unverified before M3 is reached
+
+| Finding | Settled by | Status |
+|---|---|---|
+| 13 (handle limit, per-chunk handles) | Tasks 3, 5 | NOT RUN |
+| 17 (MojoShader patch applied in worktree copy) | Task 6 | NOT RUN |
+| 18 (Ryujinx SD card path) | Task 3 | NOT RUN |
+| 20 and 21 (TLS on libnx threads, pthread stack sizes) | Tasks 3, 15 | NOT RUN |
+| 25 (64 MiB game-thread stack from the libnx heap) | Tasks 3, 13, 15 | NOT RUN |
+| 26 (`pthread_setname_np`, `pthread_getcpuclockid`, `pthread_attr_setstacksize` at link) | Tasks 3, 14a | NOT RUN |
+| 27 (device-prefixed `sdmc:` paths in host file code) | Tasks 3, 12b | NOT RUN |
+| 5 (compile of files the recon did not cover) | Tasks 6-10 | NOT RUN |
+
+M3 is never declared reached while any row here, or any probe or gate row below, is NOT RUN.
+
+## Contract conformance
+
+The Switch backing uses fixed 2 MiB chunks (one code-memory object and one kernel handle per chunk),
+with pages tracked inside the chunk. A chunk is mapped on the first commit of any of its pages and
+unmapped when its last committed page is decommitted. Newly committed pages are zero-filled by the
+backend's memset; re-committing a committed page preserves contents (finding 12).
+
+Deviation: decommit and reset return memory to the host only at chunk granularity. `guest_mem.h`
+decommit does not promise memory return, but reset does ("return their memory to the host"). This
+chunk-granular reset is a written contract deviation. Owner approval: **PENDING OWNER**. M3 is not
+declared a pass without that approval (same rule as the M2 fallback).
+
+## Early feasibility
+
+Task 0 probes, run 2026-12-04 on base eb2fd61, nothing committed. Mark: VERIFIED-MEASURED.
+
+- `cd tools && python3 -c "import build_android as B; ..."`: import works without `pefile`;
+  `B.ROOT` is the worktree root, `B.OUT` is `<worktree>/build/arm64`, `len(B.host_sources())` is 62.
+- With `B.ROOT`/`B.GENERATED` at the main checkout, `B.OUT` and `B.RENDER_GEN` under `/tmp/switch-m3-feas`:
+  `generated_sources()` returned 445; `override_source(sources[0], local_xmm=True)` returned
+  `/tmp/switch-m3-feas/patched/sims2-x86/sims2_A0000000.c` with `['-Igenerated/sims2-x86']`;
+  `render_builtins()` wrote `/tmp/switch-m3-feas/gen/s2r_builtins.inc`.
+- `resource_enumeration_source(local_xmm=True)` returned
+  `/tmp/switch-m3-feas/native-generated/sims2_resource_enum.c` (flags were not recorded).
+- Identity preprocess (`cc -E -P -DVOID_DESKTOP_TEST -D_GNU_SOURCE -Itools/desktop/include
+  -Iandroid/runtime -Iandroid/host -Iandroid/render -Ireference/mojoshader <file>`): exit 0 for
+  `android/host/{core,threads,main,files,audio,kernel32,sims2_shims,pe}.c` and
+  `android/render/s2r_gles.c`; exit 1 for `android/render/s2r_core.c` (`jni.h` missing).
+  Only a benign `_GNU_SOURCE redefined` warning appears for host files.
+- No owner input was needed; Tasks 6 and 11a may start.
+
+## Compile sweep
+
+NOT RUN (Tasks 6-10 fill this section).
+
+## Semantic decisions
+
+NOT RUN (Tasks 8a-8c fill this section).
+
+## Memory budget
+
+| Item | Size | Mark |
+|---|---|---|
+| Emulator process budget | about 3.2 GiB | VERIFIED-MEASURED in M2 (ADR 0002), emulator only |
+| Code (M2 NRO 131 MB; M3 adds the host objects) | at least 131 MB | VERIFIED-MEASURED (M2); M3 size UNVERIFIED until Task 14b |
+| Guest window backing pool | 768 MiB = 384 chunks of 2 MiB | design constants; sufficiency UNVERIFIED |
+| Game thread stack (libnx heap, finding 25) | 64 MiB | VERIFIED-SRC (size); fit UNVERIFIED |
+| Guest threads (`HOST_STACK_SIZE`, newlib pthread) | 32 MiB each | VERIFIED-SRC (size); count unknown |
+| Host heap (dlmalloc, zip, texture and shader copies, shim mappings) | unknown | UNVERIFIED |
+
+The handle budget derives from the pool (`SWITCH_BACKING_POOL_BYTES / SWITCH_CHUNK_BYTES`, 384). Peak
+live chunks per gate row: NOT RUN (Task 5 and Task 15 fill this section).
+
+## Generated build
+
+NOT RUN (Tasks 11a, 11b fill this section).
+
+## Link results
+
+NOT RUN (Tasks 14a, 14b fill this section).
+
+## Probe results (EMULATOR-ONLY)
+
+NOT RUN (Task 3 fills this section). Results here are emulator results, never hardware results.
+
+## Emulator results (EMULATOR-ONLY)
+
+NOT RUN (Task 15 fills this section). Results here are emulator results, never hardware results.
