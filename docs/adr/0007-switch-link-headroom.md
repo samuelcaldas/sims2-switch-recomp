@@ -28,6 +28,10 @@ which is `3.27 MiB` past the 128 MiB boundary (`headroom_mib = -3.27 MiB`).
 | --- | --- | --- | --- | --- | --- |
 | Baseline (`main` @ `2ee30a2`) | 137,646,704 | 131.27 | -3.27 | 146,880,709 | `18ae5f086d860c2a536f3d0191f9aa51c6c223d841aa004ff1ccaf551a038296` |
 | `+ -Wl,--gc-sections` | 137,646,704 | 131.27 | -3.27 | 146,880,709 | `18ae5f086d860c2a536f3d0191f9aa51c6c223d841aa004ff1ccaf551a038296` |
+| Baseline (`main` @ `b8fce66`, audio+input+INI) | 137,669,168 | 131.29 | -3.29 | 146,913,477 | `24f4cb53dc033f680072304a08da535657c1a9f84c2035eb0d8b498869e717f5` |
+| Synth `+4 MiB` `.text` (NOPs, `-u`) | ~141,863,472 | ~135.29 | ~-7.29 | 151,107,781 | `b8b3e769192b4e7ce4a7eeeed704a225bf4d871360e68adc0c84604662981d72` |
+| Synth `+8 MiB` `.text` (NOPs, `-u`) | ~146,057,776 | ~139.29 | ~-11.29 | 155,302,085 | `e469c344c9a7337b8d2615b4d2f0c632868a0fc0f4622f4c54499f0611d3d944` |
+| Synth `+16 MiB` `.text` (NOPs, `-u`) | ~154,446,384 | ~147.29 | ~-19.29 | 163,690,693 | `ebd8c8a4cebb8232ab8004b94a38f2e47f22a4e43f1a8057de872d8d750a3539` |
 
 ## What the metric means (corrected 2026-12-04)
 "Headroom" here is `128 MiB - .text size`, an informational distance, **not** the real overflow limit. The M3 link already has `.text` past
