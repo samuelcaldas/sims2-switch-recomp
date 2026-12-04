@@ -22,6 +22,7 @@ EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
 endif
+.DEFAULT_GOAL := all
 include app.mk
 OBJECTS    := $(patsubst $(SOURCE_DIR)/%.c,$(OBJECT_DIR)/%.o,$(SOURCES)) \
               $(patsubst %.c,$(OBJECT_DIR)/%.o,$(notdir $(EXTRA_SOURCES)))
