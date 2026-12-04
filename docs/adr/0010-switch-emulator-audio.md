@@ -69,3 +69,10 @@
 - `SIMS2_SWITCH_AUDIO_DONE`
 - Under `Dummy`, `audoutInitialize()`, `audoutStartAudioOut()`, and `audoutPlayBuffer()` all return `0x0`.
 - Re-testing Option 2 (`SDL_AUDIODRIVER=disk` + `SDL_DISKAUDIOFILE=/tmp/audio.raw`) with this `probe_audio.nro` still returned `NO_AUDIO_RAW`.
+
+### Option 1 Prototype (`docker/switch-emulator-audio-test/Dockerfile`, `sims2-switch-emulator-audio-test:latest`)
+- **Command (`--network none`):** `pulseaudio -D --exit-idle-time=-1`, `pactl load-module module-null-sink sink_name=ryujinx_null`, `PULSE_SINK=ryujinx_null`, `parec --format=s16le --rate=48000 --channels=2 -d ryujinx_null.monitor > /out/audio.raw &`, `timeout 10 /opt/ryujinx/Ryujinx /nro/probe_audio.nro`.
+- **Observed Output:**
+  - `00:00:00.170 |I| Configuration LogValueChange: AudioBackend set to: SDL2` (no fallback to `SoundIo`, `OpenAl`, or `Dummy`).
+  - `raw_bytes=0 total_samples=0 nonzero_samples=0 nonzero_pct=0.00%`.
+- **Status:** Remains **Proposed** (Ryujinx stopped falling back to `Dummy`, but `parec` captured 0 bytes).
