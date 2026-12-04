@@ -64,11 +64,20 @@ class PackageSwitchSdcardTest(unittest.TestCase):
         self.assertNotIn("[paths]", staged)
 
     def test_game_zip_goes_beside_the_ini_not_into_game_dir(self):
+        import hashlib, json
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             archive = tmp_path / "The-Sims-2-apkvision.zip"
-            archive.write_bytes(b"PK")
-            base = self.stage(tmp_path, "--game-zip", str(archive), "--include-private")
+            self._make_stored_zip(archive, b"E", b"D")
+            hashes_file = tmp_path / "hashes.json"
+            hashes_file.write_text(json.dumps({
+                "EP9/TSBin/Sims2EP9.exe": hashlib.sha256(b"E").hexdigest(),
+                "EP9/TSBin/ijl15.dll": hashlib.sha256(b"D").hexdigest(),
+            }), encoding="utf-8")
+            base = self.stage(
+                tmp_path, "--game-zip", str(archive), "--include-private",
+                "--expected-hashes", str(hashes_file),
+            )
             self.assertTrue((base / "game.zip").is_file())
             self.assertFalse((base / "game" / archive.name).exists())
 
@@ -77,6 +86,79 @@ class PackageSwitchSdcardTest(unittest.TestCase):
             readme = (self.stage(Path(tmp)) / "README.txt").read_text()
         self.assertIn("game/game.zmi", readme)
         self.assertIn("sims2-status.txt", readme)
+
+    def _make_stored_zip(self, path: Path, exe_bytes: bytes = b"EXE", dll_bytes: bytes = b"DLL"):
+        import zipfile
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("EP9/TSBin/Sims2EP9.exe", exe_bytes)
+            zf.writestr("EP9/TSBin/ijl15.dll", dll_bytes)
+            zf.writestr("EP9/TSData/Res/extra.txt", b"ignored")
+
+    def test_private_zip_builds_zmi_extracts_binaries_and_excludes_zip_from_manifest(self):
+        import hashlib, json
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            archive = tmp_path / "game.zip"
+            self._make_stored_zip(archive, b"EXE_DATA", b"DLL_DATA")
+            hashes = {
+                "EP9/TSBin/Sims2EP9.exe": hashlib.sha256(b"EXE_DATA").hexdigest(),
+                "EP9/TSBin/ijl15.dll": hashlib.sha256(b"DLL_DATA").hexdigest(),
+            }
+            hashes_file = tmp_path / "hashes.json"
+            hashes_file.write_text(json.dumps(hashes), encoding="utf-8")
+            base = self.stage(
+                tmp_path, "--game-zip", str(archive), "--include-private",
+                "--expected-hashes", str(hashes_file),
+            )
+            self.assertTrue((base / "game" / "game.zmi").is_file())
+            self.assertEqual((base / "game" / "EP9" / "TSBin" / "Sims2EP9.exe").read_bytes(), b"EXE_DATA")
+            self.assertEqual((base / "game" / "EP9" / "TSBin" / "ijl15.dll").read_bytes(), b"DLL_DATA")
+            self.assertFalse((base / "game" / "EP9" / "TSData").exists())
+            manifest = (base / "MANIFEST.sha256").read_text(encoding="utf-8")
+            self.assertIn("game.zip excluded", manifest)
+            self.assertNotIn("  game.zip\n", manifest)
+
+    def test_private_zip_hash_mismatch_fails_loudly(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            nro = tmp_path / "dummy.nro"
+            nro.write_bytes(b"NRO0")
+            archive = tmp_path / "game.zip"
+            self._make_stored_zip(archive)
+            hashes_file = tmp_path / "hashes.json"
+            hashes_file.write_text(json.dumps({
+                "EP9/TSBin/Sims2EP9.exe": "0" * 64,
+                "EP9/TSBin/ijl15.dll": "0" * 64,
+            }), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--nro", str(nro), "--out", str(tmp_path / "stage"),
+                 "--game-zip", str(archive), "--include-private", "--expected-hashes", str(hashes_file)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("SHA-256 mismatch", proc.stderr)
+            leftovers = list((tmp_path / "stage").rglob("Sims2EP9.exe"))
+            self.assertEqual(leftovers, [], "a binary that failed verification was left on the staged card")
+            self.assertTrue(archive.exists(), "the source zip must not be moved when verification fails")
+
+    def test_move_zip_removes_source_on_same_filesystem(self):
+        import hashlib, json
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            archive = tmp_path / "game.zip"
+            self._make_stored_zip(archive, b"E", b"D")
+            hashes_file = tmp_path / "hashes.json"
+            hashes_file.write_text(json.dumps({
+                "EP9/TSBin/Sims2EP9.exe": hashlib.sha256(b"E").hexdigest(),
+                "EP9/TSBin/ijl15.dll": hashlib.sha256(b"D").hexdigest(),
+            }), encoding="utf-8")
+            base = self.stage(
+                tmp_path, "--game-zip", str(archive), "--include-private",
+                "--move-zip", "--expected-hashes", str(hashes_file),
+            )
+            self.assertTrue((base / "game.zip").is_file())
+            self.assertFalse(archive.exists())
 
 
 if __name__ == "__main__":
