@@ -112,3 +112,9 @@ is consistent with findings 7 and 9 being a problem in this configuration (36-bi
 for a hbloader-style NRO), but the result code meaning was not decoded here and real hardware may
 differ. Findings 4, 7, 9 stay UNVERIFIED for hardware (Task 13). Finding 10 (zero-on-remap,
 default permission) was not probed: no page was successfully mapped.
+
+## Task 7 compile check
+
+`switch/platform/svc_port_libnx.c`, `guest_mem_switch.c`, `page_pool.c` and `window_placement.c` compile
+with `-Wall -Werror` under devkitA64 (`tools/check_switch_m2_compile.py`). Compiler line:
+`aarch64-none-elf-gcc (devkitA64) 15.2.0`. Compile-only: nothing linked or run on Horizon.
