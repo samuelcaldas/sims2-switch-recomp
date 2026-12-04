@@ -24,4 +24,8 @@ struct svc_port {
     void (*log_line)(const char *line);
 };
 
+typedef void (*svc_marker_sink_fn)(const char *line);
+void svc_port_set_marker_sink(svc_marker_sink_fn fn);
+void svc_port_emit_marker(const char *line);
+
 #endif

@@ -285,3 +285,16 @@ const struct svc_port *svc_port_libnx(void)
 {
     return &libnx_port;
 }
+
+static svc_marker_sink_fn g_marker_sink = NULL;
+
+void svc_port_set_marker_sink(svc_marker_sink_fn fn)
+{
+    g_marker_sink = fn;
+}
+
+void svc_port_emit_marker(const char *line)
+{
+    if (g_marker_sink && line)
+        g_marker_sink(line);
+}

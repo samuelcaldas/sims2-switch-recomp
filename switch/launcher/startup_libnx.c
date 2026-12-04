@@ -6,8 +6,14 @@
 #include "file_system_posix.h"
 #include "startup_libnx.h"
 #include "status_report.h"
+#include "svc_port.h"
 
 static struct file_log g_file_log;
+
+static void mirror_marker(const char *line)
+{
+    file_log_write(&g_file_log, line);
+}
 
 static void emit(const char *line)
 {
@@ -69,8 +75,10 @@ bool launcher_startup(struct launcher_config *config)
     struct file_system files = file_system_posix_table(&posix);
     bool ready = launcher_prepare(&files, LAUNCHER_GAME_ROOT, LAUNCHER_GAME_ARCHIVE,
                                  LAUNCHER_GAME_INDEX, &result);
-    if (result.config.log)
-        (void)file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH);
+    if (result.config.log) {
+        if (file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH) == 0)
+            svc_port_set_marker_sink(mirror_marker);
+    }
     report_configuration(&result);
     if (!ready) {
         bool ok = startup_failed(&files, &result);
