@@ -16,16 +16,26 @@ INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "adr/0006-switch-audio-facts.md",
                   "sot/switch-java-port-map.md#runtime-input-probe-and-replay",
                   "2026-12-04-switch-m2-spike.md", "2026-12-04-switch-m2-spike-design.md",
-                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md")
+                  "2026-12-04-switch-m3-host-runtime.md",
+                  "2026-12-04-switch-m3-host-runtime-design.md",
+                  "sot/switch-java-port-rules.md", "sot/switch-java-port-map.md", "sot/test-queue.md")
 ADR_INDEX = ROOT / "docs" / "adr" / "README.md"
-ADR_INDEX_REQUIRED = ("0002-switch-m2-window-facts.md", "0003-switch-m2-hardware-gate.md")
+ADR_INDEX_REQUIRED = ("0002-switch-m2-window-facts.md", "0003-switch-m2-hardware-gate.md",
+                      "0004-switch-m3-host-runtime-facts.md")
 SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
                 "NOT verified", "third-party",
                 # Android-visible behaviour change from routing memory.c through guest_mem.
                 "MEM_DECOMMIT of a mapped file view", "ERROR_INVALID_ADDRESS",
                 "heap page release is unchanged",
                 # M2 spike status labels.
-                "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER")
+                "M2 spike, not playable", "EMULATOR-ONLY", "PENDING OWNER",
+                # M3 status labels.
+                "M3 spike, not playable", "--sdmc", "chunk", "Android NDK identity: NOT RUN",
+                # Test queue pointer and daemon start command.
+                "test-queue.md", "tools/tq.py ensure-daemon")
+# Phrases that were true before M3 and must not survive in the source of truth.
+SOT_FORBIDDEN = ("NOT RUN (owner keys not supplied)", "is not a runnable image",
+                 "one handle per page", "no Switch backend yet", "not yet wired to libnx")
 
 
 def read_required(path):
@@ -36,6 +46,11 @@ def read_required(path):
 def assert_contains(text, needles, label):
     missing = [needle for needle in needles if needle not in text]
     assert not missing, "%s lacks: %s" % (label, ", ".join(missing))
+
+
+def assert_lacks(text, phrases, label):
+    stale = [phrase for phrase in phrases if phrase in text]
+    assert not stale, "%s still contains stale text: %s" % (label, ", ".join(stale))
 
 
 def assert_links_resolve(path, text):
@@ -58,6 +73,7 @@ def main():
     assert_links_resolve(ADR_INDEX, adr_index)
     source = read_required(SOURCE_OF_TRUTH)
     assert_contains(source, SOT_REQUIRED, "docs/sot/switch.md")
+    assert_lacks(source, SOT_FORBIDDEN, "docs/sot/switch.md")
     assert_links_resolve(SOURCE_OF_TRUTH, source)
     print("switch docs OK")
 

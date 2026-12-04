@@ -167,10 +167,18 @@ int s2_zip_copy(const zm_entry *e, const char *host)
 
 int s2_zip_memory_fd(const zm_entry *e)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    /* No memfd on Horizon. Later milestones that need zip views must read into heap memory with pread. */
+    (void)e;
+    void_log("[void] zip view unavailable on Switch");
+    errno = ENOSYS;
+    return -1;
+#else
     int fd = (int)syscall(__NR_memfd_create, "sims2-zip-view", MFD_CLOEXEC);
     if (fd < 0) return -1;
     if (copy_to_fd(e, fd) || lseek(fd, 0, SEEK_SET) < 0) { close(fd); return -1; }
     return fd;
+#endif
 }
 
 uint8_t *s2_read_file(const char *host, size_t *size)

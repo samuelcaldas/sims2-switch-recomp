@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = ROOT / 'switch/platform'
 SOURCES = (ROOT / 'android/tools/guest_mem_switch_check.c',
-           PLATFORM / 'guest_mem_switch.c', PLATFORM / 'page_pool.c')
+           PLATFORM / 'guest_mem_switch.c', PLATFORM / 'page_pool.c', PLATFORM / 'page_bitmap.c')
 SUCCESS_TEXT = 'guest_mem_switch checks passed'
 
 

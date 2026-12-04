@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND = (ROOT / 'switch/platform/guest_mem_switch.c', ROOT / 'switch/platform/page_pool.c')
+BACKEND = (ROOT / 'switch/platform/guest_mem_switch.c', ROOT / 'switch/platform/page_pool.c', ROOT / 'switch/platform/page_bitmap.c')
 TESTS = ((ROOT / 'android/tools/window_checksum_check.c', BACKEND, 'window_checksum checks passed'),
          (ROOT / 'android/tools/window_selftest_check.c', BACKEND, 'window_selftest checks passed'))
 SELFTEST = ROOT / 'switch/src/window_selftest.c'

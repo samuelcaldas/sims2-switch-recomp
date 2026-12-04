@@ -1,0 +1,6 @@
+{
+  "tq": "1.0.0",
+  "result_schema": "1",
+  "parsers": {"check": "1", "check_all": "1", "build": "1", "emulator_milestones": "1", "docs_check": "1"},
+  "external_tools": {"python3": "3", "docker": "cli", "git": "cli"}
+}

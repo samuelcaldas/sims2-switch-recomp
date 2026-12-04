@@ -1,0 +1,95 @@
+/* M3 NRO entry (spike, not playable): runs the lifted game on a 64 MiB game thread. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <switch.h>
+
+#include "../../platform/backing_config.h"
+#include "../../platform/guest_mem_switch.h"
+#include "../../platform/svc_port_libnx.h"
+#include "../../runtime/switch_milestone.h"
+#include "../../runtime/switch_trace.h"
+#include "../../runtime/switch_zip_env.h"
+#include "../../src/heartbeat.h"
+#include "m3_boot.h"
+
+#define POOL_PAGES (SWITCH_BACKING_POOL_BYTES / 4096u)
+#define GAME_THREAD_PRIORITY 0x2C
+#define GAME_THREAD_CORE (-2)
+#define LINE_CAPACITY 96
+
+int void_game_main(const char *game, const char *data, const char *images, int selftest);
+
+/* Debug output only: no console, the renderer owns the default window. */
+static void emit_debug_line(const char *line)
+{
+    svcOutputDebugString(line, strlen(line));
+}
+
+static int bind_memory(void)
+{
+    return guest_mem_switch_bind(svc_port_libnx(), POOL_PAGES);
+}
+
+static void game_thread_body(void *context)
+{
+    char line[LINE_CAPACITY];
+    snprintf(line, sizeof line, "SIMS2_SWITCH_GAME_THREAD stack_sz=%zu", (size_t)threadGetSelf()->stack_sz);
+    emit_debug_line(line);
+    m3_boot_game_entry(context);
+}
+
+static int start_game_thread(void (*entry)(void *), void *arg, size_t stack_bytes)
+{
+    static Thread game_thread;
+    (void)entry;
+    Result created = threadCreate(&game_thread, game_thread_body, arg, NULL, stack_bytes,
+                                  GAME_THREAD_PRIORITY, GAME_THREAD_CORE);
+    if (R_FAILED(created))
+        return -ENOMEM;
+    Result started = threadStart(&game_thread);
+    return R_FAILED(started) ? -EIO : 0;
+}
+
+static void sleep_milliseconds(uint32_t milliseconds)
+{
+    svcSleepThread((int64_t)milliseconds * 1000000);
+}
+
+static void observe_guest_mem(const char *point, long long first, long long second)
+{
+    switch_trace(point, "first=%lld second=%lld", first, second);
+}
+
+static void heartbeat_with_backing(const char *line)
+{
+    struct backing_stats stats = {0, 0};
+    char text[LINE_CAPACITY];
+    emit_debug_line(line);
+    if (switch_trace_progress(text, sizeof text) > 0)
+        emit_debug_line(text);
+    guest_mem_switch_stats(&stats);
+    snprintf(text, sizeof text, "SIMS2_SWITCH_BACKING live=%zu peak=%zu", stats.live_chunks, stats.peak_chunks);
+    emit_debug_line(text);
+}
+
+static void run_heartbeat(void)
+{
+    struct heartbeat_deps heartbeat = {sleep_milliseconds, heartbeat_with_backing};
+    heartbeat_run(&heartbeat, UINT32_MAX);
+}
+
+int main(void)
+{
+    static const struct milestone_sink sink = {emit_debug_line};
+    switch_milestone_bind(&sink);
+    switch_trace_bind(&sink);
+    guest_mem_switch_set_observer(observe_guest_mem);
+    svc_port_libnx_set_log(emit_debug_line);
+    switch_install_exception_hook();
+    switch_zip_env_prepare(open(M3_GAME_ZIP, O_RDONLY), M3_GAME_ZIP_INDEX, emit_debug_line);
+    struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
+    m3_boot_run(&deps);
+    return 0;
+}

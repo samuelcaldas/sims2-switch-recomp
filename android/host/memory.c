@@ -8,6 +8,9 @@
 #define VOID_MEM_DIAG_IMPL 1
 #include "host.h"
 #include "guest_mem.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "switch_hooks.h"
+#endif
 #include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -730,8 +733,15 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
         void_set_last_error(ERROR_NOT_ENOUGH_MEMORY_);
         return 0;
     }
+#if VOID_PLATFORM_IS_SWITCH
+    switch_trace("vm-map", "base=%08X span=%08X writable=%d shared=%d", base, span, writable, shared);
+    switch_trace_query("loader-page", GPTR(0x60000000u));
+#endif
     if (guest_map_view(base, span, fd, offset, writable, shared)) {
         int e = errno;
+#if VOID_PLATFORM_IS_SWITCH
+        switch_trace("vm-map-failed", "errno=%d", e);
+#endif
         set_pages(base >> 12, span >> 12, ST_FREE, 0, 0);
         uint32_t g1 = (uint32_t)(((uint64_t)base + span + GUEST_GRANULARITY - 1) >> 16);
         for (uint32_t g = base >> 16; g < g1; ++g) {
@@ -743,10 +753,19 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
         /* A failed fixed map can leave the range unmapped: put the reservation back. */
         guest_release(GPTR(base), span);
         pthread_mutex_unlock(&vm_lock);
+#if VOID_PLATFORM_IS_SWITCH
+        switch_trace("vm-map-rollback", "done");
+#endif
         void_log("[void] mmap view failed: %s", strerror(e));
+#if VOID_PLATFORM_IS_SWITCH
+        switch_trace("vm-map-logged", "done");
+#endif
         void_set_last_error(ERROR_ACCESS_DENIED_);
         return 0;
     }
+#if VOID_PLATFORM_IS_SWITCH
+    switch_trace_query("view-page", GPTR(base));
+#endif
     alloc_file_backed[base >> 16] = 1;
     set_pages(base >> 12, span >> 12, ST_COMMIT, (uint16_t)(writable ? PAGE_READWRITE_ : PAGE_READONLY_), base >> 12);
     /* guest_mem_decommit remaps anonymous memory, so views must refuse decommit

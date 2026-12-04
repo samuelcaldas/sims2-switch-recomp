@@ -12,15 +12,28 @@ SOURCE_DIR ?= src
 SOURCES    := $(wildcard $(SOURCE_DIR)/*.c)
 # The default app also links the guest_mem backend and the generated-code window exerciser.
 ifeq ($(SOURCE_DIR),src)
-EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/window_placement.c gen_probe/window_exerciser.c
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c gen_probe/window_exerciser.c
 endif
 # FULL_LINK=1 (tools/check_switch_m2_link.py): also link the real generated objects, taken from
 # GEN_OBJECT_DIR (built by tools/build_switch_generated.py --all), plus the host-runtime stubs.
 # The exerciser is compiled here with the generated flags, so its prebuilt object is skipped.
 ifeq ($(FULL_LINK),1)
-EXTRA_SOURCES += gen_probe/host_runtime_stubs.c
+# guest_mem_switch.c (Task 4) calls pread, which newlib declares but does not define; with --no-gc-sections
+# below it must resolve, so the M3 POSIX-gap shim and its libnx seam join this link too (no change to the default M2 NRO).
+EXTRA_SOURCES += gen_probe/host_runtime_stubs.c compat/compat_posix_gaps.c compat/compat_nx.c
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/window_exerciser.o,$(wildcard $(GEN_OBJECT_DIR)/*.o))
+endif
+# M3_LINK=1 (tools/build_switch_runtime.py --link): the M3 NRO. SOURCE_DIR=m3/src; the host runtime objects come
+# from RUNTIME_OBJECT_DIR (compiled by the sweep, includes switch/runtime and switch/compat) and the patched
+# generated objects from GEN_OBJECT_DIR. host_runtime_stubs.c is never part of this branch.
+ifeq ($(M3_LINK),1)
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c
+RUNTIME_OBJECT_DIR ?= /runtime_obj
+GEN_OBJECT_DIR ?= /gen_obj
+EXTRA_OBJECTS := $(wildcard $(RUNTIME_OBJECT_DIR)/*.o) $(wildcard $(GEN_OBJECT_DIR)/*.o)
+M3_INCLUDES := -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
+PORTLIBS ?= $(DEVKITPRO)/portlibs/switch
 endif
 .DEFAULT_GOAL := all
 include app.mk
@@ -38,6 +51,12 @@ ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) -D__SWITCH__ \
             -I$(LIBNX)/include -Iplatform -Igen_probe -I../android/runtime $(APP_CFLAGS) -ffile-prefix-map=$(CURDIR)=. -ffile-prefix-map=$(OBJECT_DIR)=.
 LDFLAGS  := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--build-id=none
+ifeq ($(M3_LINK),1)
+CFLAGS  += $(M3_INCLUDES)
+LDFLAGS += -Wl,-Map=$(OUTPUT_DIR)/$(TARGET).map
+# switch/runtime/switch_fatal.c reports a libnx fatalThrow on the log channel before the real one runs.
+LDFLAGS += -Wl,--wrap=fatalThrow
+endif
 ifeq ($(FULL_LINK),1)
 # Nothing references the generated code yet, so section GC would discard it and hide unresolved
 # symbols and branch-range problems; keep every section so the link really covers the full set.
@@ -45,6 +64,9 @@ LDFLAGS += -Wl,--no-gc-sections
 LIBMATH := -lm
 endif
 LIBS     := -L$(LIBNX)/lib -lnx $(LIBMATH) $(APP_LIBS)
+ifeq ($(M3_LINK),1)
+LIBS     := -L$(PORTLIBS)/lib -L$(LIBNX)/lib -lEGL -lglapi -ldrm_nouveau -lGLESv2 -lz -lstdc++ -lm -lnx
+endif
 
 .PHONY: all clean
 all: $(OUTPUT_DIR)/$(TARGET).nro
@@ -57,6 +79,14 @@ $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/%.o: platform/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+$(OBJECT_DIR)/compat_posix_gaps.o $(OBJECT_DIR)/compat_nx.o: $(OBJECT_DIR)/%.o: compat/%.c
+	@mkdir -p $(OBJECT_DIR)
+	$(CC) -MMD -MP $(CFLAGS) -Icompat -c $< -o $@
+
+$(OBJECT_DIR)/heartbeat.o: src/heartbeat.c
 	@mkdir -p $(OBJECT_DIR)
 	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 
