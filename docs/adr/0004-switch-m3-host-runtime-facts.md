@@ -219,7 +219,18 @@ live chunks per gate row: NOT RUN (Task 5 and Task 15 fill this section).
 
 ## Generated build
 
-NOT RUN (Tasks 11a, 11b fill this section).
+Measured on 2026-12-04 (host build in Docker, `docker-dev`, image `sims2-switch-toolchain`, devkitA64 GCC 15.2.0). Compile only; nothing is linked or run here. VERIFIED-MEASURED.
+
+| Key | Value |
+|---|---|
+| `command` | `python3 tools/build_switch_generated.py --all --variant patched --jobs 16` (exit 0, no GCC error or rejected patched file, so the Task 11b stop rule did not trigger) |
+| `wall time` | 864 s from launch to exit (the tool reports 798.6 s of compile elapsed time); 442 cache misses, 4 cache hits (objects already cached from earlier runs) |
+| `peak RSS` | 1007 MB for the largest single compile job (`sims2_A0158000.c`, per-job RSS from the tool log); host `MemAvailable` fell from 18.7 GB to 11.0 GB during the build, about 7.6 GB for 16 parallel jobs (system-wide sampler every 5 s, so it includes other host activity) |
+| `object count` | 446 objects in `build/switch/gen-patched/obj` (445 generated sources plus `sims2_resource_enum`), 295,222,096 bytes on disk (du -sb, directory entry included), `.text` total 131,395,916 B |
+| `patched files` | 445 of 445 generated sources compile from a patched copy under `build/switch/patched` (`override_source(..., local_xmm=True)` output differs from the origin), 445 carry extra include flags; the enumeration source is native and unpatched |
+| `native override` | `aarch64-none-elf-nm` over all 446 objects: `sub_A08264A0_lifted` is defined (`T`) once, in `sims2_A0820000.o`; `sub_A08264A0` is defined in no object and is undefined (`U`) in the others, so only `crt_native.c` (linked in Task 14a) can define it |
+
+Not yet measured here: whether the objects link (Tasks 14a, 14b) or run (Task 15).
 
 ## Link results
 

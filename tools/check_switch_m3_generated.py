@@ -149,6 +149,29 @@ def check_tree_clean():
     return 0
 
 
+ADR = ROOT / "docs/adr/0004-switch-m3-host-runtime-facts.md"
+ADR_KEYS = ("command", "wall time", "peak RSS", "object count", "patched files", "native override")
+EXPECTED_OBJECTS = 446  # 445 generated sources plus the native resource enumeration
+
+
+def adr_generated_section():
+    text = ADR.read_text()
+    match = re.search(r"^## Generated build\n(.*?)(?=^## )", text, re.M | re.S)
+    return match.group(1) if match else ""
+
+
+def check_full_build_record():
+    objects = sorted((tool.PATCHED_OUT / "obj").glob("*.o"))
+    section = adr_generated_section()
+    missing = [key for key in ADR_KEYS if ("`%s`" % key) not in section]
+    if len(objects) != EXPECTED_OBJECTS or missing:
+        print("FAIL full patched build: %d objects (want %d), ADR keys missing: %s"
+              % (len(objects), EXPECTED_OBJECTS, missing))
+        return 1
+    print("PASS %d patched objects and ADR 'Generated build' keys present" % len(objects))
+    return 0
+
+
 def docker_part():
     reason = docker_unavailable_reason()
     if reason:
@@ -164,7 +187,7 @@ def main():
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     if not unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful():
         return 1
-    return docker_part()
+    return docker_part() | check_full_build_record()
 
 
 if __name__ == "__main__":
