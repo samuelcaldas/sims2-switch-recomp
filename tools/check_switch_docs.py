@@ -34,7 +34,13 @@ SOT_REQUIRED = ("VOID_GUEST_BASE", "guest_mem", "page_pool", "title-takeover",
                 # M3 status labels.
                 "M3 spike, not playable", "--sdmc", "chunk", "Android NDK identity: NOT RUN",
                 # Test queue pointer and daemon start command.
-                "test-queue.md", "tools/tq.py ensure-daemon")
+                "test-queue.md", "tools/tq.py ensure-daemon", "Running under each CLI")
+TEST_QUEUE_DOC = ROOT / "docs" / "sot" / "test-queue.md"
+TEST_QUEUE_REQUIRED = ("## 10. Running under each CLI", "daemon runs outside agent sandboxes", "install-service",
+                       "ensure-daemon", "daemon_stale", "status --line", "watch --max-seconds 1700", "Monitor",
+                       "wait ID --timeout 100", "print-config --cli", "install-local --cli",
+                       "OFFICIAL", "UNVERIFIED", "https://code.claude.com/docs/en/", "writable_roots",
+                       "/tasks", "/agents", "systemctl --user daemon-reload")
 # Phrases that were true before M3 and must not survive in the source of truth.
 SOT_FORBIDDEN = ("NOT RUN (owner keys not supplied)", "is not a runnable image",
                  "one handle per page", "no Switch backend yet", "not yet wired to libnx")
@@ -77,6 +83,7 @@ def main():
     assert_contains(source, SOT_REQUIRED, "docs/sot/switch.md")
     assert_lacks(source, SOT_FORBIDDEN, "docs/sot/switch.md")
     assert_links_resolve(SOURCE_OF_TRUTH, source)
+    assert_contains(read_required(TEST_QUEUE_DOC), TEST_QUEUE_REQUIRED, "docs/sot/test-queue.md")
     print("switch docs OK")
 
 

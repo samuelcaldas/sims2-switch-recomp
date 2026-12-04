@@ -1,15 +1,18 @@
 """Locating the main checkout and validating worktrees (realpath based, symlink safe)."""
+import os
 import subprocess
 from pathlib import Path
 
 from tq_errors import InvalidInput
 
 WORKTREES_DIRECTORY = ".worktrees"
+READ_ONLY_GIT_ENVIRONMENT = {"GIT_OPTIONAL_LOCKS": "0"}  # never refresh the index: .git may be read-only
 
 
 def run_git(directory, *arguments):
     """Return stripped stdout of `git -C directory ...`; raise InvalidInput when git fails."""
-    completed = subprocess.run(["git", "-C", str(directory), *arguments], capture_output=True, text=True)
+    completed = subprocess.run(["git", "-C", str(directory), *arguments], capture_output=True, text=True,
+                               env=dict(os.environ, **READ_ONLY_GIT_ENVIRONMENT))
     if completed.returncode != 0:
         raise InvalidInput("not a git checkout: %s (%s)" % (directory, completed.stderr.strip()))
     return completed.stdout.strip()

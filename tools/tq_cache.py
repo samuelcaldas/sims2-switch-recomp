@@ -1,18 +1,20 @@
 """Git state of a worktree and the cache key derived from it."""
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
 from tq_errors import InvalidInput
-from tq_paths import run_git
+from tq_paths import READ_ONLY_GIT_ENVIRONMENT, run_git
 
 UNKEYED_ARGUMENTS = ("timeout",)
 LARGE_FILE_BYTES = 32 * 1024 * 1024
 
 
 def git_bytes(worktree, *arguments):
-    completed = subprocess.run(["git", "-C", str(worktree), *arguments], capture_output=True)
+    completed = subprocess.run(["git", "-C", str(worktree), *arguments], capture_output=True,
+                               env=dict(os.environ, **READ_ONLY_GIT_ENVIRONMENT))
     if completed.returncode != 0:
         raise InvalidInput("git %s failed in %s" % (arguments[0], worktree))
     return completed.stdout
