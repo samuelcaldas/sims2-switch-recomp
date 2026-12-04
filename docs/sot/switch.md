@@ -201,6 +201,8 @@ Slow jobs (Docker builds, emulator runs, check suites) are meant to go through t
 pre-processed JSON result instead of raw logs. Start the worker with
 `python3 tools/tq.py ensure-daemon`, then `python3 tools/tq.py submit KIND --arg KEY=VALUE --wait 300`.
 Emulator results stay EMULATOR-ONLY and a job that did not run is NOT RUN, never a pass.
+Claude Code, Codex and agy use it differently; the worker runs outside agent sandboxes. See
+[Running under each CLI](test-queue.md#10-running-under-each-cli).
 
 ## Known gaps (NOT verified)
 - Behaviour change (Android/Linux 64-bit, 4 KiB host pages): MEM_DECOMMIT of a mapped file view

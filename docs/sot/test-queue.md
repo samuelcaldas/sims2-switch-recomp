@@ -17,16 +17,25 @@ checkout** (git-ignored; override with `TQ_ROOT`). Every command prints one JSON
 
 | Command | Meaning | Exit codes |
 |---|---|---|
-| `ensure-daemon` | Start the worker in the background if it is not running (idempotent). Prints `{"daemon":"started"|"running","pid":N}`. | 0, 2 on failure |
+| `ensure-daemon` | Start the worker in the background if it is not running (idempotent), always from the **main checkout's** `tools/tq.py`. Prints `{"daemon":"started"|"running","pid":N,"source":PATH}` (plus `"stale":true` and a stderr warning when the running code is stale). Inside a sandbox that blocks starting a process, or when the worker is unreachable, it exits 2 telling you to start it outside the sandbox (section 10). | 0, 2 on failure |
 | `daemon` | Run the worker in the foreground (for systemd or `nohup`). | 0 on clean stop |
 | `submit KIND [--worktree PATH] [--arg KEY=VALUE ...] [--priority N] [--no-cache] [--wait SECONDS]` | Validate and enqueue a job; prints `{"id":...,"state":"queued"|"done","cached":bool}`. With `--wait` it blocks like `wait`. | 0 accepted, 2 invalid input |
 | `wait ID [--timeout SECONDS]` | Block until the job ends; prints the result document. | 0 verdict `pass`, 1 `fail`, 3 `not_run` or wait timeout, 2 unknown id |
-| `status [ID]` | One job, or the queue summary (running, queued, counts, daemon pid, load). | 0 |
+| `status [ID]` | One job, or the queue summary (running, queued, counts, daemon pid, `daemon_source` = path of the running code, `daemon_stale` = that path is gone or is not the main checkout's `tools/tq.py`, load). | 0 |
+| `status --line` | One plain-text line for a statusLine or hook: `tq: daemon up \| running N \| queued N \| load X` (`daemon down` or `daemon stale` instead of `up`). The only other non-JSON output besides `logs`. | 0 |
+| `watch [ID ...] [--interval 10] [--max-seconds N] [--daemon-alert\|--no-daemon-alert]` | Streaming monitor: one flushed stdout line per transition, `<kind> <id> <state> verdict=<v> reason=<r>` (`-` when unknown). History is not replayed; a named job is printed once at start so a finished job is never silent. `DAEMON DOWN` / `DAEMON STALE` once per condition (re-armed when it clears). With IDs it exits when all ended: 0 all pass, 1 any fail (wins), 3 any not_run or still open at `--max-seconds`; unknown id 2. Without IDs it runs until `--max-seconds` (default unbounded) and exits 0. | 0, 1, 3, 2 |
 | `list [--state S] [--limit N]` | Recent jobs, newest first. | 0 |
 | `result ID` | The stored result document. | as `wait` |
 | `logs ID [--tail N]` | Last N lines of the raw log (default 80). The only command that prints non-JSON. | 0 |
 | `cancel ID` | Cancel a queued job, or terminate a running one (process group). | 0 |
 | `prune [--days N]` | Delete old logs and results (default 14 days). | 0 |
+| `install-local [--cli claude\|codex\|agy\|all] [--force]` | Write the per-CLI integration files (section 7). JSON report per file. | 0, 2 |
+| `install-service [--write] [--force]` | Print (default) or write `~/.config/systemd/user/sims2-tq.service` (never over an edited file without `--force`, never runs `systemctl`) and print the owner commands. | 0 |
+| `print-config --cli claude\|codex\|agy` | Print, never write, the settings the owner must add, each labelled OFFICIAL or UNVERIFIED with a doc URL. | 0, 2 |
+
+`wait` poll hint: a foreground shell command is cut after 1 to 2 minutes in most CLIs, so agents call
+`wait ID --timeout 100` in a loop while it exits 3 with reason `wait-timeout` (no code change; the default
+without `--timeout` blocks until the job ends).
 
 Job ids are `YYYYMMDD-HHMMSS-<6 hex>`. `--arg` values never contain shell syntax; the worker passes them as
 argv elements.
@@ -96,19 +105,27 @@ determinism checks the caller asked for with `--arg cache=1` (an emulator run is
 
 ## 6. Who uses it, and how
 
-- **Claude Code**: skill `test-queue` and subagent `test-queue` (local files, see section 7).
-- **Codex** and **Antigravity**: the same CLI; the protocol is in the local `AGENTS.md` and `GEMINI.md` and in
-  this document. Prompt files in `tmp/agent-prompts/` tell them to submit jobs instead of running Docker.
-- Rules for every agent: submit, `wait`, read the JSON `summary` first and the log tail only if the verdict is
-  `fail` or `not_run`; never paste raw logs into a report; quote `verdict`, `exit_code`, `reason` and the
-  `cache_key`-relevant `git` block when reporting.
+- **Claude Code**, **Codex** and **Antigravity (agy)** share the CLI; per-CLI skills, subagents and rules
+  are installed by `install-local --cli` (section 7); the operating details are in section 10.
+- Rules for every agent: submit, `wait ID --timeout 100` in a loop (or `watch ID`), read the JSON `summary`
+  first and the log tail only if the verdict is `fail` or `not_run`; never paste raw logs into a report;
+  quote `verdict`, `exit_code`, `reason` and the `git` block when reporting.
 
 ## 7. Local integration files (git-ignored by the repository allowlist, created by `tools/tq.py install-local`)
 
-`install-local` writes (idempotently, never overwriting edits without `--force`): `.claude/skills/test-queue/SKILL.md`,
-`.claude/agents/test-queue.md` (a triage subagent that submits, waits, classifies a failure in at most 10 lines
-and recommends the next step), and a marked `## Test queue` section in `AGENTS.md`, `GEMINI.md` and `CLAUDE.md`.
-Templates live in `tools/tq_templates/` (tracked).
+`install-local [--cli claude|codex|agy|all] [--force]` (default `all`) writes idempotently, never overwriting
+an edited file without `--force` (status per file: created, updated, unchanged, kept-edited). Templates live
+flat in `tools/tq_templates/` (tracked; `.gitignore` allows `*.md`, `*.toml`, `*.yaml` there).
+
+| CLI | Files |
+|---|---|
+| Claude Code | `.claude/skills/test-queue/SKILL.md`, `.claude/agents/test-queue.md` (haiku, Bash+Read, `maxTurns`, foreground triage), managed block in `CLAUDE.md` |
+| Codex | `.agents/skills/test-queue/SKILL.md` (shared with agy), `.agents/skills/test-queue/agents/openai.yaml` (`allow_implicit_invocation: true`), `.codex/agents/test-queue.toml`, managed block in `AGENTS.md` |
+| agy | `.agents/skills/test-queue/SKILL.md` (shared), `.agents/agents/test-queue.md`, managed block in `AGENTS.md`, 3-line pointer block in `GEMINI.md` |
+
+The managed block (`BEGIN`/`END` markers, about 20 lines) keeps its position on re-run; when absent it is
+appended to `AGENTS.md` and inserted at the top of `CLAUDE.md`. `GEMINI.md` only points to `AGENTS.md`
+because agy reads both files (cumulatively), so the text is not loaded twice.
 
 ## 8. Out of scope
 
@@ -168,3 +185,70 @@ The daemon is always started from the main checkout's `tools/tq.py`, never from 
 deleted later (a daemon started from a removed Codex worktree stalled every job on 2026-12-04). The
 owner starts it once with the systemd user unit (`python3 tools/tq.py install-service`) or
 `nohup python3 tools/tq.py daemon &` from a normal terminal.
+
+### 10.2 Per-CLI install paths and limits that matter
+
+| | Claude Code | Codex CLI | Antigravity CLI (agy) |
+|---|---|---|---|
+| Skill | `.claude/skills/test-queue/SKILL.md` | `.agents/skills/test-queue/SKILL.md` | same shared file |
+| Subagent | `.claude/agents/test-queue.md` | `.codex/agents/test-queue.toml` | `.agents/agents/test-queue.md` |
+| Rules | `CLAUDE.md` block | `AGENTS.md` block | `AGENTS.md` block, `GEMINI.md` pointer |
+| Skill limits | description + `when_to_use` cut at 1,536 chars; keep `SKILL.md` < 500 lines | frontmatter `name`, `description` only; skill list budget 2% of context | description <= 1,024 and name <= 64 chars recommended; body read limit 800 lines / 46,080 bytes |
+| Rules limits | keep `CLAUDE.md` < 200 lines | `project_doc_max_bytes` 32 KiB | 24,000 bytes per rule file, 20,000-token budget |
+| Foreground shell | 2 min default (max 10); a longer command moves to the background | `background_terminal_max_timeout` poll window 300000 ms | unverified |
+| Sandbox | off by default; no `docker`; writable: working directory only | `codex exec` defaults to read-only; `workspace-write` plus `writable_roots` | namespace sandbox, no network, project folder read-write; Docker needs a rule outside it |
+
+### 10.3 Wait and watch idioms
+
+- **Claude Code.** Submit, then arm the `Monitor` tool with command
+  `python3 tools/tq.py watch --max-seconds 1700` (or `watch ID`); each stdout line arrives as a
+  notification; re-arm when it expires (Monitor's own limit is about 30 minutes). Alternatives: Bash with
+  `run_in_background: true` and `wait ID --timeout 100`, or foreground `wait ID --timeout 100` in a loop;
+  or the `test-queue` subagent, which returns a triage. `status --line` suits a `statusLine` command.
+- **Codex.** Run `python3 tools/tq.py watch ID` in a shell if the session allows a background terminal,
+  else loop `wait ID --timeout 100`. The `test-queue` subagent loops the same way.
+- **agy.** Run `watch ID` in a shell task and list it with `/tasks`; subagents run in the background and
+  show in `/agents`. In headless `agy -p`, unapproved commands are soft-denied (exit 0 with a stderr
+  notice): add the allow rule from `print-config --cli agy` or pass `--dangerously-skip-permissions`.
+- **Human.** `watch --max-seconds 3600` in a terminal, or `status --line` in a prompt.
+
+If the worker is down or stale (`status --line`), agents ask the owner to start it; they do not rely on
+`ensure-daemon` inside a sandbox, where a daemon may come up without Docker (jobs end `not_run` /
+`docker-unreachable`).
+
+### 10.4 Owner set-up (once)
+
+1. `python3 tools/tq.py install-service --write`, then run the printed
+   `systemctl --user daemon-reload && systemctl --user enable --now sims2-tq`. Stop any `nohup` daemon
+   first (a second worker makes the unit restart in a loop).
+2. `python3 tools/tq.py print-config --cli claude|codex|agy` and add the settings it prints by hand.
+3. `python3 tools/tq.py install-local` in the main checkout.
+
+`status` reports `daemon_stale: true` when the running code was started from a path that no longer exists
+or is not the main checkout's `tools/tq.py`; restart it (SIGTERM cancels running jobs).
+
+### 10.5 Facts and their provenance
+
+Fetched 2026-12-04. OFFICIAL means stated in the vendor documentation at the URL; UNVERIFIED means not found
+or never tried.
+
+| Fact | Label | Source |
+|---|---|---|
+| Claude skills live in `.claude/skills/<name>/SKILL.md`; `allowed-tools` pre-approves for the turn; unknown fields ignored | OFFICIAL | https://code.claude.com/docs/en/skills.md |
+| Claude subagent fields (`tools`, `model`, `maxTurns`, `background`) | OFFICIAL | https://code.claude.com/docs/en/sub-agents.md |
+| `Bash(python3 tools/tq.py:*)` is a valid rule; deny > ask > allow | OFFICIAL | https://code.claude.com/docs/en/permissions.md |
+| Claude sandbox off by default, `docker` incompatible, writable: working directory | OFFICIAL | https://code.claude.com/docs/en/sandboxing.md |
+| Foreground Bash 2 min default, 10 max, then backgrounded | OFFICIAL | https://code.claude.com/docs/en/tools-reference.md |
+| Monitor streams stdout lines as notifications; its own timeout | UNVERIFIED in docs (tool text: 30 min, re-arm) | tool description |
+| Codex skills in `.agents/skills`, frontmatter `name` and `description`, `agents/openai.yaml` policy | OFFICIAL | https://learn.chatgpt.com/docs/ |
+| Codex `sandbox_workspace_write.writable_roots`; `codex exec` default read-only; `project_doc_max_bytes` 32 KiB | OFFICIAL | https://learn.chatgpt.com/docs/ |
+| Codex custom subagents in `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`) | OFFICIAL | https://learn.chatgpt.com/docs/ |
+| `interface.display_name` and `short_description` key names in `openai.yaml` | UNVERIFIED | (not in the facts read) |
+| Docker socket access and daemon survival after a command exits, in the Codex sandbox | UNVERIFIED | not found |
+| agy skills in `.agents/skills`, reads AGENTS.md and GEMINI.md, rule and skill size limits | OFFICIAL | https://antigravity.google/docs/skills and /rules |
+| agy subagents in `.agents/agents/*.md` (`tools`, `model`, `commandExecutionPolicy`) | OFFICIAL | https://antigravity.google/docs/subagents |
+| agy `permissions.allow` entry `command(...)`; headless soft-deny; sandbox has no network | OFFICIAL | https://antigravity.google/docs/sandbox and /cli/headless |
+| agy settings file path, hook schema, interactive command timeout, background survival, `write_file(...)` rule syntax, subagent `tools` list syntax | UNVERIFIED | not found |
+
+Nothing was tried inside the real Codex or agy sandboxes: the templates and `print-config` text are checked
+by host tests only.
