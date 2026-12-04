@@ -281,6 +281,20 @@ static int guest_release(void *host, uint32_t size)
 #endif
 }
 
+/* Map size bytes of fd from offset over the guest range at base. 0 on success. */
+static int guest_map_view(uint32_t base, uint32_t size, int fd, uint64_t offset, int writable, int shared)
+{
+#if VOID_GUEST_SEGMENTED
+    /* GUEST_MEM_SEGMENTED_BEGIN: the view replaces the allocation's own host mapping. */
+    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
+    void *host = mmap(GPTR(base), size, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
+    return host == MAP_FAILED ? -1 : 0;
+    /* GUEST_MEM_SEGMENTED_END */
+#else
+    return guest_mem_map_file(GPTR(base), host_span(size), fd, offset, writable ? GUEST_MEM_RW : GUEST_MEM_R, shared);
+#endif
+}
+
 static int valid_protect(uint32_t protect)
 {
     switch (protect & ~PAGE_GUARD_ & 0xFFFu) {
@@ -652,9 +666,7 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
         void_set_last_error(ERROR_NOT_ENOUGH_MEMORY_);
         return 0;
     }
-    int prot = PROT_READ | (writable ? PROT_WRITE : 0);
-    void *host = mmap(GPTR(base), span, prot, (shared ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd, (off_t)offset);
-    if (host == MAP_FAILED) {
+    if (guest_map_view(base, span, fd, offset, writable, shared)) {
         int e = errno;
         set_pages(base >> 12, span >> 12, ST_FREE, 0, 0);
         uint32_t g1 = (uint32_t)(((uint64_t)base + span + GUEST_GRANULARITY - 1) >> 16);
@@ -664,9 +676,8 @@ uint32_t void_vm_map_file(int fd, uint64_t offset, uint32_t size, int writable, 
             granule_mapped[g] = 0;
 #endif
         }
-#if VOID_GUEST_SEGMENTED
-        munmap(GPTR(base), span);
-#endif
+        /* A failed fixed map can leave the range unmapped: put the reservation back. */
+        guest_release(GPTR(base), span);
         pthread_mutex_unlock(&vm_lock);
         void_log("[void] mmap view failed: %s", strerror(e));
         void_set_last_error(ERROR_ACCESS_DENIED_);
