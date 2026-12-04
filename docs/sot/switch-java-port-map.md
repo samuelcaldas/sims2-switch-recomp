@@ -75,3 +75,129 @@ feedback, text replace, tool menu, Castaway `nativeCs*`) belong to rows marked `
 ## Components
 
 Sections are added by the commit that ports each component.
+
+### TouchLayer.java -> `switch/app/touch_recognizer.[ch]` (+ `touch_*.c`)
+
+Files: `touch_recognizer.c` (API, frame ingestion), `touch_query.c`, `touch_timers.c`, `touch_clear.c`,
+`touch_click.c`, `touch_capture.c`, `touch_down.c`, `touch_single.c`, `touch_up.c`, `touch_chord.c`,
+`touch_pair.c`, `touch_pointer.c`, `touch_scroll.c`, `touch_back.c`; constants in `touch_constants.h`.
+Checks: `tools/check_switch_touch_recognizer.py` (probes `touch_recognizer_check.c`,
+`touch_recognizer_multi_check.c`, fixture `touch_test_rig.h`). Test rows use density 1.0 so dp equal
+pixels; one row repeats at 1.5.
+
+How the Java maps over: `onTouchEvent` MotionEvents become `input_frame` diffs (new id = DOWN or
+POINTER_DOWN, vanished id = POINTER_UP or UP, moved id = MOVE; a frame is applied as moves, then downs,
+then ups). Each `handler.postDelayed` is a due time in the injected clock; timers fire in due order at
+the start of `touch_recognizer_update` / `touch_recognizer_tick`, and a chained timer starts from its
+parent's due time (deterministic, unlike the Handler). Native queries go through `touch_world`, native
+commands through `touch_event` (see the JNI table above).
+
+**Deviations that apply to every row (stated once):**
+- `density` is a config value. Android used the display density; Switch handheld defaults to 1.5
+  (6.2 in 1280x720 panel, about 236 dpi; INFERRED), constant `TOUCH_DENSITY_HANDHELD`.
+- `MotionEvent` history samples do not exist in frames, so `trackTap`/`trackChord` look at the current
+  positions only (a finger that left the slop and came back between two frames is not seen).
+- Dropped on purpose (owner decision or scope): Castaway branches (`castaway`, `endCsDrag`, `nativeCs*`),
+  stylus hooks (`acceptsStylus`, `stylusPans`, `cancelStylus`, `fingerOwnsCursor`), the Android haptic
+  feedback, accessibility announcements, the `onDraw` overlay, `setSystemGestureExclusionRects`.
+- Never run on a device or in the emulator: NOT RUN. Host tests only.
+
+Characterization table (Java line refs are TouchLayer.java; coverage per the legend above):
+
+| Row | Java behaviour (constant or transition) | C | Coverage |
+|---|---|---|---|
+| S1 | DOWN on UI: warp cursor to the picked point (`:692`) | `touch_on_down` | TESTED `ui_tap_click_timing` |
+| S2 | tap click starts 50 ms after UP (`:453`) | `touch_click`, `TOUCH_CLICK_PRESS_DELAY_MS` | TESTED (1149 none, 1150 down) |
+| S3 | click releases 90 ms after press (`:397`) | `touch_mouse_down` | TESTED (1239 none, 1240 up) |
+| S4 | tap needs `< 450` ms (`:872`) | `tap_qualifies` | TESTED (449 left click, 450 right click only) |
+| S5 | long press fires at 450 ms (`:694`) | `touch_long_press` | TESTED (449 none, 450 fires) |
+| S6 | slop `8 dp`, drag only when `>` (`:107,777`) | `touch_threshold` | TESTED (8.00 tap, 8.01 drag, 1.5 density) |
+| S7 | after a drag begins no tap click (`:873`) | `tap_qualifies` | TESTED |
+| S8 | tap moved flag stays after returning to the origin (`:644`) | `touch_track_tap` | TESTED |
+| S9 | long press on the MORE button opens cheats (`:84`) | `touch_long_press` | TESTED |
+| S10 | click on the MORE button shows the cheat hint on release (`:411`) | `touch_click_release` | TESTED |
+| S11 | long press on a catalog item in Buy/Build asks for item info (`:87`) | `long_press_catalog` | TESTED |
+| S12 | HOLD_BUTTON: long press captures the mouse; UP releases over the original point (`:91,867`) | `touch_start_capture`, `finish_held` | TESTED |
+| S13 | draggable UI captures the mouse when the drag starts (`:785`) | `begin_drag` | TESTED |
+| S14 | drag step `originKind >>> 18` offsets the capture by `step * scale` (`:475`) | `touch_start_capture` | TESTED |
+| S15 | one finger on the world in navigation: camera contact, no warp, pans (`:681,826`) | `touch_on_down`, `drag_motion` | TESTED |
+| S16 | final UP sends the last pan (zero delta sends none) (`:847`) | `pan_on_release`, `touch_pan` | TESTED |
+| S17 | pan is suppressed while a blocker context is active (`:495`) | `touch_pan`, `sync_context` | TESTED |
+| S18 | world tap validates hit, context, tool, then clicks (`:298,425`) | `press_is_valid` | TESTED |
+| S19 | world tap dropped when the tool changed (`:140,425`) | `touch_sync_tool_token` | TESTED |
+| S20 | Live tap with 0 targets sends nothing (`:431`) | `press_world_tap` | TESTED |
+| S21 | Live tap with 1 target points at it (`:387-392,443`) | `touch_point_target` | TESTED |
+| S22 | target point maps game to view with letterbox offset | `touch_point_target` | TESTED (scale 1; offset covered by formula only) |
+| S23 | Live tap with 2+ targets opens the chooser (`:432-441`) | `TOUCH_EVENT_TARGET_CHOOSER` | TESTED |
+| S24 | choosing confirms then presses and releases at once (`:437-438`) | `touch_recognizer_choose_target` | TESTED |
+| S25 | world changed meanwhile: notice instead of click (`:439`) | same | TESTED |
+| S26 | world touch without navigation or tool: "choose a tool" notice, consumed (`:688`) | `down_early_exit` | TESTED |
+| S27 | tool 2 (object preview, placement, rotate, height) | `object_tool_on_world` | NOT PORTED; fails safe: no click, no pan |
+| S28 | pie dismiss: no warp, no long press, a slow tap still clicks (`:687,872`) | `down_early_exit`, `tap_qualifies` | TESTED |
+| S29 | pie item: no long press (`:694`) | `touch_on_down` | TESTED |
+| S30 | nothing picked: gesture consumed (`:685`) | `down_early_exit` | TESTED |
+| M1 | pinch: zoom = `log(span / previous span)` clamped to +-1 (`:530,566`) | `emit_camera` | TESTED |
+| M2 | camera event also carries turn and pitch (`:566`) | same | TESTED |
+| M3 | span `< 2 * slop` zeroes turn and zoom, `== 16` allowed (`:536`) | `move_camera` | TESTED (15 vs 16) |
+| M4 | twist: angle difference wrapped to +-pi (`:535`) | `wrapped_turn` | TESTED (pi/2; wrap by formula) |
+| M5 | tilt: parallel vertical move `dy / height * pi`, clamp +-pi/2 (`:563`) | `emit_camera` | TESTED |
+| M6 | lifting one pinch finger keeps panning with the other (`:839`) | `touch_on_pointer_up_camera` | TESTED |
+| M7 | floor swipe needs `\|dy\| >= 48 dp` per finger (`:765`) | `finger_direction` | TESTED (47.9 none, 48 yes) |
+| M8 | one floor change per gesture (`:760`) | `floor_done` | TESTED |
+| M9 | the key is released 90 ms later (`:454`) | `touch_key_tap` | TESTED (89 none, 90 up) |
+| M10 | swipe up sends PageUp 0x21, down PageDown 0x22 (`:768`) | `touch_on_floor_swipe_move` | TESTED |
+| M11 | `\|dx\| <= \|dy\| * 0.5` allowed, above refused (`:765`) | `finger_direction` | TESTED (24.5 vs 24) |
+| M12 | mixed directions refused (`:766`) | same | TESTED |
+| M13 | three fingers must all hit the world, in Live/Buy/Build (`:705-708`) | `try_floor_swipe` | TESTED (world; non-world by code only) |
+| M14 | third finger within 250 ms (`<=`) (`:705`) | same | TESTED (250 yes, 251 no) |
+| M15 | two-finger chord in Buy/Build with a tool: cancel tap if second finger within 220 ms (`:730`) | `begin_pair` | TESTED (220 yes, 221 no) |
+| M16 | lifting the chord sends Back (`:836`) | `touch_on_up`, `touch_recognizer_back` | TESTED |
+| M17 | Back in Buy with tool 3 sends H (0x48), released after 90 ms | `touch_recognizer_back` | TESTED |
+| M18 | chord expires when `> 450` ms (`:835`) | `touch_on_up` | TESTED (450 back, 451 none) |
+| M19 | chord also dies after 750 ms, more than 3 fingers, or movement `> 2 * slop` (`:574-583`) | `touch_track_chord` | NOT TESTED (code ported; no row pins 750 or the 2x slop) |
+| M20 | held capture is cancelled by the second finger (`:720-723`) | `held_blocks_pair` | NOT TESTED (ported) |
+| M21 | 4 or more fingers: capture cancelled (`:715`) | `touch_on_pointer_down` | TESTED (10 fingers do not crash or click) |
+| M22 | CAS: pinch sends wheel detents of ln 1.15 with gain 3; two-finger UI pan (`:528-534`) | `cas_zoom_wheel`, `touch_on_pair_move` | NOT TESTED (ported) |
+| L1 | list scroll: `distance * 4 / density`, step 120, wheel ticks (`:624-638`) | `touch_scroll_by` | TESTED (116 none, 120 one) |
+| L2 | wheel sign follows the drag direction | same | TESTED |
+| L3 | at most 8 lines per move, rest clamped to 8 steps (`:626-627`) | same | TESTED |
+| L4 | native scroll lists use step 256 and `TOUCH_EVENT_SCROLL` (`:625,632`) | same | TESTED |
+| L5 | scroll event carries normalised origin, context, size, epoch | `send_scroll` | TESTED |
+| L6 | rejected scroll keeps the distance (`:639`) | same | TESTED |
+| L7 | widget swipe: `delta / density`, step 64 horizontal / 40 vertical, rounded half up, clamp 8 (`:798-804`) | `touch_widget_swipe` | TESTED (31 none, 32 one; vertical 20) |
+| L8 | widget swipes can be disabled by preference (`:682`) | `config.ui_swipe_controls` | TESTED |
+| L9 | chooser pages once per gesture (`:803`) | `chooser_paged` | NOT TESTED (ported) |
+| L10 | time-slider overlay drawing (`timeVisible`, `timeSpeed`, `onDraw`) | none | NOT PORTED (drawing belongs to the overlay) |
+| L11 | fling start: UP with a scroll-list kind, owner non-zero, speed above minimum (`:612-621`) | `touch_start_fling` | TESTED |
+| L12 | fling ticks every 32 ms, at most 2 lines per tick (`:46,627`) | `touch_fling_tick` | TESTED |
+| L13 | fling physics (OverScroller, VelocityTracker LSQ) | linear 100 ms velocity, exponential decay 3/s, bound 2 screens, min 50 dp/s, max 4000 dp/s | DEVIATION (Android curve not reproduced; the shape differs, numbers are INFERRED) |
+| L14 | fling ends by itself | `touch_fling_tick` | TESTED |
+| L15 | release after a pause (> 100 ms) does not fling | `release_velocity` | TESTED |
+| L16 | a new touch stops a fling and is consumed (`:684`) | `touch_on_down` | TESTED |
+| B1 | Back: Escape in town and default modes (`:273`) | `touch_recognizer_back` | TESTED |
+| B2 | Back in Buy/Build with tool 2..6 and no rewards: H (`:273`) | same | TESTED |
+| B3 | tool 2 also clears the catalog highlight (`:274`) | same | TESTED |
+| B4 | rewards open: Escape (`:273`) | same | TESTED |
+| B5 | tool 7 or 1: Escape | same | TESTED |
+| B9..B12 | Back from Options: F1 (Live), F2 (Buy), F3 (Build), Escape (Town) (`:269`) | `option_back_key` | TESTED |
+| B12b | the world mode Options opened from is remembered (`:120`) | `sync_context` | TESTED |
+| B13 | back key released after 90 ms (`:283`) | `touch_key_register` | TESTED (89 none, 90 up) |
+| B14 | blocked: releases the held button, drops touches (`:156`) | `touch_recognizer_set_blocked` | TESTED |
+| B15 | touches while blocked produce no events; unblocking resumes | same | TESTED |
+| B16 | context change releases a held button (`:125`) | `sync_context` | TESTED |
+| B17..B19 | controller click: left = tap, right = long press, ignored while a finger is down (`:456`) | `touch_recognizer_controller_click` | TESTED |
+| B20 | controller key: down now, up after 90 ms (`:454`) | `touch_recognizer_controller_key` | TESTED |
+| B21, B22 | controller scroll: native list or wheel `amount * 120` (`:465`) | `touch_recognizer_controller_scroll` | TESTED |
+| B23 | invalid frame (11 touches) ignored, status returned | `touch_recognizer_update` | TESTED |
+| B24 | 10 simultaneous touches handled | `touch_on_pointer_down` | TESTED |
+| B25 | all fingers lifted at once | `ingest_ups` | TESTED |
+| B26 | time going backwards is clamped to the previous time | `touch_recognizer_tick` | TESTED |
+| B27 | pie menu dismiss on Back (`:251-263`) | `dismiss_pie` | NOT TESTED (ported) |
+| X1 | object preview, place, rotate, height, cancel (`:321-371`) | none | NOT PORTED (needs native object commands and the overlay buttons) |
+| X2 | fill room (`:99-103,859-865`), command receipts (`:193-209`) | none | NOT PORTED |
+| X3 | swipe feedback toast (`:168-182,589-610`) | none | NOT PORTED (overlay text) |
+| X4 | testing-cheat shift key on world taps (`:394`) | none | NOT PORTED |
+| X5 | Hand pickup anchor (`:128-148`) | none | NOT PORTED (depends on X1) |
+| X6 | text field tap asks for text input (`:412`) | `TOUCH_EVENT_TEXT_REQUESTED` | NOT TESTED (emitted; consumed by item 5 text input) |
+
+Rows marked NOT TESTED are ported code without a pinning test yet; they are not claimed as parity.
