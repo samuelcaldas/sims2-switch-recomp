@@ -44,7 +44,7 @@ def run_host_test():
         probe = Path(tmp) / 'svc_port_libnx_check'
         command = [compiler, '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-UNDEBUG',
                    '-I' + str(STUB_INCLUDE), '-I' + str(PLATFORM),
-                   str(HOST_TEST), str(ADAPTER), '-o', str(probe)]
+                   str(HOST_TEST), str(ADAPTER), str(PLATFORM / 'window_placement.c'), '-o', str(probe)]
         built = subprocess.run(command, capture_output=True, text=True)
         if built.returncode != 0:
             sys.exit('host compile failed:\n' + built.stderr.strip())

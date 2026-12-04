@@ -1,6 +1,7 @@
 /* Host checks for the window self-test, driven through a fake svc_port and a fake exerciser.
  * Each scenario runs in a forked child because the backend binds once per process. */
 #include "window_selftest.h"
+#include "guest_base.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -27,7 +28,7 @@ struct scenario {
 };
 
 static const char *const SUCCESS_LOG[] = {
-    "reserve", "map", "map", "map", "map", "fill", "unmap", "unmap", "unmap", "unmap",
+    "prepare", "reserve", "map", "map", "map", "map", "fill", "unmap", "unmap", "unmap", "unmap",
     "map", "map", "map", "map", "fill", "unmap", "unmap", "unmap", "unmap",
     "map", "map", "map", "map", "unmap", "unmap", "unmap", "unmap", "release",
 };
@@ -39,7 +40,7 @@ static size_t call_count;
 static char lines[LINE_CAPACITY][96];
 static size_t line_count;
 static uint8_t *window;
-static void *reserve_want;
+static void *reserve_want = (void *)1;
 
 static void expect(int condition, const char *what)
 {
@@ -108,11 +109,20 @@ static int fake_unmap(void *address, size_t size)
 
 static int fake_set_rw(void *address, size_t size) { (void)address; (void)size; return 0; }
 
+static int fake_prepare(size_t pages)
+{
+    int ordinal = next_ordinal("prepare");
+    if (injected("prepare", ordinal))
+        return -ENOMEM;
+    return pages == 4 ? 0 : -EINVAL;
+}
+
 static uint64_t fake_fill(uintptr_t guest_va, size_t length)
 {
     int ordinal = next_ordinal("fill");
     uint64_t sum = 0;
     expect(guest_va == 0 && length == TEST_BYTES, "fill covers the 4 committed pages from window offset 0");
+    expect(g_void_guest_base == (uintptr_t)window, "runtime base published before generated-style access");
     for (size_t index = 0; index < length; index++) {
         window[index] = (uint8_t)(index * 31u + 7u);
         sum += window[index];
@@ -126,7 +136,7 @@ static void fake_emit(const char *line)
     snprintf(lines[line_count++], sizeof lines[0], "%s", line);
 }
 
-static const struct svc_port FAKE_PORT = {fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw};
+static const struct svc_port FAKE_PORT = {fake_reserve, fake_release, fake_map, fake_unmap, fake_set_rw, fake_prepare};
 
 static size_t expected_log_length(const struct scenario *scenario)
 {
@@ -170,13 +180,14 @@ static void run_scenario(const struct scenario *scenario)
     int result = window_selftest_run(&deps);
     check_output(scenario, result);
     check_log_prefix(expected_log_length(scenario));
-    if (call_count > 0)
-        expect(reserve_want == (void *)(uintptr_t)WINDOW_BASE, "reserve received WINDOW_BASE");
+    if (reserve_want != (void *)1)
+        expect(reserve_want == NULL, "reserve asks the port to choose the base (NULL want)");
 }
 
 static const struct scenario SCENARIOS[] = {
     {NULL, NULL, 0, NULL, 0, 0, 0, 0},
     {"bind", NULL, 0, NULL, 0, 0, 0, 1},
+    {"bind", "prepare", 1, "prepare", 1, 0, 0, 0},
     {"reserve", "reserve", 1, "reserve", 1, 0, 0, 0},
     {"commit", "map", 1, "map", 1, 0, 0, 0},
     {"fill", "fill", 1, NULL, 0, 1, 0, 0},
