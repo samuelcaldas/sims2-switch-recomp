@@ -152,10 +152,11 @@ def ensure_mojoshader_patched():
 
 
 def docker_prefix(context, image):
-    user = "%d:%d" % (os.getuid(), os.getgid())
-    return ["docker", "--context", context, "run", "--rm", "-u", user, "-w", "/src",
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-w", "/src",
             "-e", "PATH=" + COMPILER_PATH, "-v", "%s:/src:ro" % REPO_ROOT,
-            "-v", "%s:/out" % OUT_DIR, image]
+            "-v", "%s:/out" % OUT_DIR, "toolchain"]
 
 
 def compiler_version(prefix):
@@ -228,9 +229,10 @@ def missing_link_objects():
 
 
 def link_prefix(context):
-    """docker run argv for the link: repo ro at /src, objects ro, output at /out."""
-    user = "%d:%d" % (os.getuid(), os.getgid())
-    return ["docker", "--context", context, "run", "--rm", "-u", user, "-e", "PATH=" + COMPILER_PATH,
+    """docker compose run argv for the link: repo ro at /src, objects ro, output at /out."""
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-e", "PATH=" + COMPILER_PATH,
             "-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/runtime_obj:ro" % (OUT_DIR / "obj"),
             "-v", "%s:/gen_obj:ro" % GEN_PATCHED, "-v", "%s:/out" % LINK_DIR]
 

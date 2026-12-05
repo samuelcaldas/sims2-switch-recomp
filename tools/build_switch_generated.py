@@ -124,11 +124,12 @@ def ensure_mountpoint():
 
 
 def docker_prefix(context, image, generated_dir, out_dir):
-    user = "%d:%d" % (os.getuid(), os.getgid())
-    return ["docker", "--context", context, "run", "--rm", "-u", user, "-e", "PATH=" + COMPILER_PATH,
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-e", "PATH=" + COMPILER_PATH,
             "-v", "%s:%s:ro" % (REPO_ROOT, CONTAINER_SOURCE),
             "-v", "%s:%s:ro" % (generated_dir, CONTAINER_GENERATED),
-            "-v", "%s:%s" % (out_dir, CONTAINER_OUT), image]
+            "-v", "%s:%s" % (out_dir, CONTAINER_OUT), "toolchain"]
 
 
 def compiler_version(prefix):
