@@ -23,3 +23,14 @@ class ComposeHardeningTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_invalid_docker_context_reports_skipped(self):
+        import os
+        import subprocess
+        env = dict(os.environ, SIMS2_DOCKER_CONTEXT="nonexistent-context-xyz")
+        proc = subprocess.run(
+            [sys.executable, str(TOOLS / "check_docker_config.py")],
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.startswith("SKIPPED:"), proc.stdout)
