@@ -1,0 +1,9 @@
+# Exclude private keys, game data, and build outputs from Docker build context.
+*.keys
+*.nro
+*.exe
+*.dll
+*.zip
+build/
+original/
+tmp/

@@ -237,13 +237,48 @@ def watch(source, timeout, marker, clock=time.monotonic, soak=0):
     return judge_soak(source, soak, clock)
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None):
+def dump_sdmc_from_host(sdcard_dir, log=None):
+    """Print ls -la and sims2-log.txt/.prev.txt from host sdcard_dir (max 200 lines / 64 KiB)."""
+    sims2_dir = Path(sdcard_dir) / "switch" / "sims2"
+    if not sims2_dir.is_dir():
+        return
+    out = ["=== SDMC ls BEGIN ==="]
+    for entry in sorted(sims2_dir.iterdir())[:200]:
+        out.append(entry.name)
+    out.append("=== SDMC ls END ===")
+    for fname in ("sims2-log.txt", "sims2-log.prev.txt"):
+        fpath = sims2_dir / fname
+        if fpath.is_file():
+            out.append(f"=== SDMC {fname} BEGIN ===")
+            data = fpath.read_bytes()[:65536].decode("utf-8", errors="replace").splitlines()[:200]
+            out.extend(data)
+            out.append(f"=== SDMC {fname} END ===")
+    text = "\n".join(out) + "\n"
+    sys.stdout.write(text)
+    sys.stdout.flush()
+    if log is not None:
+        log.write(text)
+        log.flush()
+
+
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False):
     if not Path(nro).is_file():
         raise ValueError("NRO must be an existing regular file: %s" % nro)
+    if sdcard_dir is not None:
+        sdcard_dir = Path(sdcard_dir)
+        if not is_git_ignored(sdcard_dir, REPO_ROOT):
+            raise ValueError("--sdcard-dir must be git-ignored: %s" % sdcard_dir)
+        if fresh_sdcard and sdcard_dir.exists():
+            import shutil
+            shutil.rmtree(sdcard_dir, ignore_errors=True)
+        (sdcard_dir / "switch" / "sims2").mkdir(parents=True, exist_ok=True)
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
-    process = subprocess.Popen(docker_command(context, image, name, nro, keys, sdmc, archive),
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    cmd = docker_command(context, image, name, nro, keys, sdmc, archive)
+    if sdcard_dir is not None:
+        idx = cmd.index("--rm") + 1
+        cmd[idx:idx] = ["-v", f"{sdcard_dir.resolve()}:/tmp/ryu/sdcard:rw"]
+    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
     try:
@@ -252,6 +287,8 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
         subprocess.run(["docker", "--context", context, "kill", name], capture_output=True)
         process.wait()
         source.close()
+        if sdcard_dir is not None:
+            dump_sdmc_from_host(sdcard_dir, log=log)
         if log is not None:
             log.close()
 
@@ -270,6 +307,10 @@ def parse_arguments(argv):
     parser.add_argument("--zip", type=Path, help="stored game ZIP mounted read-only (needs --sdmc with game.zmi)")
     parser.add_argument("--out", type=Path, help="output directory for run metadata JSON and filtered log")
     parser.add_argument("--input-script", type=Path, help="frame-indexed input.txt to copy into sdmc")
+    parser.add_argument("--sdcard-dir", type=Path, default=REPO_ROOT / "build" / "emulator-sdcard",
+                        help="git-ignored host directory mounted rw at /tmp/ryu/sdcard")
+    parser.add_argument("--fresh-sdcard", action="store_true",
+                        help="wipe --sdcard-dir before starting")
     return parser.parse_args(argv)
 
 
@@ -299,7 +340,9 @@ def main(argv):
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
-               arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip)
+               arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip,
+               sdcard_dir=arguments.sdcard_dir if arguments.sdmc is not None else None,
+               fresh_sdcard=arguments.fresh_sdcard)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code
