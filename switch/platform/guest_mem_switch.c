@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -184,9 +185,17 @@ static int map_chunk(uint64_t chunk)
 {
     if (page_pool_map(state.pool, chunk, 1) != 0)
         return fail(ENOMEM);
-    if (state.port->map_pages(chunk_address(chunk), SWITCH_CHUNK_BYTES) != 0) {
+    int result = state.port->map_pages(chunk_address(chunk), SWITCH_CHUNK_BYTES);
+    if (result != 0) {
         page_pool_unmap(state.pool, chunk, 1);
-        return fail(ENOMEM);
+        int error = result < 0 ? -result : EIO;
+        char line[160];
+        snprintf(line, sizeof line,
+                 "SVC_FAIL map_pages errno=%d chunk=0x%llX live=%zu budget=%zu free=%zu",
+                 error, (unsigned long long)(uintptr_t)chunk_address(chunk), state.stats.live_chunks,
+                 state.handle_budget, page_pool_free_count(state.pool));
+        log_line(line);
+        return fail(error);
     }
     state.stats.live_chunks++;
     if (state.stats.live_chunks > state.stats.peak_chunks)
@@ -219,20 +228,35 @@ static void undo_new_chunks(uint64_t first, uint64_t end)
             unmap_chunk(chunk);
 }
 
-static int budget_allows(size_t new_chunks)
+static void log_capacity_failure(const char *reason, size_t need, uint64_t first_chunk)
+{
+    char line[160];
+    snprintf(line, sizeof line,
+             "SVC_FAIL %s live=%zu need=%zu budget=%zu free=%zu chunk=0x%llX",
+             reason, state.stats.live_chunks, need, state.handle_budget,
+             page_pool_free_count(state.pool), (unsigned long long)(uintptr_t)chunk_address(first_chunk));
+    log_line(line);
+}
+
+static int budget_allows(size_t new_chunks, uint64_t first_chunk)
 {
     if (state.stats.live_chunks + new_chunks <= state.handle_budget)
         return 1;
-    log_line("SVC_FAIL handle budget");
+    log_capacity_failure("handle budget", new_chunks, first_chunk);
     return 0;
 }
 
 static int map_missing_chunks(const void *address, size_t size)
 {
+    uint64_t first_chunk = chunk_number(address);
     size_t missing = unmapped_chunks_in(address, size);
-    if (!budget_allows(missing) || missing > page_pool_free_count(state.pool))
+    if (!budget_allows(missing, first_chunk))
         return fail(ENOMEM);
-    for (uint64_t chunk = chunk_number(address); chunk <= last_chunk(address, size); chunk++) {
+    if (missing > page_pool_free_count(state.pool)) {
+        log_capacity_failure("backing pool exhausted", missing, first_chunk);
+        return fail(ENOMEM);
+    }
+    for (uint64_t chunk = first_chunk; chunk <= last_chunk(address, size); chunk++) {
         if (chunk_is_mapped(chunk) || map_chunk(chunk) == 0)
             continue;
         int saved_errno = errno;

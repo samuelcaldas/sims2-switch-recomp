@@ -207,10 +207,14 @@ static void check_console_exe_commit_preserves_port_error(uint8_t *base)
 {
     maps_until_failure = 2;
     map_failure_result = -EIO;
+    log_line_count = 0;
     expect_fail(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW), EIO,
                 "console EXE commit preserves a provider error instead of reporting ENOMEM");
     maps_until_failure = NEVER;
     map_failure_result = -ENOMEM;
+    expect(logged("SVC_FAIL map_pages errno="), "provider failure is logged with its errno");
+    expect(logged("live=2 budget=384"), "provider failure is logged with live chunks and budget");
+    expect(logged("chunk=0x"), "provider failure is logged with the chunk address");
     expect(mapped_count == 0 && stats().live_chunks == 0,
            "failed console EXE commit rolls back earlier mapped chunks");
 }
@@ -245,6 +249,8 @@ static void check_handle_budget(uint8_t *base)
     log_line_count = 0;
     expect_fail(guest_mem_commit(base, 3 * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "3 chunks over a budget of 2 -> ENOMEM");
     expect(logged("SVC_FAIL handle budget"), "log names the handle budget");
+    expect(logged("live=0 need=3 budget=2"), "budget log includes live, requested, and allowed chunks");
+    expect(logged("chunk=0x"), "budget log includes the first chunk address");
     expect(mapped_count == 0 && stats().live_chunks == 0, "no chunk from the failed call stays mapped");
     expect(guest_mem_commit(base, 2 * CHUNK_BYTES, GUEST_MEM_RW) == 0, "exactly the budget fits");
     expect_fail(guest_mem_commit(base + 2 * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "one more chunk -> ENOMEM");

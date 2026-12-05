@@ -31,6 +31,7 @@ static void log_message(const char *line)
     void (*sink)(const char *) = log_sink ? log_sink : debug_string_log;
 
     sink(line);
+    svc_port_emit_marker(line);
 }
 
 static int fail_with_log(const char *operation, Result result)
