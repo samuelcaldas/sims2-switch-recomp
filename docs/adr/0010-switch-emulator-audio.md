@@ -82,3 +82,4 @@
 - **Hypothesis 1 (`pactl list short sources` + `parec` before Ryujinx):** Confirmed. Output: `1	ryujinx_null.monitor	module-null-sink.c	s16le 2ch 44100Hz	IDLE`; `parec` captured `raw_bytes=65832` (`total_samples=32916`).
 - **Hypothesis 2 (`pactl list short sink-inputs` during run):** Empty because `/opt/ryujinx/Ryujinx /nro/probe_audio.nro` exited with `Segmentation fault` (running bare `/opt/ryujinx/Ryujinx` without `xvfb-run` / `--root-data-dir` from `tools/run_switch_emulator.py`).
 - **Result:** `nonzero_samples=0 nonzero_pct=0.00%`. Status remains **Proposed**.
+- **Validity (reviewer note):** INCONCLUSIVE. The emulator process crashed (`Segmentation fault`) because it was started bare, so `probe_audio` never played and the zero non-null samples say nothing about whether audio reaches the null sink. The capture side (monitor listed, `parec` writing) is confirmed. Re-run with the exact invocation of `tools/run_switch_emulator.py` (xvfb, root-data-dir).
