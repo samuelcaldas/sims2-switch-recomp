@@ -107,3 +107,11 @@ docker --context docker-dev run --rm --network none --user "$(id -u):$(id -g)" \
 python3 -I tools/analyze_pcm.py build/audio.raw --expect-freq 440 --tol 5
 ```
 Host unit tests for `tools/analyze_pcm.py`: `python3 -I tools/check_analyze_pcm.py` (`3/3 OK`).
+
+### Real Capture Measurement (`python3 -I tools/analyze_pcm.py`, `switch-audio-measure`)
+- **Output on `audio.raw` (409,647 frames, 8.5343 s):**
+  - `nonzero_pct`: `35.0%`
+  - `max_amplitude`: `8000`
+  - `lr_identical`: `true`
+  - `bursts`: 13 bursts from `4.0634s` to `8.074s` with ~`85.3 ms` silence gaps between bursts
+  - `dominant_freq_hz`: `440.25` Hz
