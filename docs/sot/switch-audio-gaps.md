@@ -1,6 +1,6 @@
 # Switch Emulator Audio Gaps Analysis
 
-> **Status:** **VERIFIED** (ping-pong pre-queuing without `svcSleepThread` eliminated all 85.3 ms gaps).
+> **Status:** **VERIFIED in Ryujinx (Dummy/pulse null-sink capture) only; NOT verified on hardware** (ping-pong pre-queuing without `svcSleepThread` eliminated all 85.3 ms gaps).
 
 ## Observed Data (`docs/adr/0010-switch-emulator-audio.md`)
 - `analyze_pcm.py` on `audio.raw` (409,647 frames, 8.5343 s) measured:
