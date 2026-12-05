@@ -38,7 +38,9 @@ def require_docker(context):
 
 
 def installed_packages(context, image):
-    result = subprocess.run(["docker", "--context", context, "run", "--rm", image,
+    compose = Path(__file__).resolve().parent.parent / "docker" / "switch" / "toolchain" / "compose.yml"
+    result = subprocess.run(["docker", "--context", context, "compose", "-f", str(compose),
+                             "run", "--rm", "--no-deps", "toolchain",
                              "dkp-pacman", "-Q"], capture_output=True, text=True)
     if result.returncode != 0:
         raise SystemExit("dkp-pacman -Q failed in image '%s': %s" % (image, result.stderr.strip()))

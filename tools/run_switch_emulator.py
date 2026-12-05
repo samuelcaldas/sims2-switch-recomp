@@ -136,15 +136,18 @@ def validate_inputs(nro: Path, keys: Path, timeout: int) -> None:
         raise ValueError("%s is not readable: %s" % (KEYS_FILE, prod_keys))
 
 
+EMULATOR_COMPOSE = REPO_ROOT / "docker" / "switch" / "emulator" / "compose.yml"
+
+
 def docker_command(context, image, name, nro, keys, sdmc=None, archive=None):
     mounts = ["-v", "%s:/work/app.nro:ro" % nro.resolve(), "-v", "%s:/keys:ro" % keys.resolve()]
     if sdmc is not None:
         mounts += ["-v", "%s:%s:ro" % (sdmc.resolve(), SDMC_MOUNT)]
     if archive is not None:
         mounts += ["-v", "%s:%s:ro" % (archive.resolve(), ZIP_MOUNT)]
-    return ["docker", "--context", context, "run", "--rm", "--name", name,
-            "--network", "none", "--security-opt", "no-new-privileges",
-            *mounts, image, "sh", "-c", emulator_script(sdmc is not None, archive is not None)]
+    return ["docker", "--context", context, "compose", "-f", str(EMULATOR_COMPOSE),
+            "run", "--rm", "--no-deps", "--name", name,
+            *mounts, "emulator", emulator_script(sdmc is not None, archive is not None)]
 
 
 HEARTBEAT_PREFIX = "SIMS2_SWITCH_HEARTBEAT"
