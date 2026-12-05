@@ -31,6 +31,10 @@ class DaemonStaleTest(unittest.TestCase):
             os.utime(mod, (now, now))
 
             self.assertTrue(tq_daemon_info.modules_newer_than(tmp_path, pid_file))
+            store = type("Store", (), {"root": tmp_path})()
+            ctx = type("Ctx", (), {"main": tmp_path, "store": store})()
+            state = tq_daemon_info.daemon_state(ctx, 999999)
+            self.assertTrue(state["daemon_stale"])
 
 
 if __name__ == "__main__":

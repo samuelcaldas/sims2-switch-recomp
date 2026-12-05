@@ -66,6 +66,7 @@ def modules_newer_than(main, pid_file):
 
 def daemon_state(context, pid):
     source = daemon_source(context, pid)
-    pid_file = getattr(getattr(context, "store", None), "pid_file", None)
+    store = getattr(context, "store", None)
+    pid_file = (store.root / "daemon.pid") if store is not None else None
     stale = is_stale(source, context.main) or (pid is not None and modules_newer_than(context.main, pid_file))
     return {"daemon_source": source, "daemon_stale": stale}
