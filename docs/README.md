@@ -22,3 +22,14 @@
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
 - [Docker Configuration (SoT)](sot/docker.md)
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
+
+## Switch Agent / Owner Quickstart
+
+1. **Seed a new worktree:**
+   `python3 tools/prepare_worktree.py --main-root <main_checkout> --worktree .`
+2. **Test queue (`tq`):**
+   `python3 tools/tq.py ensure-daemon`, then `python3 tools/tq.py submit <kind> --worktree $PWD --wait 300`.
+3. **Hardware gate kit & logs:**
+   `python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out <staging_dir>`
+   and `python3 tools/collect_hw_logs.py --help` (see [switch-hardware-gate.md](sot/switch-hardware-gate.md)).
+4. **Merge rules:** Work in `.worktrees/<name>`, run `python3 tools/check_switch_all.py`, merge locally into `main` only after coordinator/owner OK, never push or open PRs.
