@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Translate ncat inbox delivery into each CLI's hook protocol."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def main():
+    kind, event = sys.argv[1:3]
+    try:
+        data = json.load(sys.stdin)
+    except (ValueError, OSError):
+        data = {}
+    name = os.environ.get('NCAT_AGENT_NAME', kind)
+    inbox = os.environ.get('NCAT_HOOK_INBOX', str(Path(__file__).with_name('ncat_chat_inbox.sh')))
+    # These events cannot deliver context: never advance the inbox offset here.
+    if event in ('PreModelRequest', 'PostModelRequest', 'BeforeModel', 'AfterModel'):
+        subprocess.run([inbox, 'start', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return
+    if event not in ('Stop', 'AfterAgent', 'UserPromptSubmit', 'PostToolUse', 'AfterTool', 'BeforeAgent'):
+        return
+    try:
+        message = subprocess.run([inbox, 'hook', name], capture_output=True, text=True, check=True, timeout=8).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return
+    if not message:
+        return
+    if event in ('Stop', 'AfterAgent'):
+        output = {'decision': 'deny' if event == 'AfterAgent' else 'block', 'reason': message}
+    elif event in ('UserPromptSubmit', 'PostToolUse', 'AfterTool', 'BeforeAgent'):
+        output = {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': message}}
+    else:
+        return
+    print(json.dumps(output, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

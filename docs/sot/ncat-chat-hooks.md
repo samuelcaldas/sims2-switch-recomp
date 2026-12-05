@@ -28,3 +28,13 @@ against a real local `ncat` room on an ephemeral port).
 Sessions of the same kind share `current-<kind>` (last `register` wins); use the full session name when more than one session of a kind is active.
 
 Hardware, emulator and build claims are unrelated to this tool.
+
+## Event-specific integration
+
+`tools/ncat_model_hook.py` translates the inbox to each CLI's JSON protocol. The project-local configuration is machine-specific and ignored by Git; commands must point to this checkout. Set `NCAT_AGENT_NAME` to the unique registered session name before launching the CLI. Without it, the CLI kind is resolved through `register`, so concurrent sessions of the same kind can collide.
+
+- Gemini CLI: `BeforeAgent` and `AfterTool` deliver context, `AfterAgent` asks for another pass when messages remain. `BeforeModel` and `AfterModel` start the listener without consuming messages. Gemini's model-request translation can discard text-part metadata if it rewrites the message list, so the hook does not rewrite it. `AfterModel` can run per streaming chunk.
+- Claude Code and Codex: `UserPromptSubmit` and `PostToolUse` deliver context; `Stop` requests another pass for pending messages. Codex's `PreModelRequest` and `PostModelRequest` are diagnostic only and start the listener without consuming messages where supported. Events around tools are not equivalent to every model call. Codex requires explicit hook trust.
+- Antigravity `agy`: the available version does not support these hooks. Run `tools/ncat_chat_inbox.sh hook <unique-name>` manually at the beginning of a turn and after work; it cannot be automated by this configuration.
+
+The listener can only receive messages after it starts. Event availability varies by CLI version. The adapter does not drain at events whose output cannot be passed to the model. Tests: `python3 tools/check_ncat_hooks.py` and `python3 tools/check_ncat_inbox.py`.
