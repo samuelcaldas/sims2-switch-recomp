@@ -14,7 +14,7 @@
 | Fila de testes (`tools/tq.py`) | HOST-TEST | VERIFIED | `tools/check_tq.py`, `docs/sot/test-queue.md` | N/A (ferramenta de host) |
 | Kit de staging para SD card (`package_switch_sdcard.py`) | HOST-TEST | VERIFIED | `tools/check_switch_hardware_kit.py`, `e1a8a9f` | Teste em SD card + console real (`HARDWARE`) |
 | Guia de triagem de hardware (`switch-hardware-triage.md`) | HOST-TEST | VERIFIED | `tools/check_switch_hardware_triage.py`, `d946a47` | Preenchimento apos run em console real |
-| Entrada (toque/pad/teclado) ligada ao laco real do jogo | EMULATOR-ONLY | NOT RUN | `docs/sot/switch.md` (tarefa 10 do `codex-8c77` em curso) | Concluir tarefa 10 e rodar 3 runs de emulador com `--zip` |
+| Entrada (toque/pad/teclado) ligada ao laco real do jogo | NOT RUN | NOT RUN | `docs/adr/0008-switch-real-game-input-audio.md`, `docs/sot/switch.md` | Executar os 3 runs de emulador com `--zip`; ate la, sem evidencia EMULATOR-ONLY |
 | Audio audivel no jogo real (Ryujinx usa backend Dummy) | EMULATOR-ONLY | UNVERIFIED | `docs/adr/0006-switch-audio-facts.md`, `docs/adr/0010-switch-emulator-audio.md`, `docs/sot/switch.md` | Testar em console real (`HARDWARE`) ou captura via `pulseaudio` null-sink |
 | Conteudo do frame apresentado (sem captura de tela) | EMULATOR-ONLY | UNVERIFIED | `docs/sot/switch.md` | Captura de tela no emulador ou foto do console real |
 | Teclado nativo `swkbd` concluindo (so `request` e Applet criado) | HOST-TEST | UNVERIFIED | `tools/check_switch_swkbd_compile.py`, `docs/sot/switch.md` | Testar fluxo completo de `swkbd` em console real |
