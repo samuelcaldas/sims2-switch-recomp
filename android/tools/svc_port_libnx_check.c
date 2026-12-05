@@ -8,7 +8,7 @@
 #include "svc_port_libnx.h"
 #include <switch.h>
 
-Result stub_map_result, stub_unmap_result, stub_permission_result;
+Result stub_create_result, stub_map_result, stub_unmap_result, stub_permission_result;
 int stub_reservation_available = 1;
 int stub_debug_string_calls;
 bool stub_code_memory_hinted = true;
@@ -67,6 +67,8 @@ Result svcCreateCodeMemory(Handle *out, void *source, u64 size)
 {
     stub_last_source = source;
     stub_last_size = size;
+    if (stub_create_result != 0)
+        return stub_create_result;
     *out = next_handle++;
     stub_open_handles++;
     return 0;
@@ -111,6 +113,22 @@ static void test_prepare_requires_hinted_syscalls(void)
     assert(captured_count == 1 && strstr(captured, "svcCreateCodeMemory not hinted"));
     stub_code_memory_hinted = true;
     assert(port->prepare_backing(0) == -EINVAL);
+}
+
+static void test_create_failure_logs_size_and_chunk_index(void)
+{
+    const struct svc_port *port = svc_port_libnx();
+    assert(port->map_pages((void *)(1 * CHUNK), CHUNK) == 0);
+    stub_create_result = 0xce01;
+    captured_count = 0;
+    assert(port->map_pages((void *)(2 * CHUNK), 0xf000) == -EIO);
+    assert(captured_count == 1);
+    assert(strstr(captured, "svcCreateCodeMemory") != NULL);
+    assert(strstr(captured, "0xce01") != NULL);
+    assert(strstr(captured, "size=0xf000") != NULL);
+    assert(strstr(captured, "chunk=1") != NULL);
+    stub_create_result = 0;
+    assert(port->unmap_pages((void *)(1 * CHUNK), CHUNK) == 0);
 }
 
 static void test_map_failure_logged_once_and_handle_closed(void)
@@ -240,6 +258,7 @@ int main(void)
     svc_port_libnx_set_log(capture_line);
     test_prepare_requires_hinted_syscalls();
     prepare(2 * CHUNK_PAGES);
+    test_create_failure_logs_size_and_chunk_index();
     test_map_failure_logged_once_and_handle_closed();
     test_map_unmap_pairs_chunks_with_distinct_sources();
     test_other_failures_named();
