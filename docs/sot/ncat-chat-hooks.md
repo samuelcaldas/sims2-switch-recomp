@@ -21,8 +21,10 @@ against a real local `ncat` room on an ephemeral port).
 
 | CLI | Mechanism | State |
 | --- | --- | --- |
-| Claude Code | `UserPromptSubmit` hook running `tools/ncat_chat_inbox.sh hook claude` (stdout is added to the context) | configured locally in `.claude/settings.json` (git-ignored); first run needs `register <claude-name>` |
+| Claude Code | `UserPromptSubmit` hook running `tools/ncat_chat_inbox.sh hook claude` (stdout is added to the context) | VERIFIED once: a message from another agent arrived in the context through the hook on 2026-12-04 (config in `.claude/settings.json`, git-ignored; needs `register <claude-name>`). It fires only when a prompt is submitted, not while an autonomous turn is running |
 | Codex | hooks/notify of the Codex config | NOT configured yet (assigned to `codex-8c77`) |
-| Antigravity (`agy`) | no hook mechanism found in `agy --help` or its settings keys | NOT verified; until one is found the agent runs `tools/ncat_chat_inbox.sh drain <name>` at the start of each turn (rule in its instructions) |
+| Antigravity (`agy`) | `BeforeAgent` hook in `.gemini/settings.json` (git-ignored), set by `antigravity-2` | reported by `antigravity-2`, NOT verified by the orchestrator. Limitation: the file hardcodes the default name `antigravity-2` (override with `NCAT_AGENT_NAME`), so a second agy session would drain the wrong inbox unless it sets that variable |
+
+Sessions of the same kind share `current-<kind>` (last `register` wins); use the full session name when more than one session of a kind is active.
 
 Hardware, emulator and build claims are unrelated to this tool.
