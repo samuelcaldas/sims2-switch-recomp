@@ -1,4 +1,4 @@
-"""Host tests for tools/check_determinism.py (ratchet, stale allowlist, non-atomic write)."""
+"""Host tests for tools/check_determinism.py (new violation fails, allowlisted passes, stale allowlist entry fails; non-atomic-write rule NOT implemented yet)."""
 import json
 import subprocess
 import sys
