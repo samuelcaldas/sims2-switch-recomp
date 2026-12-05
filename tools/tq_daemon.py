@@ -118,14 +118,28 @@ def queue_is_idle(context):
     return all(job["state"] not in ("running", "queued") for job in context.store.list_jobs())
 
 
+def recover_orphaned_jobs(context):
+    """Mark any leftover running jobs as failed (daemon-restart) on startup."""
+    with context.store.lock():
+        for job in context.store.list_jobs():
+            if job.get("state") == "running":
+                job["state"] = "done"
+                job["verdict"] = "fail"
+                job["reason"] = "daemon-restart"
+                context.store.save_job(job)
+
+
 def ensure_daemon(context):
     """Start the worker in the background unless it already runs (idempotent)."""
     context.ensure_config_file()
     pid = running_pid(context)
     state_label = "started"
     if pid:
-        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"] and queue_is_idle(context):
-            stop_pid(pid)
+        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"]:
+            with context.store.lock():
+                if not queue_is_idle(context):
+                    return started_document(context, "running", pid)
+                stop_pid(pid)
             state_label = "restarted"
         else:
             return started_document(context, "running", pid)
