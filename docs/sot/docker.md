@@ -10,3 +10,4 @@
 
 - **Migrated to `compose.yml` (8/8):** `tools/build_switch.py`, `tools/check_switch_m2_link.py`, `tools/check_switch_m3_memory_paths.py`, `tools/build_switch_generated.py`, `tools/build_switch_runtime.py`, `tools/run_switch_emulator.py`, `tools/switch_toolchain.py`, `tools/run_android_verify.py`.
 - **Remaining `docker run` call sites:** 0 (enforced by `tools/check_docker_config.py`).
+- **Hardening (`check_docker_config.py`):** Validates via `docker compose config --format json` that every service has `network_mode: none` and `user` mapped; reports `SKIPPED:` when the Docker context is unreachable.
