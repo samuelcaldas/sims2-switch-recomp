@@ -64,3 +64,9 @@ python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out 
 cp -f build/switch-hw-kit/switch/sims2/sims2_m3.nro /media/<USER>/<SD_LABEL>/switch/sims2/sims2_m3.nro
 ```
 Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `strings .../sims2_m3.nro | grep -F SIMS2_SWITCH_BUILD`.
+
+## Optional 440 Hz Tone Test on Console (`[debug] tone = true`)
+1. Edit `sdmc:/switch/sims2/sims2.ini` and set `tone = true` under `[debug]` (remember to set it back to `false` afterwards).
+2. Launch `sims2_m3.nro` via Title Takeover (no `game.zip` required for this check).
+3. **Expected:** ~2–4 s of a steady 440 Hz tone on speakers/headphones, then clean exit to hbmenu.
+4. **Record in `docs/sot/switch-hardware-gate-results.md`:** whether the tone was audible, approximate duration, any glitches/clicks, and `sims2-log.txt` (`SIMS2_SWITCH_BUILD` / `SIMS2_SWITCH_TONE_DONE`).
