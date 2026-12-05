@@ -101,12 +101,7 @@ def execute(context, job, probe, load_wait_seconds=0.0):
     return finish(result, outcome, started, inputs)
 
 
-def run_checked(context, job, probe, result, start_ts=None):
-    kind = tq_kinds.REGISTRY[job["kind"]]
-    reason = probe() if kind.needs_docker else None
-    if reason:
-        return not_run("docker-unreachable", reason)
-    invocation = tq_kinds.build_invocation(job["kind"], job["args"], job["worktree"], context.config, job["id"])
+def _execute_invocation(context, job, invocation, result, start_ts):
     cancel_flag = context.store.root / "tmp" / (job["id"] + ".cancel")
     log_path = context.store.root / "logs" / (job["id"] + ".log")
     try:
@@ -119,6 +114,15 @@ def run_checked(context, job, probe, result, start_ts=None):
     if run.truncated:
         outcome.summary["log_truncated"] = True
     return outcome
+
+
+def run_checked(context, job, probe, result, start_ts=None):
+    kind = tq_kinds.REGISTRY[job["kind"]]
+    reason = probe() if kind.needs_docker else None
+    if reason:
+        return not_run("docker-unreachable", reason)
+    invocation = tq_kinds.build_invocation(job["kind"], job["args"], job["worktree"], context.config, job["id"])
+    return _execute_invocation(context, job, invocation, result, start_ts)
 
 
 def is_cacheable(result, job):
