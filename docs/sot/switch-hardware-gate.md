@@ -84,17 +84,17 @@ Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt
 2. Copy `sims2_m3.nro` and `MANIFEST.sha256` from `<staging>/switch/sims2/` to `sdmc:/switch/sims2/` on the exFAT SD card.
 3. Verify the `sims2_m3.nro` SHA-256 on the SD card matches `MANIFEST.sha256`.
 4. Confirm `sdmc:/switch/sims2/sims2.ini` has `[debug] log = true`.
-5. Launch hbmenu via **Title Takeover** (hold `R` on a retail game; never Applet Mode) and start `sims2_m3.nro`.
+5. Launch `sims2_m3.nro` from hbmenu and write down HOW you launched it (Title Takeover holding `R` on a game, or Applet Mode via the album): the launch mode is a field of the results file and the memory available to the NRO may differ between the two (hypothesis, not measured).
 6. Observe on-screen status or wait for exit/freeze, then safely unmount the SD card.
-7. Run `python3 tools/collect_hw_logs.py --sdmc <mounted_sd_root>` to collect `sims2-log.txt`, `sims2-log.prev.txt`, and `sims2-status.txt`.
+7. Run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>` to collect `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log` and `sims2-status.txt` (those that exist) and a 5-line summary.
 8. Send the collected `tmp/switch-hw-logs/hw-run-*/` folder (never keys or game data) and fill in `docs/sot/switch-hardware-gate-results.md`.
 
 ### Log Markers (`SIMS2_SWITCH_*`)
 
 | Marker | Meaning |
 | --- | --- |
-| `BUILD` | NRO build SHA, dirty flag, UTC timestamp, and build kind. |
-| `ENV` | Launch environment / memory mode and heap/region info. |
-| `MEM` | Guest memory pool / chunk allocation state. |
-| `SVC_FAIL` | Raw Horizon kernel `Result` (`result=0x...`) on `svcCreateCodeMemory` / `svcControlCodeMemory` failure. |
-| `TONE` | Audio output probe / `audren` tone marker. |
+| `BUILD` | `SIMS2_SWITCH_BUILD`: build SHA, dirty flag, build time (commit date) and kind. |
+| `ENV` | `SIMS2_SWITCH_ENV`: `console`, `emulator-or-blanked` or `unknown` (a heuristic from the console serial prefix, see switch-env-detect.md). |
+| `MEM` | `SIMS2_SWITCH_MEM`: process memory total/used and the memory resource limit/current (bytes) read at startup. |
+| `SVC_FAIL` | `SVC_FAIL ...` lines from the memory shim: failing call, errno or raw `result=0x...`, chunk address, live chunks, budget and free chunks. |
+| `TONE` | `SIMS2_SWITCH_TONE_DONE`, printed after the optional `[debug] tone = true` 440 Hz test finishes. |
