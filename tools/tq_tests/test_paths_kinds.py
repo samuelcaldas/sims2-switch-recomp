@@ -2,7 +2,7 @@ import os
 from support import TempCase, unittest
 from tq_errors import InvalidInput
 from tq_paths import resolve_worktree
-from tq_kinds import REGISTRY, normalize_args, build_invocation
+from tq_kinds import REGISTRY, normalize_args, build_invocation, wall_limit
 from tq_config import Config
 
 
@@ -89,6 +89,19 @@ class KindTest(TempCase):
         (self.base / "evil.nro").write_bytes(b"x")
         with self.assertRaises(InvalidInput):
             normalize_args("emulator", {"nro": str(self.base / "evil.nro")}, self.main, self.config())
+
+    def test_emulator_hold_is_forwarded_and_extends_wall_limit(self):
+        (self.main / "build").mkdir(exist_ok=True)
+        (self.main / "build" / "a.nro").write_bytes(b"nro")
+        tools = self.main / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / "run_switch_emulator.py").write_text("")
+        normal = normalize_args("emulator", {"nro": "build/a.nro"}, self.main, self.config())
+        args = normalize_args("emulator", {"nro": "build/a.nro", "hold_after_marker": "30"}, self.main, self.config())
+        invocation = build_invocation("emulator", args, self.main, self.config(), "ctx")
+        self.assertEqual(normal["hold_after_marker"], 0)
+        self.assertEqual(invocation.argv[invocation.argv.index("--hold-after-marker") + 1], "30")
+        self.assertEqual(wall_limit("emulator", args), wall_limit("emulator", normal) + 30)
 
     def test_bad_integer_and_bool(self):
         with self.assertRaises(InvalidInput):

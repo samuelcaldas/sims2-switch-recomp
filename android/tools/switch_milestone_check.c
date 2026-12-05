@@ -185,6 +185,16 @@ static void test_first_present(void)
     CHECK(switch_milestone_first_present() == 0);
     CHECK(count_prefix("SIMS2_SWITCH_FIRST_PRESENT") == 1);
     CHECK(has_line("SIMS2_SWITCH_FIRST_PRESENT frame=1"));
+    for (int frame = 3; frame <= 600; frame++)
+        CHECK(switch_milestone_first_present() == 0);
+    CHECK(count_prefix("SIMS2_SWITCH_PRESENT ") == 7);
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=2"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=10"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=30"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=60"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=120"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=300"));
+    CHECK(has_line("SIMS2_SWITCH_PRESENT frame=600"));
     CHECK(switch_milestone_stopped() == 0);
     CHECK(switch_milestone_stop("renderer-failed", "OpenGL ES: no config") == 1);
     CHECK(has_line("SIMS2_SWITCH_STOP renderer-failed OpenGL ES: no config"));

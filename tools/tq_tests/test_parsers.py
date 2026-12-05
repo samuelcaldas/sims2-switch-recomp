@@ -56,6 +56,10 @@ class EmulatorParserTest(unittest.TestCase):
         self.assertIsNone(digest["first"])
         self.assertEqual(digest["heartbeats"], 0)
 
+    def test_present_digest_preserves_last_frame(self):
+        digest = parse_emulator_log(["SIMS2_SWITCH_PRESENT frame=2", "SIMS2_SWITCH_PRESENT frame=120"])
+        self.assertEqual(digest["last_present"], "SIMS2_SWITCH_PRESENT frame=120")
+
 
 class BuildRuntimeParserTest(unittest.TestCase):
     def test_compile_errors_fail_even_when_tool_exit_is_zero(self):

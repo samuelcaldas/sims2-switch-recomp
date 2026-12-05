@@ -231,11 +231,26 @@ def judge_soak(source, soak, clock):
     return EXIT_OK
 
 
-def watch(source, timeout, marker, clock=time.monotonic, soak=0):
+def hold_lines(source, seconds, clock):
+    deadline = clock() + seconds
+    while clock() < deadline:
+        line = source.next_line(min(POLL_SECONDS, deadline - clock()))
+        if line is EOF:
+            return EXIT_NO_MARKER
+        if line is not TIMEOUT:
+            print(line, end="", flush=True)
+    return EXIT_OK
+
+
+def watch(source, timeout, marker, clock=time.monotonic, soak=0, hold_after_marker=0):
     """Return the exit code: marker (then optional soak), emulator exit, or timeout."""
     failure = wait_for_marker(source, timeout, marker, clock)
     if failure is not None:
         return failure
+    if hold_after_marker:
+        failure = hold_lines(source, hold_after_marker, clock)
+        if failure != EXIT_OK:
+            return failure
     if soak <= 0:
         return EXIT_OK
     return judge_soak(source, soak, clock)
@@ -266,7 +281,7 @@ def dump_sdmc_from_host(sdcard_dir, log=None):
         log.flush()
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False):
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0):
     if not Path(nro).is_file():
         raise ValueError("NRO must be an existing regular file: %s" % nro)
     if sdcard_dir is not None:
@@ -290,7 +305,7 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
     try:
-        return watch(source, timeout, marker, soak=soak)
+        return watch(source, timeout, marker, soak=soak, hold_after_marker=hold_after_marker)
     finally:
         subprocess.run(["docker", "--context", context, "kill", name], capture_output=True)
         process.wait()
@@ -311,6 +326,8 @@ def parse_arguments(argv):
     parser.add_argument("--log", type=Path, help="tee emulator output to a file under /tmp")
     parser.add_argument("--soak", type=int, default=0,
                         help="seconds to keep reading after the marker; needs 90%% heartbeats")
+    parser.add_argument("--hold-after-marker", type=int, default=0,
+                        help="seconds to capture output after the marker without requiring heartbeats")
     parser.add_argument("--sdmc", type=Path, help="directory with EP9/TSBin game files, mounted read-only")
     parser.add_argument("--zip", type=Path, help="stored game ZIP mounted read-only (needs --sdmc with game.zmi)")
     parser.add_argument("--out", type=Path, help="output directory for run metadata JSON and filtered log")
@@ -322,10 +339,12 @@ def parse_arguments(argv):
     return parser.parse_args(argv)
 
 
-def validate_options(log, soak):
+def validate_options(log, soak, hold_after_marker=0):
     """Raise ValueError for a log outside /tmp or a negative soak."""
     if soak < 0:
         raise ValueError("soak must not be negative, got %d" % soak)
+    if hold_after_marker < 0:
+        raise ValueError("hold-after-marker must not be negative, got %d" % hold_after_marker)
     if log is not None and not is_allowed_log_path(log):
         raise ValueError("log must be under %s: %s" % (LOG_ROOT, log))
 
@@ -334,7 +353,7 @@ def main(argv):
     arguments = parse_arguments(argv)
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
-        validate_options(arguments.log, arguments.soak)
+        validate_options(arguments.log, arguments.soak, arguments.hold_after_marker)
         if arguments.sdmc is not None:
             validate_sdmc(arguments.sdmc, REPO_ROOT)
             if is_inside(arguments.sdmc, arguments.keys) or is_inside(arguments.keys, arguments.sdmc):
@@ -350,7 +369,7 @@ def main(argv):
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
                arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip,
                sdcard_dir=arguments.sdcard_dir if arguments.sdmc is not None else None,
-               fresh_sdcard=arguments.fresh_sdcard)
+               fresh_sdcard=arguments.fresh_sdcard, hold_after_marker=arguments.hold_after_marker)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code
