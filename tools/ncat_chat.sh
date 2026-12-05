@@ -75,9 +75,16 @@ wait_for_message() {
   # ncat runs as a coprocess so it can be stopped as soon as the message is printed; in a plain pipeline
   # bash would keep waiting for ncat until another message arrived (the process must end after ONE line).
   coproc CHAT { exec ncat --recv-only "$host" "$port"; }
-  first_message_for "$agent" "$(kind_of "$agent")" <&"${CHAT[0]}" || status=$?
-  kill "$CHAT_PID" 2>/dev/null || true
-  wait "$CHAT_PID" 2>/dev/null || true
+  local chat_pid="${CHAT_PID:-}" chat_fd="${CHAT[0]:-}"
+  if [[ -n "$chat_pid" && -n "$chat_fd" ]]; then
+    first_message_for "$agent" "$(kind_of "$agent")" <&"$chat_fd" || status=$?
+    if jobs -pr | { grep -Fxq "$chat_pid"; }; then
+      kill "$chat_pid" 2>/dev/null || true
+    fi
+    wait "$chat_pid" 2>/dev/null || true
+  else
+    status=1
+  fi
   return "$status"
 }
 
