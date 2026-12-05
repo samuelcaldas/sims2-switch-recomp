@@ -9,7 +9,7 @@ fixes that with a persistent per-session inbox, and CLI hooks drain it so messag
 against a real local `ncat` room on an ephemeral port).
 
 - `start` runs a background listener (own process group, reconnects every 2 s if the room restarts) that appends every line addressed to
-  the session (its name, its kind or `all`; never its own) to `$NCAT_INBOX_DIR/<name>.log`. Default dir: `${XDG_RUNTIME_DIR:-/tmp}/ncat-inbox-<uid>`
+  the session (its name, its kind or `all`; never its own) to `$NCAT_INBOX_DIR/<name>.log`. Default dir: `/tmp/ncat-inbox-<uid>` (fixed on purpose: a hook may run with another environment than the shell that started the listener)
   (outside the repo, shared by every worktree). `start` is idempotent.
 - `drain` prints the lines not read yet, exactly once (byte offset kept in `<name>.offset`, serialised with `flock`, a half-written last
   line waits for the next drain).

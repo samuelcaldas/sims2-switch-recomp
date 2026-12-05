@@ -135,6 +135,20 @@ class InboxTest(unittest.TestCase):
             time.sleep(0.2)
         self.fail("hook by registered name never printed the message")
 
+    def test_default_inbox_dir_ignores_xdg_runtime_dir(self) -> None:
+        """A hook may run with another environment than the shell that registered the session."""
+        env = {key: value for key, value in self.env.items() if key not in ("NCAT_INBOX_DIR", "XDG_RUNTIME_DIR")}
+        env["XDG_RUNTIME_DIR"] = self.directory
+        other = dict(env)
+        other.pop("XDG_RUNTIME_DIR")
+        subprocess.run([str(INBOX), "start", "zed"], env=env, capture_output=True)
+        try:
+            time.sleep(0.5)
+            status = subprocess.run([str(INBOX), "status", "zed"], env=other, capture_output=True, text=True).stdout
+            self.assertIn("running", status)
+        finally:
+            subprocess.run([str(INBOX), "stop", "zed"], env=other, capture_output=True)
+
 
 if __name__ == "__main__":
     unittest.main()
