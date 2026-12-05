@@ -112,7 +112,9 @@ def skip_reason(context):
 
 
 def nm_text(prefix, image, objects):
-    done = subprocess.run(prefix + [image, "aarch64-none-elf-nm"] + objects, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    done = subprocess.run(prefix + ["toolchain", "aarch64-none-elf-nm"] + objects,
+                          capture_output=True, text=True, env=env)
     if done.returncode != 0:
         raise SystemExit("nm failed: " + done.stderr.strip())
     return done.stdout
