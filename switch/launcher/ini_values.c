@@ -137,7 +137,7 @@ struct ini_assignment ini_apply_value(struct launcher_config *config, enum ini_s
     if (section == INI_DEBUG && !strcmp(key, "input_script"))
         return (struct ini_assignment){4, boolean(value, &config->input_script)};
     if (section == INI_DEBUG && !strcmp(key, "tone"))
-        return (struct ini_assignment){4, boolean(value, &config->tone)};
+        return (struct ini_assignment){7, boolean(value, &config->tone)};
     if (section == INI_DEBUG && !strcmp(key, "cm_probe"))
         return (struct ini_assignment){5, boolean(value, &config->cm_probe)};
     if (section == INI_DEBUG && !strcmp(key, "frame_stats"))
