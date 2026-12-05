@@ -375,6 +375,12 @@
     ],
     "reason": "test sets file mtimes relative to now to model a module edited after the daemon started"
   },
+  "check_update_switch_sd.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "test prepends fake ssh/scp shims to PATH in a subprocess environment; no host state is read into outputs"
+  },
   "check_zig_build.py": {
     "rules": [
       "os.environ"

@@ -75,6 +75,7 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
 1. Edit `sdmc:/switch/sims2/sims2.ini` and set `[debug]` `log = true` and `cm_probe = true` (no `game.zip` required).
 2. Launch `sims2_m3.nro` from hbmenu, record the launch mode (Title Takeover or Applet Mode), and wait for clean exit to hbmenu.
 3. Collect logs via `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>` (prints every `SIMS2_CM_PROBE_*` line under `CM_PROBE:` from `sims2-log.txt`) and record the output in `docs/sot/switch-hw-run-20261205.md`.
+   Owner-side update of the SD folder from the verified kit: `tools/update_switch_sd.ps1 [-Phase probe|game]` (never uses the shared `build/switch/m3`, verifies each file against the kit `MANIFEST.sha256`, never touches `game/`, `userdata/` or an existing `sims2.ini`; tested by `tools/check_update_switch_sd.py`).
 4. **Restore normal game boot:** edit `sdmc:/switch/sims2/sims2.ini` back to `cm_probe = false`, then launch `sims2_m3.nro` to run the game.
 4. **How to interpret each line (record raw values; do not infer conclusions before collecting):**
    - `SIMS2_CM_PROBE_2M count=N result=0x...`: creates up to 32 consecutive 2 MiB `svcCreateCodeMemory` objects (without mapping) and closes them; shows whether a live-object count limit triggers on `svcCreateCodeMemory` alone.
