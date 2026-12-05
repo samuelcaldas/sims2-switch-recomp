@@ -77,9 +77,10 @@ GIT_IGNORED = 0
 GIT_NOT_IGNORED = 1
 
 
-def emulator_script(with_sdmc: bool, with_zip: bool = False) -> str:
+def emulator_script(with_sdmc: bool, with_zip: bool = False, with_sdcard_dir: bool = False) -> str:
     """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
-    return SCRIPT_HEAD + ((SCRIPT_SDMC + SCRIPT_CONFIG + SCRIPT_SDMC_DUMP) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+    sd_link = "mkdir -p /tmp/ryu; ln -sfn /sdcard-host /tmp/ryu/sdcard; " if with_sdcard_dir else ""
+    return SCRIPT_HEAD + sd_link + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
 
 
 def is_git_ignored(path: Path, repo_root: Path) -> bool:
@@ -272,12 +273,15 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
             import shutil
             shutil.rmtree(sdcard_dir, ignore_errors=True)
         (sdcard_dir / "switch" / "sims2").mkdir(parents=True, exist_ok=True)
+        for p in (sdcard_dir, sdcard_dir / "switch", sdcard_dir / "switch" / "sims2"):
+            p.chmod(0o777)
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
     cmd = docker_command(context, image, name, nro, keys, sdmc, archive)
     if sdcard_dir is not None:
         idx = cmd.index("--rm") + 1
-        cmd[idx:idx] = ["-v", f"{sdcard_dir.resolve()}:/tmp/ryu/sdcard:rw"]
+        cmd[idx:idx] = ["-v", f"{sdcard_dir.resolve()}:/sdcard-host:rw"]
+        cmd[-1] = emulator_script(sdmc is not None, archive is not None, with_sdcard_dir=True)
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
