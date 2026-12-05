@@ -1,13 +1,13 @@
 # Switch `CodeMemory` Backing Options (M3-HW)
 
 - **Status:** `proposta, nada decidido`
-- **Context:** `docs/sot/switch-hw-run-20261205.md` recorded `SVC_FAIL svcCreateCodeMemory result=0xce01` (`KernelError_ResourceExhausted`) at `live=10` (`budget=384 free=374`) during `mprotect commit A0000000+0120F000`. Because `guest_mem_switch.c:188` always passes `SWITCH_CHUNK_BYTES` (2 MiB) to `map_pages`, the `0xF000` partial-chunk hypothesis is ruled out: the failing call was the 11th live `CodeMemory` object (1 low chunk from `void_registry_init` at `android/host/registry.c:634` / `add_pseudo` at `android/host/pe.c:391` + 9 chunks `0xA0000000..0xA1000000` of `Sims2EP9.exe`). All options below depend on `cm_probe` hardware measurements before any code change.
+- **Context:** `docs/sot/switch-hw-run-20261205.md` (Rodada 2, `tmp/switch-hw-logs/hw-run-20261205-104451/sims2-log.txt`) **confirmed Hypothesis (A)**: the console kernel refuses the 11th live `CodeMemory` object with `0xce01` even in create-only (`SIMS2_CM_PROBE_2M count=10 result=0xce01`), while single `20 MiB` (`0x1400000`) and `64 MiB` (`0x4000000`) `svcCreateCodeMemory` calls succeed (`result=0x0`), and `0xF000` `svcControlCodeMemory` succeeds (`result=0x0`). `svcControlCodeMemory(MapOwner)` on a large (`20/64 MiB`) object is **not yet measured**.
 
 ---
 
-## Option (a): Larger `CodeMemory` Object Only for the EXE Image (`0x120F000` / 20 MiB)
+## Option (a): Larger `CodeMemory` Object Only for the EXE Image (`0x120F000` / 20 MiB) — VIABLE (pending large `MapOwner` probe)
 
-- **Enabled by `cm_probe` when:** `cm_probe` shows the kernel caps live 2 MiB `CodeMemory` objects near `N ~ 10` **and** a single `svcCreateCodeMemory` covering 20 MiB (or `0x120F000` / 20 MiB aligned) succeeds on hardware.
+- **Probe status:** `SIMS2_CM_PROBE_20M size=0x1400000 result=0x0` (create-only passed); `MapOwner` on `20 MiB` is not yet measured on hardware.
 - **What changes (`file:line`):**
   - `switch/platform/backing_config.h:9-11`: breaks the `1 CodeMemory object = 2 MiB = 1 handle` invariant (`SWITCH_HANDLE_BUDGET = SWITCH_BACKING_POOL_BYTES / SWITCH_CHUNK_BYTES`).
   - `switch/platform/svc_port_libnx.c:63-67,226,247,255-265`: `backing_slot` must record per-slot `size` for `unmap_chunk` (`L247`); `source` (`L226`) needs a contiguous multi-chunk slice in `backing.block`; `size_is_valid` (`L255-257`: `size <= SWITCH_CHUNK_BYTES`) currently rejects `size > 2 MiB` with `-EINVAL`.
@@ -17,9 +17,9 @@
 
 ---
 
-## Option (b): Larger Global `SWITCH_CHUNK_BYTES` (e.g., 16 / 32 / 64 MiB)
+## Option (b): Larger Global `SWITCH_CHUNK_BYTES` (e.g., 16 / 32 / 64 MiB) — VIABLE (pending large `MapOwner` probe)
 
-- **Enabled by `cm_probe` when:** `cm_probe` shows max live 2 MiB `CodeMemory` objects `N` is small **and** a single larger `svcCreateCodeMemory` (e.g. 20 / 32 / 64 MiB) succeeds, so `768 MiB / SWITCH_CHUNK_BYTES <= N` fits in the kernel's object cap.
+- **Probe status:** `SIMS2_CM_PROBE_20M` and `SIMS2_CM_PROBE_64M` both returned `result=0x0` (create-only), and the kernel cap is `10` live objects; e.g., `64 MiB` allows up to `10 * 64 MiB = 640 MiB` (within the 10-object cap) if `MapOwner` on `64 MiB` succeeds on hardware (not yet measured).
 - **What changes (`file:line`):**
   - `switch/platform/backing_config.h:9-11`: increase `SWITCH_CHUNK_BYTES` (e.g. `32u << 20` or `64u << 20`); `SWITCH_HANDLE_BUDGET` shrinks proportionally while preserving `1 chunk = 1 CodeMemory object = 1 handle`.
   - `switch/platform/svc_port_libnx.c:77,139,226,257`: `aligned_alloc(SWITCH_CHUNK_BYTES, ...)`, `find_chunk_aligned`, `backing.block` offsets, and `size_is_valid` already parameterize on `SWITCH_CHUNK_BYTES` (no structural slot change needed, though `aligned_alloc` alignment increases).
@@ -29,9 +29,9 @@
 
 ---
 
-## Option (c): Keep 2 MiB `SWITCH_CHUNK_BYTES` and Bound/Manage Object Count
+## Option (c): Keep 2 MiB `SWITCH_CHUNK_BYTES` and Bound/Manage Object Count — DISCARDED
 
-- **Enabled by `cm_probe` when:** `cm_probe` shows `N > 10` live 2 MiB objects succeed in the probe's environment (so `live=10` in the game run was due to another live-object consumer or a higher cap `N` that can be budgeted), **or** total required live objects stay within the measured `N` cap.
+- **Reason discarded:** Rodada 2 (`SIMS2_CM_PROBE_2M count=10 result=0xce01`, `SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01`) confirmed the kernel caps live `CodeMemory` objects at `10` (`10 * 2 MiB = 20 MiB`), which cannot even map the `1` pre-EXE low chunk + `10` EXE chunks (`11` objects), and emulator `SIMS2_SWITCH_FIRST_PRESENT frame=1` requires `live=19` chunks (`38 MiB`). Keeping 2 MiB chunks without eviction is not viable.
 - **What changes (`file:line`):**
   - `switch/platform/backing_config.h:11` and `switch/platform/guest_mem_switch.c:71,83-86`: set `SWITCH_HANDLE_BUDGET` (or `guest_mem_switch_set_handle_budget(N)`) to the hardware-measured kernel cap `N` (currently 384).
   - `switch/platform/guest_mem_switch.c:188` and `switch/platform/svc_port_libnx.c:255-265`: `map_chunk` already passes full `SWITCH_CHUNK_BYTES` (2 MiB) to `map_pages`; `guest_mem_switch_check.c` / diagnostics should reflect the measured `N` budget.
