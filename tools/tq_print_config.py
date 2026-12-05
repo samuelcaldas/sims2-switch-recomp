@@ -21,22 +21,30 @@ class Entry:
     snippet: str
 
 
+def _claude_allow_entry():
+    return Entry(
+        OFFICIAL, "permissions.allow for the queue client", ".claude/settings.json (project) or user settings",
+        "lets the skill and subagent run submit, wait, watch and status without a prompt (deny > ask > allow; "
+        "compound commands need every part allowed). It also matches install-service and ensure-daemon, "
+        "which are separate decisions: add them to permissions.deny to keep them manual.",
+        CLAUDE_PERMISSIONS,
+        '{"permissions": {"allow": ["Bash(python3 tools/tq.py:*)"],\n'
+        '                 "deny": ["Bash(python3 tools/tq.py install-service:*)",\n'
+        '                          "Bash(python3 tools/tq.py ensure-daemon:*)"]}}')
+
+
+def _claude_sandbox_entry(queue):
+    return Entry(
+        UNVERIFIED, "sandbox writable path for worktree sessions", ".claude/settings.json",
+        "the sandbox (off by default) makes only the working directory writable, so a session inside "
+        ".worktrees/<name> cannot write %s; the settings key that adds a writable path was not in the "
+        "docs read. Leave the sandbox off, or start the session at the main checkout." % queue,
+        CLAUDE_SANDBOX, "(no verified key; Docker also cannot run in the sandbox, which is why the daemon "
+        "runs outside it)")
+
+
 def claude_entries(queue):
-    return [
-        Entry(OFFICIAL, "permissions.allow for the queue client", ".claude/settings.json (project) or user settings",
-              "lets the skill and subagent run submit, wait, watch and status without a prompt (deny > ask > allow; "
-              "compound commands need every part allowed). It also matches install-service and ensure-daemon, "
-              "which are separate decisions: add them to permissions.deny to keep them manual.",
-              CLAUDE_PERMISSIONS,
-              '{"permissions": {"allow": ["Bash(python3 tools/tq.py:*)"],\n'
-              '                 "deny": ["Bash(python3 tools/tq.py install-service:*)",\n'
-              '                          "Bash(python3 tools/tq.py ensure-daemon:*)"]}}'),
-        Entry(UNVERIFIED, "sandbox writable path for worktree sessions", ".claude/settings.json",
-              "the sandbox (off by default) makes only the working directory writable, so a session inside "
-              ".worktrees/<name> cannot write %s; the settings key that adds a writable path was not in the "
-              "docs read. Leave the sandbox off, or start the session at the main checkout." % queue,
-              CLAUDE_SANDBOX, "(no verified key; Docker also cannot run in the sandbox, which is why the daemon "
-              "runs outside it)")]
+    return [_claude_allow_entry(), _claude_sandbox_entry(queue)]
 
 
 def codex_entries(queue):
