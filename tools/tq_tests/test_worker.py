@@ -48,6 +48,26 @@ class WorkerCase(TempCase):
 
 
 class JobExecutionTest(WorkerCase):
+    def test_missing_zip_is_reported_before_docker_probe(self):
+        sdmc = self.base / "sdmc"
+        sdmc.mkdir()
+        (sdmc / "sims2.ini").write_text("[game]\ndata=zip\n")
+        self.context.config.document["sdmc"] = {"game": str(sdmc)}
+        self.docker_reason = "daemon down"
+        _, result = self.run_to_end("emulator", {"nro": "build/g/a.nro", "sdmc": "game"})
+        self.assertEqual((result["verdict"], result["reason"]), ("not_run", "zip-missing"))
+
+    def test_missing_zip_cannot_be_hidden_by_cached_result(self):
+        sdmc = self.base / "sdmc"
+        sdmc.mkdir()
+        (sdmc / "sims2.ini").write_text("[game]\ndata=zip\n")
+        self.context.config.document["sdmc"] = {"game": str(sdmc)}
+        with mock.patch.object(self.context.store, "cache_lookup") as lookup:
+            accepted = submit_job(self.context, "emulator", str(self.main),
+                                  {"nro": "build/g/a.nro", "sdmc": "game", "cache": "1"})
+        self.assertEqual(accepted["state"], "queued")
+        lookup.assert_not_called()
+
     def test_pass_and_fail_verdicts_and_exit_codes(self):
         _, ok = self.run_to_end("check", {"script": "check_ok.py"})
         self.assertEqual((ok["verdict"], ok["exit_code"]), ("pass", 0))

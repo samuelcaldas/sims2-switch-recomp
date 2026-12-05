@@ -57,8 +57,14 @@ class EmulatorParserTest(unittest.TestCase):
         self.assertEqual(digest["heartbeats"], 0)
 
     def test_present_digest_preserves_last_frame(self):
-        digest = parse_emulator_log(["SIMS2_SWITCH_PRESENT frame=2", "SIMS2_SWITCH_PRESENT frame=120"])
+        lines = ["SIMS2_SWITCH_PRESENT frame=2", "SIMS2_SWITCH_PRESENT frame=120"]
+        digest = parse_emulator_log(lines)
         self.assertEqual(digest["last_present"], "SIMS2_SWITCH_PRESENT frame=120")
+        self.assertEqual(digest["presents"], lines)
+
+    def test_frame_stats_visible_in_summary(self):
+        lines = ["SIMS2_SWITCH_FRAME_STATS frame=30 nonblack=1", "SIMS2_SWITCH_FRAME_STATS frame=120 nonblack=2"]
+        self.assertEqual(parse_emulator_log(lines)["frame_stats"], lines)
 
 
 class BuildRuntimeParserTest(unittest.TestCase):

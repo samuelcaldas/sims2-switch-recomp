@@ -23,3 +23,20 @@ Registrar SHA completo, dirty, hash do NRO, versão/identidade do Ryujinx, confi
 5. **Input chega e altera o jogo.** Faltam ID correlacionado entre linha do script, chamada da ponte, evento consumido pelo guest e mudança observável do estado. Critério: script versionado injeta uma ação conhecida no menu ou lote, log mostra ID/frame da injeção e consumo no guest, seguido de estado esperado e captura correspondente; repetição controle sem ação não deve produzir a mesma transição no mesmo ponto. `INPUT_EVENT` e `INPUT_SCRIPT done` são evidência parcial da ponte, não de consumo ou efeito no jogo.
 
 Para cada degrau, guardar resumo do job, hash do NRO e do fixture, trechos de marcadores estruturados, duração e capturas com sua origem. Falta de instrumentação ou ausência do ZIP impede avaliação dos degraus correspondentes. Não reinterpretar `marker found` como passagem dos degraus seguintes.
+
+## Runbook da primeira observação após o ZIP ser montado
+
+**Ainda não executado.** O dono deve disponibilizar o ZIP legível e configurar os aliases `sdmc.game` e `zip.game` na fila, junto com `keys.default`. O diretório `sdmc.game` deve conter os arquivos exigidos pelo runner, `game.zmi` correspondente ao ZIP e `sims2.ini` com `[game] data = zip` e `[debug] frame_stats = true`. Use os aliases configurados pelo dono; não coloque caminhos de chaves ou dados em relatos. A opção é desativada por padrão e as amostras GL ainda não foram verificadas no emulador.
+
+Após compilar e ligar sequencialmente o NRO que será medido, anote seu SHA-256 e rode na raiz do checkout, substituindo `game` somente se os aliases tiverem outro nome:
+
+```sh
+python3 tools/tq.py status --line
+python3 tools/tq.py submit emulator --worktree "$PWD" --arg nro=build/switch/m3/sims2_m3.nro --arg sdmc=game --arg zip=game --arg require_zip=1 --arg marker=SIMS2_SWITCH_FIRST_PRESENT --arg timeout=600 --arg hold_after_marker=120 --no-cache
+python3 tools/tq.py wait <ID> --timeout 100
+python3 tools/tq.py result <ID>
+```
+
+Repita `wait` quando retornar `wait-timeout`. Um `not_run` com `reason=zip-missing` indica que não houve execução: monte o arquivo e confira o alias. O `hold_after_marker` mantém a coleta por 120 segundos depois do primeiro present, sem a exigência de heartbeats do `soak`; saída antecipada é falha. O marcador procurado não estabelece, por si, progresso posterior.
+
+No `summary.milestones`, leia `presents` (até 16 últimos marcos), `last_present` e `tag_counts.PRESENT` para os frames 2, 10, 30, 60, 120 e múltiplos de 300. `frame_stats` contém até as duas últimas linhas de `SIMS2_SWITCH_FRAME_STATS`: `w` e `h` são dimensões da janela; `nonblack` conta amostras com RGB não zero, `distinct` conta cores RGB distintas, e `hash` é FNV-1a de 64 bits sobre os bytes RGBA da amostra reduzida de até 64×36. `error=gl`, ausência da linha, ou fim antes do frame-alvo não confirma pixels. Esses números não identificam menu ou lote; compare a imagem capturada e o estado do jogo com referência validada antes de afirmar o degrau. Reporte verdict, exit_code, reason, git e hash do NRO; não há resultado novo neste runbook.

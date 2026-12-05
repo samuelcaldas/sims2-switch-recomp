@@ -118,10 +118,13 @@ def _execute_invocation(context, job, invocation, result, start_ts):
 
 def run_checked(context, job, probe, result, start_ts=None):
     kind = tq_kinds.REGISTRY[job["kind"]]
+    invocation = (tq_kinds.build_invocation(job["kind"], job["args"], job["worktree"], context.config, job["id"])
+                  if job["kind"] == "emulator" else None)
     reason = probe() if kind.needs_docker else None
     if reason:
         return not_run("docker-unreachable", reason)
-    invocation = tq_kinds.build_invocation(job["kind"], job["args"], job["worktree"], context.config, job["id"])
+    if invocation is None:
+        invocation = tq_kinds.build_invocation(job["kind"], job["args"], job["worktree"], context.config, job["id"])
     return _execute_invocation(context, job, invocation, result, start_ts)
 
 
