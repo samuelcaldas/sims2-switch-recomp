@@ -152,10 +152,11 @@ def ensure_mojoshader_patched():
 
 
 def docker_prefix(context, image):
-    user = "%d:%d" % (os.getuid(), os.getgid())
-    return ["docker", "--context", context, "run", "--rm", "-u", user, "-w", "/src",
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-w", "/src",
             "-e", "PATH=" + COMPILER_PATH, "-v", "%s:/src:ro" % REPO_ROOT,
-            "-v", "%s:/out" % OUT_DIR, image]
+            "-v", "%s:/out" % OUT_DIR, "toolchain"]
 
 
 def compiler_version(prefix):
@@ -228,9 +229,10 @@ def missing_link_objects():
 
 
 def link_prefix(context):
-    """docker run argv for the link: repo ro at /src, objects ro, output at /out."""
-    user = "%d:%d" % (os.getuid(), os.getgid())
-    return ["docker", "--context", context, "run", "--rm", "-u", user, "-e", "PATH=" + COMPILER_PATH,
+    """docker compose run argv for the link: repo ro at /src, objects ro, output at /out."""
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-e", "PATH=" + COMPILER_PATH,
             "-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/runtime_obj:ro" % (OUT_DIR / "obj"),
             "-v", "%s:/gen_obj:ro" % GEN_PATCHED, "-v", "%s:/out" % LINK_DIR]
 
@@ -247,11 +249,12 @@ def run_link(prefix, image):
         f'-DSIMS2_BUILD_DIRTY={dirty} '
         f'-DSIMS2_BUILD_UTC=\\"{built_utc}\\"'
     )
-    command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
+    command = prefix + ["-w", "/src/switch", "toolchain", "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
                         "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
                         f"BUILD_ID_CFLAGS={build_defs}",
                         "GEN_OBJECT_DIR=/gen_obj"]
-    done = subprocess.run(command, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    done = subprocess.run(command, capture_output=True, text=True, env=env)
     return "exit %d\n%s%s" % (done.returncode, done.stdout, done.stderr)
 
 
