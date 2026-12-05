@@ -80,11 +80,11 @@ clean:
 
 $(OBJECT_DIR)/%.o: $(SOURCE_DIR)/%.c
 	@mkdir -p $(OBJECT_DIR)
-	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+	$(CC) -MMD -MP $(CFLAGS) $(BUILD_ID_CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/%.o: platform/%.c
 	@mkdir -p $(OBJECT_DIR)
-	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+	$(CC) -MMD -MP $(CFLAGS) $(BUILD_ID_CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/compat_posix_gaps.o $(OBJECT_DIR)/compat_nx.o: $(OBJECT_DIR)/%.o: compat/%.c
 	@mkdir -p $(OBJECT_DIR)
@@ -92,11 +92,11 @@ $(OBJECT_DIR)/compat_posix_gaps.o $(OBJECT_DIR)/compat_nx.o: $(OBJECT_DIR)/%.o: 
 
 $(OBJECT_DIR)/heartbeat.o: src/heartbeat.c
 	@mkdir -p $(OBJECT_DIR)
-	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+	$(CC) -MMD -MP $(CFLAGS) $(BUILD_ID_CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/file_log.o: launcher/file_log.c
 	@mkdir -p $(OBJECT_DIR)
-	$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+	$(CC) -MMD -MP $(CFLAGS) $(BUILD_ID_CFLAGS) -c $< -o $@
 
 $(OBJECT_DIR)/window_exerciser.o $(OBJECT_DIR)/host_runtime_stubs.o: $(OBJECT_DIR)/%.o: gen_probe/%.c
 	@mkdir -p $(OBJECT_DIR)

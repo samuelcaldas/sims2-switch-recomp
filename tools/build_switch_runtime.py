@@ -238,8 +238,18 @@ def link_prefix(context):
 def run_link(prefix, image):
     """Run make M3_LINK=1 and return the combined output (never raises on a failed link)."""
     LINK_DIR.mkdir(parents=True, exist_ok=True)
+    sha = subprocess.check_output(["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
+    dirty = 1 if subprocess.check_output(["git", "-C", str(REPO_ROOT), "status", "--porcelain"], text=True).strip() else 0
+    from datetime import datetime, timezone
+    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    build_defs = (
+        f'-DSIMS2_BUILD_SHA=\\"{sha}\\" '
+        f'-DSIMS2_BUILD_DIRTY={dirty} '
+        f'-DSIMS2_BUILD_UTC=\\"{built_utc}\\"'
+    )
     command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
                         "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
+                        f"BUILD_ID_CFLAGS={build_defs}",
                         "GEN_OBJECT_DIR=/gen_obj"]
     done = subprocess.run(command, capture_output=True, text=True)
     return "exit %d\n%s%s" % (done.returncode, done.stdout, done.stderr)
