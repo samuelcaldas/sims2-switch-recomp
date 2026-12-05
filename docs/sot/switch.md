@@ -315,3 +315,17 @@ is **UNVERIFIED** (pendrive with game zip unplugged).
 a console run cannot yet show whether the game reached its first present from
 the log alone.
 - **Audio Probe (`switch/probe_audio/src/probe_audio.c`):** Verified in emulator (`20261204-195215-fed0e8`, EMULATOR-ONLY) that Ryujinx 1.3.31 falls back `SDL2 -> SoundIo -> OpenAl -> Dummy` due to missing ALSA/PulseAudio device in `sims2-switch-emulator` (see `docs/adr/0010-switch-emulator-audio.md`).
+
+## Docker config versionada
+
+All Dockerized Switch/Android jobs use versioned `compose.yml` files (see
+[docs/sot/docker.md](docker.md)):
+- `docker/switch/emulator/compose.yml` (`emulator` service)
+- `docker/switch/toolchain/compose.yml` (`toolchain` service)
+- `docker/android-verify/compose.yml` (`android-verify` service)
+
+To add a new job, define its service in `compose.yml` with `network_mode: none`,
+`TZ=America/Sao_Paulo`, and `${SIMS2_UID}:${SIMS2_GID}`, and invoke it via
+`docker --context <ctx> compose -f <compose.yml> run --rm --no-deps`.
+`tools/check_docker_config.py` enforces this and rejects any new raw
+`docker run` outside `compose`.

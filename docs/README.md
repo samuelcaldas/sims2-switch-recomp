@@ -20,3 +20,4 @@
 - [Switch link headroom](adr/0007-switch-link-headroom.md)
 - [Switch runtime input spike](sot/switch-java-port-map.md#runtime-input-probe-and-replay)
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
+- [Docker Configuration (SoT)](sot/docker.md)
