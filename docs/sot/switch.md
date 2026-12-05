@@ -252,6 +252,9 @@ present, selects the active handheld/docked profile, and routes events through t
 JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
 = true`, `input.txt` replays frame-indexed input through the same session; bounded
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
+The M3 runtime sweep defines `VOID_SWITCH_M3_GAME_INPUT` when compiling the game present path,
+so the input frame hook is included in that Switch object. This is a build-level result; scripted
+input reaching the real game remains subject to the emulator gate below.
 The real-game emulator gate is **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md).
 The keyboard probe uses scripted text from `input.txt` to finish headlessly. Real
 swkbd applet completion on real hardware remains UNVERIFIED (`nao medido`). [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay).

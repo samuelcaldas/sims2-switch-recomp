@@ -1,5 +1,6 @@
 """Check the real M3 game's frame input, script, audio and keyboard seams."""
 from pathlib import Path
+import build_switch_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,6 +15,8 @@ def require(path, *needles):
 
 device = require("android/host/d3d9_device.c", "switch_game_input_frame();",
                  "#if VOID_PLATFORM_IS_SWITCH && defined(VOID_SWITCH_M3_GAME_INPUT)")
+if "-DVOID_SWITCH_M3_GAME_INPUT" not in build_switch_runtime.flags_for(ROOT / "android/host/d3d9_device.c"):
+    raise SystemExit("M3 runtime sweep must enable the actual game input present hook")
 present = device[device.index("void d3d_present("):device.index("COM_METHOD(dev, Present")]
 if present.index("switch_game_input_frame();") > present.index("d3d_rt_frame_queued();"):
     raise SystemExit("Switch input must update on the game thread before queuing Present")
