@@ -26,18 +26,25 @@ def load_allowlist(path):
 
 def scan_tools(tools_dir, allowlist):
     violations = []
+    seen_files = set()
     for py_file in sorted(tools_dir.glob("*.py")):
         rel = py_file.name
-        if rel == "check_determinism.py":
+        if rel in ("check_determinism.py", "check_switch_determinism.py"):
             continue
+        seen_files.add(rel)
         allowed = set(allowlist.get(rel, {}).get("rules", []))
         text = py_file.read_text(encoding="utf-8", errors="replace")
+        matched_rules = set()
         for rule, regex in PATTERNS.items():
-            if rule in allowed:
-                continue
             for idx, line in enumerate(text.splitlines(), 1):
                 if regex.search(line):
-                    violations.append(f"{rel}:{idx}: {rule}")
+                    matched_rules.add(rule)
+                    if rule not in allowed:
+                        violations.append(f"{rel}:{idx}: {rule}")
+        for stale in sorted(allowed - matched_rules):
+            violations.append(f"{rel}: stale allowlist rule '{stale}'")
+    for fname in sorted(set(allowlist.keys()) - seen_files):
+        violations.append(f"{fname}: stale allowlist file entry")
     return violations
 
 
