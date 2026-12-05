@@ -115,7 +115,7 @@ hook() {
   start_listener "$name"
   local output; output="$(drain "$name")"
   [[ -z "$output" ]] && return 0
-  echo "[ncat_chat] novas mensagens para $name (chegaram enquanto voce trabalhava; leia e responda em UMA linha):"
+  echo "ncat_chat: novas mensagens para $name (chegaram enquanto voce trabalhava; leia e responda em UMA linha):"
   echo "$output"
 }
 
