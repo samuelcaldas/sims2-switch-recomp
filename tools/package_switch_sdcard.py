@@ -20,17 +20,12 @@ LEGACY_PAIR = re.compile(r'\{\s*"(EP9/TSBin/[^"]+)"\s*,\s*"([0-9a-f]{64})"')
 README_TEXT = """\
 The Sims 2 Switch Hardware Gate Staging Kit (spike, not playable)
 ================================================================
-1. Copy the switch/sims2 folder of this staging tree to the root of your exFAT SD
-   card, so sdmc:/switch/sims2/sims2_m3.nro exists.
-2. Layout under sdmc:/switch/sims2/:
-   - sims2_m3.nro
-   - sims2.ini (already has data = zip; edit only if you know why)
-   - game.zip (stored game ZIP)
-   - game/game.zmi (built via python3 -I tools/build_switch_zip_index.py)
-   - game/EP9/TSBin/Sims2EP9.exe and game/EP9/TSBin/ijl15.dll
-3. Launch via title takeover (not applet mode). After exit, read
-   sdmc:/switch/sims2/sims2-status.txt. No log directory is verified yet; the SIMS2_SWITCH_*
-   markers go through svcOutputDebugString, which needs an emulator or a debugger to read.
+1. Copy switch/sims2/ to the root of your exFAT SD card (sdmc:/switch/sims2/, including game/game.zmi).
+2. Verify checksums on the SD card: (cd <sd>/switch/sims2 && sha256sum -c MANIFEST.sha256)
+3. Ensure sims2.ini has [debug] log = true, launch sims2_m3.nro, and record your launch mode
+   (Title Takeover vs Applet Mode).
+4. Logs on SD: sdmc:/switch/sims2/sims2-log.txt, sims2-log.prev.txt, sims2-status.txt, sims2.log.
+5. Collect logs after exit: python3 tools/collect_hw_logs.py --sd <mounted_sd_root>
 """
 
 

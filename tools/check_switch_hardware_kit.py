@@ -161,10 +161,6 @@ class PackageSwitchSdcardTest(unittest.TestCase):
             self.assertFalse(archive.exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class AtomicWriteTest(unittest.TestCase):
     def test_atomic_write_preserves_dest_on_failure(self):
         import os
@@ -195,3 +191,7 @@ class KitReadmeChecklistTest(unittest.TestCase):
             readme = (out / "switch" / "sims2" / "README.txt").read_text(encoding="utf-8")
             self.assertIn("sha256sum -c MANIFEST.sha256", readme)
             self.assertIn("collect_hw_logs.py", readme)
+
+
+if __name__ == "__main__":
+    unittest.main()
