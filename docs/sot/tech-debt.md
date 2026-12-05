@@ -29,3 +29,23 @@ Measured reproducibly via `python3 tools/measure_size.py` against `CLAUDE.md` li
 | `check_widget_swipe.py:main` | 208 |
 | `check_window_snapshots.py:exercise` | 204 |
 | `check_rgb24_native.py:compare` | 204 |
+
+## Resolved Since `9d5691b` (By Commit, `> 15` Lines -> `<= 15` Lines)
+
+The top 10 modules and top 10 functions above are unchanged from `9d5691b`. The following smaller functions were removed from the `> 15` lines set:
+
+| Commit | File & Function |
+| :--- | :--- |
+| `efaff5d` | `tools/check_determinism.py:main` |
+| `6dacd63` | `tools/check_docker_config.py:validate_compose_hardening` |
+| `e5e71c1` | `tools/check_switch_docs.py:main` |
+| `ae8dd9a` | `tools/check_switch_m2_selftest.py:run_test` |
+| `19b1cb2` | `tools/tq_daemon.py:ensure_daemon` |
+| `c919e31` | `tools/tq_watch.py:watch` |
+| `5038678` | `tools/tq_print_config.py:claude_entries` |
+| `a52eb17` | `tools/tq_parsers.py:parse_build_generated` |
+| `ee3bf4c` | `tools/check_switch_link_report.py:test_gate_fails_when_headroom_below_threshold` |
+| `69d08d0` | `tools/ncat_model_hook.py:main` |
+| `cf97906` | `tools/mem_budget.py:compute_budget` |
+| `9afeeb4` | `tools/measure_size.py:measure` |
+| `9f80ef1` | `tools/collect_hw_logs.py:main` |

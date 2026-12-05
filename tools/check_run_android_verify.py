@@ -15,11 +15,7 @@ TOOLS = Path(__file__).resolve().parent
 SCRIPT = TOOLS / "run_android_verify.py"
 
 
-class RunAndroidVerifyTest(unittest.TestCase):
-    def _make_fake_docker(self, tmp_path: Path, fail_check: str = "") -> Path:
-        fake = tmp_path / "docker"
-        fake.write_text(
-            f"""#!/usr/bin/env python3
+FAKE_DOCKER_TEMPLATE = """#!/usr/bin/env python3
 import sys
 args = sys.argv[1:]
 check = args[-1]
@@ -27,9 +23,13 @@ if "{fail_check}" and "{fail_check}" in check:
     print("simulated failure", file=sys.stderr)
     sys.exit(1)
 print(f"OK {{check}}")
-""",
-            encoding="utf-8",
-        )
+"""
+
+
+class RunAndroidVerifyTest(unittest.TestCase):
+    def _make_fake_docker(self, tmp_path: Path, fail_check: str = "") -> Path:
+        fake = tmp_path / "docker"
+        fake.write_text(FAKE_DOCKER_TEMPLATE.format(fail_check=fail_check), encoding="utf-8")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         return fake
 
