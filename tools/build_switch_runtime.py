@@ -260,13 +260,13 @@ def read_link_map():
     return path.read_text(errors="replace") if path.is_file() else ""
 
 
-def link(jobs_context, image):
-    """Link build/switch/m3/sims2_m3.nro from the existing objects; abort before docker when any is missing."""
 def refresh_stale_objects(jobs_context, image):
-    """Call sweep() to refresh runtime objects via ObjectBuilder's cache before linking."""
+    """Call sweep() so ObjectBuilder's hash cache recompiles any runtime source whose content or flags changed."""
     sweep(os.cpu_count() or 1, jobs_context, image)
 
 
+def link(jobs_context, image):
+    """Link build/switch/m3/sims2_m3.nro: refresh stale runtime objects first, then abort before docker when any is missing."""
     refresh_stale_objects(jobs_context, image)
     reason = missing_link_objects()
     if reason:

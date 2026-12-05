@@ -2,6 +2,7 @@
 """Host behavioral test: changing 1 .c recompiles only it via ObjectBuilder cache."""
 from __future__ import annotations
 
+import ast
 import sys
 import tempfile
 import unittest
@@ -48,6 +49,16 @@ class ObjectStalenessTest(unittest.TestCase):
                 self.assertEqual(compiled, ["a.c"])
             finally:
                 bsr.OUT_DIR, bsr.REPO_ROOT = orig_out, orig_root
+
+
+class LinkBodyTest(unittest.TestCase):
+    def test_link_refreshes_objects_then_runs_the_link(self) -> None:
+        tree = ast.parse((ROOT / "tools" / "build_switch_runtime.py").read_text(encoding="utf-8"))
+        link = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "link")
+        called = [c.func.id for c in ast.walk(link) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)]
+        self.assertEqual(called.count("refresh_stale_objects"), 1)
+        self.assertIn("run_link", called)
+        self.assertLess(called.index("refresh_stale_objects"), called.index("run_link"))
 
 
 if __name__ == "__main__":
