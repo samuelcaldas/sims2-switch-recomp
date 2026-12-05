@@ -8,6 +8,7 @@
 #include "../../platform/backing_config.h"
 #include "../../platform/guest_mem_switch.h"
 #include "../../platform/svc_port_libnx.h"
+#include "../../runtime/switch_build_id.h"
 #include "../../runtime/switch_milestone.h"
 #include "../../runtime/switch_trace.h"
 #include "../../runtime/switch_zip_env.h"
@@ -92,6 +93,12 @@ int main(void)
 {
     static const struct milestone_sink sink = {emit_debug_line};
     switch_milestone_bind(&sink);
+    {
+        char build_line[160];
+        switch_build_id_format(build_line, sizeof build_line, "unknown", 0, "unknown", "m3");
+        emit_debug_line(build_line);
+        emit_debug_line("SIMS2_SWITCH_ENV=unknown");
+    }
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);
     svc_port_libnx_set_log(emit_debug_line);
