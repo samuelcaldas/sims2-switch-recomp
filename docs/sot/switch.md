@@ -38,7 +38,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   (sorted array plus free-index stack, O(log n) range validation, all-or-nothing map/unmap,
   not thread-safe). It is host-testable; `guest_mem_switch.c` drives it through the `svc_port`
   seam implemented by `svc_port_libnx.c` (libnx, compile-checked under devkitA64).
-- **Memory mode**: title-takeover (full memory) only; applet mode is out of scope.
+- **Memory mode**: target is title-takeover (full memory; `hipotese, nao medido` — Applet vs Title Takeover RAM limits have not been measured on hardware).
 - **Toolchain**: pinned devkitPro image `docker/switch/Dockerfile` (libnx 4.12.0, devkitA64),
   `tools/switch_toolchain.py`, libnx submodule `reference/libnx` at v4.12.0. Docker context
   `docker-dev` (override with `SIMS2_DOCKER_CONTEXT`).
@@ -251,7 +251,7 @@ JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_s
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
 The real-game emulator gate is **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md).
 The keyboard probe uses scripted text from `input.txt` to finish headlessly. Real
-swkbd applet completion remains UNVERIFIED. [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay).
+swkbd applet completion on real hardware remains UNVERIFIED (`nao medido`). [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay).
 
 ## INI startup gate
 
