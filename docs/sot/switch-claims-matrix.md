@@ -23,6 +23,6 @@
 | Offset UTC 0 | HARDWARE | PENDING OWNER | `docs/sot/switch.md` | Definicao/confirmacao do dono |
 | Proveniencia do binario Ryujinx | EMULATOR-ONLY | PENDING OWNER | `docs/sot/switch.md` | Validacao de proveniencia pelo dono |
 | Checks do Android (NDK r27c) dentro da imagem | HOST-TEST | UNVERIFIED | `tools/run_android_verify.py`, `docs/adr/0009-android-verification-env.md` | Em `main` na imagem: zig_build, guest_mem_routing e platform_guards PASS; 3 checks Windows-only SKIPPED e identidade do NDK NOT RUN. Falta rodar os Windows-only e a compilacao ARM64 |
-| Boot e renderizacao em console Nintendo Switch real | HARDWARE | PENDING OWNER | `docs/sot/switch-hardware-gate.md`, `docs/sot/switch-hardware-triage.md` | Resultado do dono em `docs/sot/switch-hardware-gate-results.md` |
+| Boot e renderizacao em console Nintendo Switch real | HARDWARE | UNVERIFIED | `docs/sot/switch-hardware-gate.md`, `docs/sot/switch-hardware-triage.md` | Primeiro run real FALHOU (mprotect ENOMEM ao mapear o EXE, ver `docs/sot/switch-hardware-gate-results.md`); refazer com NRO atual |
 | Log em arquivo no SD card (`sdmc:`) | HARDWARE | UNVERIFIED | `docs/sot/switch.md` (branch `switch-file-log` nao mesclada) | Mesclar `switch-file-log` e validar escrita em `sdmc:` no console |
 | Log em arquivo (`sdmc:/switch/sims2/sims2-log.txt`) | `UNVERIFIED/HOST-TEST` | `switch/launcher/file_log.c`, `startup_libnx.c`, `tools/check_switch_file_log.py` |
