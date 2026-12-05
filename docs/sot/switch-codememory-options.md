@@ -1,6 +1,6 @@
 # Switch `CodeMemory` Backing Options (M3-HW)
 
-- **Status:** `proposta, nada decidido`
+- **Status:** `opcao (b) selecionada para teste em hardware` (`hw-run-20261205-104451`: `CM_PROBE_2M count=10 result=0xce01`, `CM_PROBE_64M size=0x4000000 result=0x0`). **Ressalva:** `svcControlCodeMemory(MapOwner)` de 64 MiB **NAO** foi sondado no console (apenas `svcCreateCodeMemory`); nao afirmar que funciona ate validacao em hardware.
 - **Context:** `docs/sot/switch-hw-run-20261205.md` (Rodada 2, `tmp/switch-hw-logs/hw-run-20261205-104451/sims2-log.txt`) **confirmed Hypothesis (A)**: the console kernel refuses the 11th live `CodeMemory` object with `0xce01` even in create-only (`SIMS2_CM_PROBE_2M count=10 result=0xce01`), while single `20 MiB` (`0x1400000`) and `64 MiB` (`0x4000000`) `svcCreateCodeMemory` calls succeed (`result=0x0`), and `0xF000` `svcControlCodeMemory` succeeds (`result=0x0`). `svcControlCodeMemory(MapOwner)` on a large (`20/64 MiB`) object is **not yet measured**.
 
 ---

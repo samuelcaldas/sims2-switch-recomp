@@ -43,6 +43,9 @@ static int release_calls;
 static char log_lines[LOG_LINES][96];
 static size_t log_line_count;
 
+_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 10u, "console kernel cap from hw-run-20261205-104451");
+_Static_assert(SWITCH_CHUNK_BYTES == (64u << 20), "64 MiB chunks (option b)");
+_Static_assert(SWITCH_HANDLE_BUDGET == SWITCH_CODEMEM_MAX_OBJECTS, "budget matches kernel object cap");
 _Static_assert(SWITCH_HANDLE_BUDGET * SWITCH_CHUNK_BYTES == SWITCH_BACKING_POOL_BYTES, "budget derives from the pool");
 
 static void expect(int condition, const char *what)
@@ -185,7 +188,7 @@ static void check_image_sized_commit(uint8_t *base)
     clear_log();
     expect(guest_mem_commit(base, IMAGE_PAGES * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit an image-sized range");
     expect(call_count <= 10 && mapped_count <= 10, "at most 10 map calls and live handles for 4,556 pages");
-    expect(call_count == 9 && stats().live_chunks == 9 && stats().peak_chunks >= 9, "exactly 9 chunks, stats agree");
+    expect(call_count == 1 && stats().live_chunks == 1 && stats().peak_chunks >= 1, "1 64 MiB chunk for image range, stats agree");
     for (size_t index = 0; index < IMAGE_PAGES * PAGE_BYTES; index++)
         expect(base[index] == 0, "image-sized commit reads zero over stale chunk memory");
     expect(guest_mem_decommit(base, IMAGE_PAGES * PAGE_BYTES) == 0 && mapped_count == 0, "decommit the image range");
@@ -197,15 +200,15 @@ static void check_console_exe_commit_capacity(uint8_t *base)
     clear_log();
     expect(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW) == 0,
            "console EXE range fits within the default backing and handle budgets");
-    expect(call_count == 10 && stats().live_chunks == 10,
-           "0x0120F000 at a chunk-aligned base needs exactly 10 code-memory handles");
+    expect(call_count == 1 && stats().live_chunks == 1,
+           "0x0120F000 fits in 1 64 MiB code-memory chunk");
     expect(guest_mem_decommit(base, EXE_IMAGE_BYTES) == 0, "decommit console EXE range");
-    expect(stats().live_chunks == 0, "console EXE decommit releases all 10 handles");
+    expect(stats().live_chunks == 0, "console EXE decommit releases the chunk handle");
 }
 
 static void check_console_exe_commit_preserves_port_error(uint8_t *base)
 {
-    maps_until_failure = 2;
+    maps_until_failure = 0;
     map_failure_result = -EIO;
     log_line_count = 0;
     expect_fail(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW), EIO,
@@ -213,7 +216,7 @@ static void check_console_exe_commit_preserves_port_error(uint8_t *base)
     maps_until_failure = NEVER;
     map_failure_result = -ENOMEM;
     expect(logged("SVC_FAIL map_pages errno="), "provider failure is logged with its errno");
-    expect(logged("live=2 budget=384"), "provider failure is logged with live chunks and budget");
+    expect(logged("live=0 budget=10"), "provider failure is logged with live chunks and budget");
     expect(logged("chunk=0x"), "provider failure is logged with the chunk address");
     expect(mapped_count == 0 && stats().live_chunks == 0,
            "failed console EXE commit rolls back earlier mapped chunks");
@@ -236,11 +239,13 @@ static void check_chunk_unmapped_with_last_page(uint8_t *base)
 
 static void check_pool_exhaustion(uint8_t *base)
 {
+    guest_mem_switch_set_handle_budget(POOL_CHUNKS);
     size_t before = (size_t)mapped_count;
     expect_fail(guest_mem_commit(base, (POOL_CHUNKS + 1) * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "commit past the pool -> ENOMEM");
     expect(mapped_count == (int)before && stats().live_chunks == before, "live handles unchanged");
     expect(guest_mem_commit(base, POOL_CHUNKS * CHUNK_BYTES, GUEST_MEM_RW) == 0, "whole pool can be committed");
     expect(guest_mem_decommit(base, POOL_CHUNKS * CHUNK_BYTES) == 0 && mapped_count == 0, "decommit whole pool");
+    guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
 }
 
 static void check_handle_budget(uint8_t *base)
@@ -260,12 +265,14 @@ static void check_handle_budget(uint8_t *base)
 
 static void check_commit_rolls_back(uint8_t *base)
 {
+    guest_mem_switch_set_handle_budget(POOL_CHUNKS);
     maps_until_failure = 2;
     expect_fail(guest_mem_commit(base, 4 * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "mid-range failure -> ENOMEM");
     maps_until_failure = NEVER;
     expect(mapped_count == 0 && stats().live_chunks == 0, "rollback returns the fake's mapped count to 0");
     expect(guest_mem_commit(base, POOL_CHUNKS * CHUNK_BYTES, GUEST_MEM_RW) == 0, "pool fully free after rollback");
     expect(guest_mem_decommit(base, POOL_CHUNKS * CHUNK_BYTES) == 0, "decommit full pool");
+    guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
 }
 
 static void check_decommit_idempotent(uint8_t *base)

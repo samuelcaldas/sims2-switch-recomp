@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,11 @@ class MemBudgetTest(unittest.TestCase):
             tmp_path = Path(tmp)
             fake_h = tmp_path / "backing_config.h"
             orig = (ROOT / "switch" / "platform" / "backing_config.h").read_text(encoding="utf-8")
-            fake_h.write_text(orig.replace("768ull", "512ull"), encoding="utf-8")
+            fake_h.write_text(
+                re.sub(r"#define SWITCH_BACKING_POOL_BYTES \(\d+ull << 20\)",
+                       "#define SWITCH_BACKING_POOL_BYTES (512ull << 20)", orig),
+                encoding="utf-8",
+            )
             proc = subprocess.run(
                 [sys.executable, str(SCRIPT), "--backing-config", str(fake_h)],
                 capture_output=True, text=True, check=True,
