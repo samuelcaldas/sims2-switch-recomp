@@ -2,6 +2,7 @@
 """Host unit + static check for optional 440Hz tone generator in M3 (TDD)."""
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -44,8 +45,8 @@ def main() -> int:
         )
         subprocess.run([str(bin_path)], check=True)
     ini_h = (ROOT / "switch" / "launcher" / "ini_parse.h").read_text(encoding="utf-8")
-    if "tone;" not in ini_h:
-        print("FAIL: switch/launcher/ini_parse.h missing tone;")
+    if not re.search(r"\bbool\b[^;]*\btone\b\s*[,;]", ini_h):
+        print("FAIL: switch/launcher/ini_parse.h missing the tone field")
         return 1
     main_c = (ROOT / "switch" / "m3" / "src" / "main.c").read_text(encoding="utf-8")
     if "tone_440_fill" not in main_c:
