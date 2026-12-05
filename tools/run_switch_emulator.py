@@ -57,9 +57,19 @@ SCRIPT_CONFIG = "".join(
     "if [ -f %s/%s ]; then cp %s/%s %s/%s; fi; "
     % (SDMC_MOUNT, name, SDMC_MOUNT, name, SDCARD_SIMS2, name) for name in SDMC_CONFIG
 )
+SCRIPT_SDMC_DUMP = (
+    "dump_sdmc() { "
+    "if [ -d %s ]; then "
+    "echo '=== SDMC ls BEGIN ==='; ls -la %s | head -n 50; echo '=== SDMC ls END ==='; "
+    "for f in sims2-log.txt sims2-log.prev.txt; do "
+    "if [ -f %s/$f ]; then echo \"=== SDMC $f BEGIN ===\"; head -c 65536 %s/$f; echo \"\"; echo \"=== SDMC $f END ===\"; fi; "
+    "done; fi; }; "
+    "trap dump_sdmc EXIT TERM INT; "
+    % (SDCARD_SIMS2, SDCARD_SIMS2, SDCARD_SIMS2, SDCARD_SIMS2)
+)
 SCRIPT_TAIL = (
     "Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; "
-    "DISPLAY=:99 exec Ryujinx --root-data-dir /tmp/ryu "
+    "DISPLAY=:99 Ryujinx --root-data-dir /tmp/ryu "
     "--memory-manager-mode SoftwarePageTable --graphics-backend OpenGl /tmp/app.nro"
 )
 EMULATOR_SCRIPT = SCRIPT_HEAD + SCRIPT_TAIL
@@ -69,7 +79,7 @@ GIT_NOT_IGNORED = 1
 
 def emulator_script(with_sdmc: bool, with_zip: bool = False) -> str:
     """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
-    return SCRIPT_HEAD + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+    return SCRIPT_HEAD + ((SCRIPT_SDMC + SCRIPT_CONFIG + SCRIPT_SDMC_DUMP) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
 
 
 def is_git_ignored(path: Path, repo_root: Path) -> bool:

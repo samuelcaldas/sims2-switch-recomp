@@ -222,7 +222,7 @@ def check_sdmc_command_and_script():
         assert "/tmp/ryu/sdcard/switch/sims2/" + name in script
     assert "ln -s /sdmc-game /tmp/ryu/sdcard/switch/sims2/game" in script
     assert "mkdir -p /tmp/ryu/sdcard/switch/sims2/userdata /tmp/ryu/sdcard/switch/sims2/images" in script
-    assert script.index("sdmc-game") < script.index("exec Ryujinx")
+    assert script.index("sdmc-game") < script.index("Ryujinx")
     assert command[-1] == script
 
 
@@ -236,7 +236,7 @@ def check_zip_mount():
     assert mounts == ["/tmp/game.zip:/sdmc-zip/game.zip:ro"], mounts
     script = command[-1]
     assert "ln -s /sdmc-zip/game.zip /tmp/ryu/sdcard/switch/sims2/game.zip" in script
-    assert script.index("sdmc-zip") < script.index("exec Ryujinx")
+    assert script.index("sdmc-zip") < script.index("Ryujinx")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         good = root / "game.zip"
