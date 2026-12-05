@@ -7,7 +7,7 @@ const char launcher_default_ini[] =
     "[game]\nedition = EP9\nlanguage = system\ndata = folder\n\n"
     "[handheld]\ntouch = true\nui_scale = 100\nfps_limit = 30\n\n"
     "[docked]\npointer = sticks\npointer_accel = 1.0\nui_scale = 100\nfps_limit = 60\n\n"
-    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\n";
+    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n";
 
 void launcher_config_defaults(struct launcher_config *config)
 {

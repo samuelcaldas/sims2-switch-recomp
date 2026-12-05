@@ -5,6 +5,7 @@
 #include "../../android/render/s2r_internal.h"
 #include "host.h"
 #include "switch_milestone.h"
+#include "switch_frame_stats.h"
 #include <switch.h>
 #include <GLES3/gl3.h>
 
@@ -30,6 +31,7 @@ void void_android_window_ack(uint32_t serial)
 void void_android_frame_presented(void)
 {
     switch_milestone_first_present();
+    switch_frame_stats_presented();
 }
 
 /* s2r_renderer_failed calls this, then _exit(1): the STOP line must come first. */

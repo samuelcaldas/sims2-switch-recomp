@@ -15,6 +15,13 @@ static void parser(void)
         "[docked]\r\n pointer_accel = 99.5\r\n pointer = gyro\r\n"
         "[debug]\r\n input_script = true\r\n bogus = ../etc\r\n";
     assert(ini_parse(&config, &report, " \r\n", 3) == INI_OK);
+    assert(!config.frame_stats);
+    const char *frames = "[debug]\nframe_stats = true\n";
+    assert(ini_parse(&config, &report, frames, strlen(frames)) == INI_OK);
+    assert(config.frame_stats && report.unknown == 0 && report.invalid == 0);
+    const char *bad_frame = "[debug]\nframe_stats = bad\n";
+    assert(ini_parse(&config, &report, bad_frame, strlen(bad_frame)) == INI_OK);
+    assert(!config.frame_stats && report.invalid == 1);
     assert(config.data == LAUNCHER_FOLDER && config.profiles[0].fps_limit == 30);
     assert(ini_parse(&config, &report, many, strlen(many)) == INI_OK);
     assert(config.data == LAUNCHER_ZIP && !strcmp(config.language, "pt-BR"));
