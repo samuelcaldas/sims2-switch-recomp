@@ -327,6 +327,15 @@ def check_runner_never_reads_files():
         assert forbidden not in source, "runner uses %s" % forbidden
 
 
+def check_screenshot_option():
+    import run_switch_emulator as runner
+    expect_value_error("screenshot outside .playwright-mcp",
+                       lambda: runner.validate_screenshot(Path("/tmp/outside.png"), runner.REPO_ROOT))
+    runner.validate_screenshot(runner.REPO_ROOT / ".playwright-mcp" / "shot.png", runner.REPO_ROOT)
+    script = runner.emulator_script(False, False, True, fbdir="/sdcard-host/.fb")
+    assert "-fbdir /sdcard-host/.fb" in script, "emulator_script missing -fbdir: %s" % script
+
+
 def main():
     check_base_image_pinned()
     check_watch_marker_and_exit()
@@ -338,6 +347,7 @@ def main():
     check_zip_preflight()
     check_sdmc_command_and_script()
     check_zip_mount()
+    check_screenshot_option()
     check_runner_never_reads_files()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")

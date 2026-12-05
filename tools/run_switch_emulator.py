@@ -78,10 +78,31 @@ GIT_IGNORED = 0
 GIT_NOT_IGNORED = 1
 
 
-def emulator_script(with_sdmc: bool, with_zip: bool = False, with_sdcard_dir: bool = False) -> str:
+def emulator_script(with_sdmc: bool, with_zip: bool = False, with_sdcard_dir: bool = False, fbdir: str | None = None) -> str:
     """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
     sd_link = "mkdir -p /tmp/ryu; ln -sfn /sdcard-host /tmp/ryu/sdcard; " if with_sdcard_dir else ""
-    return SCRIPT_HEAD + sd_link + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+    fb_setup = ("mkdir -p %s; " % fbdir) if fbdir else ""
+    xvfb = "Xvfb :99 -screen 0 1280x720x24%s >/dev/null 2>&1 & sleep 1; " % ((" -fbdir " + fbdir) if fbdir else "")
+    ryu = "DISPLAY=:99 Ryujinx --root-data-dir /tmp/ryu --memory-manager-mode SoftwarePageTable --graphics-backend OpenGl /tmp/app.nro"
+    return SCRIPT_HEAD + sd_link + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + fb_setup + xvfb + ryu
+
+
+def validate_screenshot(path: Path, repo_root: Path) -> None:
+    """Raise ValueError unless screenshot path resolves inside repo_root/.playwright-mcp."""
+    allowed = (repo_root / ".playwright-mcp").resolve()
+    resolved = path.resolve()
+    if allowed not in resolved.parents:
+        raise ValueError("--screenshot must be inside %s: %s" % (allowed, path))
+
+
+def save_screenshot(fb_dir: Path, screenshot_path: Path) -> None:
+    """Convert Xvfb_screen0 (XWD) to PNG at screenshot_path if present, then clean fb_dir."""
+    import shutil
+    xwd = fb_dir / "Xvfb_screen0"
+    if xwd.is_file():
+        screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["convert", str(xwd), str(screenshot_path)], check=False)
+    shutil.rmtree(fb_dir, ignore_errors=True)
 
 
 def is_git_ignored(path: Path, repo_root: Path) -> bool:
@@ -291,7 +312,7 @@ def clear_stale_sdcard_artifacts(sims2_dir: Path) -> None:
             target.unlink()
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0):
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0, screenshot=None):
     if not Path(nro).is_file():
         raise ValueError("NRO must be an existing regular file: %s" % nro)
     if sdcard_dir is not None:
@@ -309,10 +330,11 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
     cmd = docker_command(context, image, name, nro, keys, sdmc, archive)
+    fbdir = "/sdcard-host/.fb" if (screenshot is not None and sdcard_dir is not None) else None
     if sdcard_dir is not None:
         idx = cmd.index("--rm") + 1
         cmd[idx:idx] = ["-v", f"{sdcard_dir.resolve()}:/sdcard-host:rw"]
-        cmd[-1] = emulator_script(sdmc is not None, archive is not None, with_sdcard_dir=True)
+        cmd[-1] = emulator_script(sdmc is not None, archive is not None, with_sdcard_dir=True, fbdir=fbdir)
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
@@ -324,6 +346,8 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
         source.close()
         if sdcard_dir is not None:
             dump_sdmc_from_host(sdcard_dir, log=log)
+        if screenshot is not None and sdcard_dir is not None:
+            save_screenshot(sdcard_dir / ".fb", Path(screenshot))
         if log is not None:
             log.close()
 
@@ -349,6 +373,8 @@ def parse_arguments(argv):
                         help="git-ignored host directory mounted rw at /tmp/ryu/sdcard")
     parser.add_argument("--fresh-sdcard", action="store_true",
                         help="wipe --sdcard-dir before starting")
+    parser.add_argument("--screenshot", type=Path,
+                        help="save Xvfb framebuffer PNG under .playwright-mcp/")
     return parser.parse_args(argv)
 
 
@@ -377,14 +403,18 @@ def main(argv):
             if arguments.sdmc is None:
                 raise ValueError("--zip needs --sdmc")
             validate_zip(arguments.zip, arguments.sdmc)
+        if arguments.screenshot is not None:
+            validate_screenshot(arguments.screenshot, REPO_ROOT)
     except (ValueError, OSError) as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
+    need_sdcard = arguments.sdmc is not None or arguments.screenshot is not None
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
                arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip,
-               sdcard_dir=arguments.sdcard_dir if arguments.sdmc is not None else None,
-               fresh_sdcard=arguments.fresh_sdcard, hold_after_marker=arguments.hold_after_marker)
+               sdcard_dir=arguments.sdcard_dir if need_sdcard else None,
+               fresh_sdcard=arguments.fresh_sdcard, hold_after_marker=arguments.hold_after_marker,
+               screenshot=arguments.screenshot)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code

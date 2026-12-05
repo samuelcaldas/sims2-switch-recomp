@@ -126,8 +126,15 @@ def build_emulator(arguments, worktree, config, job_id):
         if not supports(runner, "--require-game-zip"):
             raise NotRunnable("runner-lacks-require-zip", "runner does not support --require-game-zip")
         argv += ["--require-game-zip"]
+    extra = {"emulator_log": log}
+    if arguments["screenshot"]:
+        if not supports(runner, "--screenshot"):
+            raise NotRunnable("runner-lacks-screenshot", "runner does not support --screenshot")
+        shot = Path(worktree) / ".playwright-mcp" / ("emu-%s.png" % job_id)
+        argv += ["--screenshot", str(shot)]
+        extra["screenshot"] = str(shot)
     argv += emulator_options(arguments, config, runner)
-    return Invocation(argv, {"emulator_log": log})
+    return Invocation(argv, extra)
 
 
 def schema(default_timeout, **specific):
@@ -159,6 +166,7 @@ REGISTRY = {kind.name: kind for kind in (
         require_zip=args.ArgSpec(args.boolean, False),
         keys=args.ArgSpec(args.alias("keys"), "default"), sdmc=args.optional(args.alias("sdmc")),
         zip=args.optional(args.alias("zip")), log=args.ArgSpec(args.boolean, True),
+        screenshot=args.ArgSpec(args.boolean, False),
         cache=args.ArgSpec(args.boolean, False)), True, build_emulator),
     Kind("docs_check", LIGHT, CHECK_TIMEOUT, schema(CHECK_TIMEOUT), False, build_docs),
 )}
