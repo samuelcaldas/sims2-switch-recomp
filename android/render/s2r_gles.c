@@ -2301,7 +2301,7 @@ static GLuint run_filters(GLuint input, const int *passes, int count, uint32_t w
     return result;
 }
 
-static void gl_present(s2r_device *d)
+static int gl_present(s2r_device *d)
 {
     own_thread();
     if (gpusync) {
@@ -2325,7 +2325,7 @@ static void gl_present(s2r_device *d)
         s2r_pace();
         G.gpu_arm = 1;
         d->present_ms = 0;
-        return;
+        return 0;
     }
     EGLint sw = 0, sh = 0;
     eglQuerySurface(G.display, surface, EGL_WIDTH, &sw);
@@ -2394,6 +2394,7 @@ static void gl_present(s2r_device *d)
     s2r_pace();
     uint64_t start = s2r_now_ns();
     d3d_rt_wait_begin();
+    int presented = 0;
     if (!eglSwapBuffers(G.display, surface)) {
         EGLint error = eglGetError();
 #ifdef VOID_DESKTOP_TEST
@@ -2407,6 +2408,7 @@ static void gl_present(s2r_device *d)
             s2r_renderer_failed("OpenGL ES: no window surface before the first frame (eglSwapBuffers, then eglCreateWindowSurface failed)", 0);
     } else {
         s2r_renderer_presented();
+        presented = 1;
     }
     d3d_rt_wait_end();
     d->present_ms = (double)(s2r_now_ns() - start) / 1e6;
@@ -2415,6 +2417,7 @@ static void gl_present(s2r_device *d)
     G.cur_fbo = (GLuint)-1;
     G.raster_valid = 0;
     gl_check("present");
+    return presented;
 }
 
 /* ------------------------------------------------------------- queries */

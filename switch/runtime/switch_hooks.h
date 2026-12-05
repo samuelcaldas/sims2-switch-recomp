@@ -22,6 +22,7 @@ int switch_milestone_stop(const char *reason, const char *detail);
 
 /* First present marker, then bounded frame milestones; returns 1 the first time only. */
 int switch_milestone_first_present(void);
+void switch_milestone_present_fail(uint32_t frame);
 
 /* Publish g_void_guest_base into g_mem_base; call after the window is bound and before guest code runs. */
 void void_switch_publish_guest_base(void);
