@@ -20,6 +20,8 @@ u64 stub_last_find_size;
 u64 stub_last_size;
 
 #define CHUNK SWITCH_CHUNK_BYTES
+_Static_assert(SWITCH_CHUNK_BYTES == (64u << 20), "64 MiB chunks (option b)");
+_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 10u, "console kernel cap 10");
 #define CHUNK_PAGES (CHUNK / 4096)
 #define GIB 0x40000000ull
 #define FOUR_GIB (4 * GIB)
@@ -206,7 +208,7 @@ static void test_runtime_base_is_chunk_aligned(void)
     void *base = NULL;
     stub_aslr_candidates = unaligned;
     assert(port->reserve_va(NULL, FOUR_GIB, &base) == 0);
-    assert(base == (void *)0x400200000ull && (uintptr_t)base % CHUNK == 0);
+    assert(base == (void *)(0x400000000ull + CHUNK) && (uintptr_t)base % CHUNK == 0);
     assert(stub_last_reservation_base == base);
     assert(port->release_va(base, FOUR_GIB) == 0);
 }

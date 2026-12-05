@@ -1,6 +1,6 @@
 # Switch `CodeMemory` Backing Options (M3-HW)
 
-- **Status:** `proposta, nada decidido`
+- **Status:** `opcao (b) selecionada para teste em hardware` (`hw-run-20261205-104451`: `CM_PROBE_2M count=10 result=0xce01`, `CM_PROBE_64M size=0x4000000 result=0x0`). **Ressalva:** `svcControlCodeMemory(MapOwner)` de 64 MiB **NAO** foi sondado no console (apenas `svcCreateCodeMemory`); nao afirmar que funciona ate validacao em hardware.
 - **Context:** `docs/sot/switch-hw-run-20261205.md` recorded `SVC_FAIL svcCreateCodeMemory result=0xce01` (`KernelError_ResourceExhausted`) at `live=10` (`budget=384 free=374`) during `mprotect commit A0000000+0120F000`. Because `guest_mem_switch.c:188` always passes `SWITCH_CHUNK_BYTES` (2 MiB) to `map_pages`, the `0xF000` partial-chunk hypothesis is ruled out: the failing call was the 11th live `CodeMemory` object (1 low chunk from `void_registry_init` at `android/host/registry.c:634` / `add_pseudo` at `android/host/pe.c:391` + 9 chunks `0xA0000000..0xA1000000` of `Sims2EP9.exe`). All options below depend on `cm_probe` hardware measurements before any code change.
 
 ---
