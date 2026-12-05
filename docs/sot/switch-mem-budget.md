@@ -27,3 +27,9 @@ Generated reproducibly via `python3 tools/mem_budget.py` (parses `SWITCH_BACKING
   This is derived from the code, not measured separately on hardware (that log was taken with the older NRO).
 - In that console log `guest committed 0`: the very first commit failed, so the failure is not an exhausted pool; `svcCreateCodeMemory` /
   `svcControlCodeMemory` on the first chunk is the first suspect. The `SVC_FAIL` line of the new NRO is what will show the raw `Result`.
+
+## Perguntas abertas sobre `svcCreateCodeMemory`
+1. **Permissões de `MapOwner` (`op=0`) vs `MapSlave`:** `[sem fonte]` (apenas resumo secundário via busca web sem URL canônica direta).
+2. **Alinhamento de `dst_addr` e `size` em página:** `[sem fonte]` (apenas resumo secundário via busca web sem URL canônica direta).
+3. **Restrição de capability/`hbloader` no Horizon OS para `MapOwner`:** `[sem fonte]`.
+4. **Exigência de região (`alias`/`stack`/`ASLR`) para `0xA0000000` em `MapOwner`:** `[sem fonte]`.
