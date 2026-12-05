@@ -28,5 +28,6 @@ pid_t gettid(void);
 
 void switch_gles_report(const char *line);
 void switch_gles_report_context(void);
+void void_android_screen_size(int *w, int *h);
 
 #endif

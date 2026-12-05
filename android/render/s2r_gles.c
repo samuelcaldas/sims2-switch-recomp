@@ -2330,6 +2330,11 @@ static void gl_present(s2r_device *d)
     EGLint sw = 0, sh = 0;
     eglQuerySurface(G.display, surface, EGL_WIDTH, &sw);
     eglQuerySurface(G.display, surface, EGL_HEIGHT, &sh);
+#if VOID_PLATFORM_IS_SWITCH
+    /* Some Switch EGL implementations report 0x0 for the NWindow surface even while presents
+       succeed. Keep the render/present dimensions aligned with the platform window seam. */
+    if (sw <= 0 || sh <= 0) void_android_screen_size(&sw, &sh);
+#endif
     gl_tex *bb = (gl_tex *)shown->backend;
     gl_fbo_key fk;
     memset(&fk, 0, sizeof fk);

@@ -101,7 +101,9 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   Opt-in `[debug] frame_stats = true` samples the window framebuffer at presents 30 and 120:
   it scales to at most 64×36 pixels and reports nonblack and distinct RGB counts and an FNV-1a
   hash over RGBA bytes. `w` and `h` describe the window, not the sample. The default is false;
-  a GL readback failure is reported as `error=gl`. This diagnostic is not evidence of a menu
+  a GL readback failure is reported as `error=gl`. If EGL reports zero surface dimensions, the
+  GLES presenter falls back to the Switch window seam dimensions before drawing and capture.
+  This diagnostic is not evidence of a menu
   or of console behavior until an actual run is recorded.
   - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
 
