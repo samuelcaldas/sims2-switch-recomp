@@ -18,6 +18,7 @@
 #define POOL_CHUNKS 16u
 #define POOL_PAGES (POOL_CHUNKS * CHUNK_PAGES)
 #define IMAGE_PAGES 4556u
+#define EXE_IMAGE_BYTES 0x0120F000u
 #define STALE 0xEE
 #define LOG_LINES 4u
 #define WINDOW_SPAN (4ull << 30)
@@ -32,6 +33,7 @@ static struct call call_log[LOG_CAPACITY];
 static size_t call_count;
 static int mapped_count;
 static int maps_until_failure = NEVER;
+static int map_failure_result = -ENOMEM;
 static int unmap_result;
 static void *last_reserve_want = (void *)1;
 static size_t prepared_pages;
@@ -76,7 +78,7 @@ static int fake_map(void *address, size_t size)
     expect(size == CHUNK_BYTES && (uintptr_t)address % CHUNK_BYTES == 0, "map one aligned chunk at a time");
     record(CALL_MAP, address);
     if (maps_until_failure == 0)
-        return -ENOMEM;
+        return map_failure_result;
     if (maps_until_failure > 0)
         maps_until_failure--;
     mapped_count++;
@@ -188,6 +190,29 @@ static void check_image_sized_commit(uint8_t *base)
         expect(base[index] == 0, "image-sized commit reads zero over stale chunk memory");
     expect(guest_mem_decommit(base, IMAGE_PAGES * PAGE_BYTES) == 0 && mapped_count == 0, "decommit the image range");
     expect(stats().live_chunks == 0, "no live chunk after decommit");
+}
+
+static void check_console_exe_commit_capacity(uint8_t *base)
+{
+    clear_log();
+    expect(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW) == 0,
+           "console EXE range fits within the default backing and handle budgets");
+    expect(call_count == 10 && stats().live_chunks == 10,
+           "0x0120F000 at a chunk-aligned base needs exactly 10 code-memory handles");
+    expect(guest_mem_decommit(base, EXE_IMAGE_BYTES) == 0, "decommit console EXE range");
+    expect(stats().live_chunks == 0, "console EXE decommit releases all 10 handles");
+}
+
+static void check_console_exe_commit_preserves_port_error(uint8_t *base)
+{
+    maps_until_failure = 2;
+    map_failure_result = -EIO;
+    expect_fail(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW), EIO,
+                "console EXE commit preserves a provider error instead of reporting ENOMEM");
+    maps_until_failure = NEVER;
+    map_failure_result = -ENOMEM;
+    expect(mapped_count == 0 && stats().live_chunks == 0,
+           "failed console EXE commit rolls back earlier mapped chunks");
 }
 
 static void check_chunk_unmapped_with_last_page(uint8_t *base)
@@ -415,10 +440,12 @@ int main(void)
     uint8_t *base = reserve_window();
     check_commit_sizes(base);
     check_image_sized_commit(base);
+    check_console_exe_commit_capacity(base);
     check_chunk_unmapped_with_last_page(base);
     check_pool_exhaustion(base);
     check_handle_budget(base);
     check_commit_rolls_back(base);
+    check_console_exe_commit_preserves_port_error(base);
     check_decommit_idempotent(base);
     check_reset_full_chunk(base);
     check_reset_half_chunk(base);
