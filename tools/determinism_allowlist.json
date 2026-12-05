@@ -57,7 +57,6 @@
   },
   "build_switch_runtime.py": {
     "rules": [
-      "datetime.now",
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
@@ -236,6 +235,12 @@
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_build_id.py": {
+    "rules": [
+      "datetime.now"
+    ],
+    "reason": "the check names 'datetime.now' as a string to assert it is gone from build_switch_runtime.py"
   },
   "check_switch_emulator_nro_guard.py": {
     "rules": [

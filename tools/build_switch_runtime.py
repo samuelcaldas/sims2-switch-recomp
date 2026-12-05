@@ -243,7 +243,13 @@ def run_link(prefix, image):
     sha = subprocess.check_output(["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
     dirty = 1 if subprocess.check_output(["git", "-C", str(REPO_ROOT), "status", "--porcelain"], text=True).strip() else 0
     from datetime import datetime, timezone
-    built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        built_utc = datetime.fromtimestamp(int(epoch), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        built_utc = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "show", "-s", "--format=%cI", "HEAD"], text=True
+        ).strip()
     build_defs = (
         f'-DSIMS2_BUILD_SHA=\\"{sha}\\" '
         f'-DSIMS2_BUILD_DIRTY={dirty} '

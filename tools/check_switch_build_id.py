@@ -50,6 +50,10 @@ def main() -> int:
     if "switch_build_id_format" not in main_c:
         print("FAIL: switch/m3/src/main.c does not call switch_build_id_format")
         return 1
+    bsr = (ROOT / "tools" / "build_switch_runtime.py").read_text(encoding="utf-8")
+    if "datetime.now" in bsr or "SOURCE_DATE_EPOCH" not in bsr:
+        print("FAIL: build_switch_runtime.py still uses datetime.now or lacks SOURCE_DATE_EPOCH")
+        return 1
     print("PASS: check_switch_build_id")
     return 0
 
