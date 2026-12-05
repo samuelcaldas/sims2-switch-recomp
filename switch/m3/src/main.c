@@ -299,13 +299,26 @@ static void emit_r3_large(size_t bytes, const char *stage, Result rc)
     emit_debug_line(line);
 }
 
+static int alloc_large_buf(size_t bytes, uint8_t **out_buf)
+{
+    *out_buf = aligned_alloc(0x1000, bytes);
+    if (!*out_buf) {
+        emit_r3_large(bytes, "alloc", 0);
+        return 0;
+    }
+    memset(*out_buf, 0, bytes);
+    return 1;
+}
+
 static void probe_large_code_memory(size_t bytes)
 {
-    uint8_t *buf = aligned_alloc(0x1000, bytes);
-    if (!buf) { emit_r3_large(bytes, "alloc", 0); return; }
-    memset(buf, 0, bytes);
-    Handle handle = INVALID_HANDLE; void *dst = NULL;
-    const char *stage = "ok"; Result rc = 0;
+    uint8_t *buf = NULL;
+    if (!alloc_large_buf(bytes, &buf))
+        return;
+    Handle handle = INVALID_HANDLE;
+    void *dst = NULL;
+    const char *stage = "ok";
+    Result rc = 0;
     if (create_and_map_obj(buf, bytes, &handle, &dst, &stage, &rc)) {
         rc = svcControlCodeMemory(handle, CodeMapOperation_UnmapOwner, dst, bytes, 0);
         svcCloseHandle(handle);
@@ -334,9 +347,16 @@ static size_t alloc_and_map_64m_batch(size_t max_objs, uint8_t **bufs, Handle *h
     enum { SIZE_64M = 0x4000000u };
     size_t count = 0;
     for (size_t i = 0; i < max_objs && i < 10; i++) {
-        if (!(bufs[i] = aligned_alloc(0x1000, SIZE_64M))) { *stage = "alloc"; break; }
+        bufs[i] = aligned_alloc(0x1000, SIZE_64M);
+        if (!bufs[i]) {
+            *stage = "alloc";
+            break;
+        }
         memset(bufs[i], 0, SIZE_64M);
-        if (!create_and_map_obj(bufs[i], SIZE_64M, &handles[i], &dsts[i], stage, last_rc)) { free(bufs[i]); break; }
+        if (!create_and_map_obj(bufs[i], SIZE_64M, &handles[i], &dsts[i], stage, last_rc)) {
+            free(bufs[i]);
+            break;
+        }
         count++;
     }
     return count;
@@ -387,7 +407,10 @@ static int maybe_run_debug_cm_probe(void)
         return 0;
     enum { SIZE_64M = 64u * 1024u * 1024u };
     uint8_t *buf = aligned_alloc(0x1000, SIZE_64M);
-    if (!buf) { emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000"); return 1; }
+    if (!buf) {
+        emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000");
+        return 1;
+    }
     memset(buf, 0, SIZE_64M);
     run_cm_probe_r2(buf);
     free(buf);
