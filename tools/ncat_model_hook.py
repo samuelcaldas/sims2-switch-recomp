@@ -28,8 +28,10 @@ def main():
     try:
         message = subprocess.run([inbox, 'hook', name], capture_output=True, text=True, check=True, timeout=8).stdout.strip()
     except (OSError, subprocess.SubprocessError):
+        print('{}')
         return
     if not message:
+        print('{}')
         return
     if event in ('Stop', 'AfterAgent'):
         output = {'decision': 'deny' if event == 'AfterAgent' else 'block', 'reason': message}
