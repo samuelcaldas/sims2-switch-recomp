@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Host behavioral test: changing 1 .c recompiles only it via ObjectBuilder cache."""
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import build_switch_runtime as bsr  # noqa: E402
+
+
+class ObjectStalenessTest(unittest.TestCase):
+    def test_changing_one_source_recompiles_only_that_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            orig_out, orig_root = bsr.OUT_DIR, bsr.REPO_ROOT
+            bsr.OUT_DIR = tmp_path / "out"
+            bsr.REPO_ROOT = tmp_path
+            (bsr.OUT_DIR / "obj").mkdir(parents=True)
+            (bsr.OUT_DIR / "cache").mkdir(parents=True)
+            src_a = tmp_path / "a.c"
+            src_b = tmp_path / "b.c"
+            src_a.write_text("int a(void) { return 1; }\n", encoding="utf-8")
+            src_b.write_text("int b(void) { return 2; }\n", encoding="utf-8")
+
+            compiled: list[str] = []
+
+            class FakeBuilder(bsr.ObjectBuilder):
+                def compile(self, source, flags, key):
+                    compiled.append(source.name)
+                    obj = bsr.object_path(source)
+                    obj.write_bytes(source.read_bytes())
+                    return {"returncode": 0, "stdout": "", "stderr": ""}
+
+            try:
+                builder = FakeBuilder([], "gcc-test", "hdr")
+                builder.build(src_a)
+                builder.build(src_b)
+                self.assertEqual(compiled, ["a.c", "b.c"])
+
+                compiled.clear()
+                src_a.write_text("int a(void) { return 42; }\n", encoding="utf-8")
+                builder.build(src_a)
+                builder.build(src_b)
+                self.assertEqual(compiled, ["a.c"])
+            finally:
+                bsr.OUT_DIR, bsr.REPO_ROOT = orig_out, orig_root
+
+
+if __name__ == "__main__":
+    unittest.main()
