@@ -56,3 +56,11 @@ With `--game-zip <ZIP> --include-private`:
 3. Stages `game.zip` (`--move-zip` renames in-place on the same filesystem instead of copying 13 GB).
 4. Writes `MANIFEST.sha256` covering all staged files except `game.zip`, and `README.txt` with the real SD layout.
 Verified by `python3 tools/check_switch_hardware_kit.py` (8 tests).
+
+## Updating the SD Card Kit (`build/switch-hw-kit`)
+After rebuilding `build/switch/m3/sims2_m3.nro` (without touching `game.zip` or `game/`):
+```bash
+python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out build/switch-hw-kit
+cp -f build/switch-hw-kit/switch/sims2/sims2_m3.nro /media/<USER>/<SD_LABEL>/switch/sims2/sims2_m3.nro
+```
+Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `strings .../sims2_m3.nro | grep -F SIMS2_SWITCH_BUILD`.
