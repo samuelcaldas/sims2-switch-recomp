@@ -48,7 +48,7 @@ argv elements.
 | `check_all` | `require_all` (bool) | light | per-check table `[{name,status,detail}]`, counts, red list |
 | `build_nro` | `source`, `target`, `output` (under `build/`) | heavy | NRO path, size, sha256, build seconds |
 | `build_generated` | `mode` (`sample`/`all`/`patched`), `jobs` | heavy | object counts, cache hits, seconds, undefined symbols |
-| `build_runtime` | `target` | heavy | as `build_nro` |
+| `build_runtime` | `target` | heavy | compile summary or linked NRO, depending on target |
 | `emulator` | `nro`, `marker`, `timeout`, `soak`, `sdmc` (alias), `zip` (alias), `log` | emulator | runner exit code, marker found, milestone digest (section 4), heartbeat count, checksum lines |
 | `docs_check` | none | light | `tools/check_switch_docs.py` result |
 
@@ -148,9 +148,11 @@ temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke 
   default `default`), `cache` (bool, section 4) and `log` (bool, keep the emulator output in the job log,
   default true). Env: `TQ_MAIN_CHECKOUT` (override main checkout discovery), `TQ_LIMIT_HEAVY`,
   `TQ_LIMIT_EMULATOR`, `TQ_LIMIT_LIGHT`, `TQ_LOG_MAX_BYTES`, `TQ_KEYS_DIR` (fallback for `keys.default`).
-- **`build_runtime`**: `target` is `compile` (`--compile-only`) or `link` (`--link`) of
-  `tools/build_switch_runtime.py`. That script exists on `main` since the M3 merge; on older branches the job is `not_run` with
-  reason `script-missing`. The same reason applies to any missing tool script.
+- **`build_runtime`**: `target=compile` runs `--compile-only --require-clean`, expects no NRO, and
+  reports the source sweep's file/pass/fail counts. The parser also rejects a summary with failed
+  sources if the script exits zero. `target=link` runs `--link` and requires the resulting
+  `sims2_m3.nro`, reported with size and SHA-256. The script exists on `main` since the M3 merge;
+  on older branches the job is `not_run` with reason `script-missing`.
 - **`build_generated`**: `sample` (script default), `all` (`--all`), `patched` (`--all --variant patched`);
   `patched` is `not_run` with reason `unsupported-mode` when the worktree's script has no `--variant`.
 - **`emulator`**: `nro` is relative to the worktree (under `build/`, may be built by an earlier queued job and

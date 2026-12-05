@@ -188,12 +188,12 @@ touch/pad scenarios, and printed `SIMS2_SWITCH_APP_LAYER_OK ea178f82`. The first
 at the file stage (`make_directories` did not create the root); that bug was reproduced by a host
 test and fixed. Host checks: `python3 tools/check_switch_host_layer.py`.
 
-NOT RUN: the game-level gate. `runtime_input_port_host.c` is only syntax-checked against the runtime
-headers; it is not linked into the game NRO and the game does not run on the emulator yet, so the 60
-JNI-equivalent entries are **not yet "used"** by gameplay. Real touch input, controller input and
-swkbd were not exercised (the emulator injected no input: `touches=0 buttons=0x0`). UNVERIFIED:
-swkbd inside the homebrew takeover, touch density, fling curve, acceleration and pointer constants,
-and the neighbourhood-recovery adapters on the emulator (host-tested only).
+NOT RUN: the three-run game-level emulator gate. `runtime_input_port_host.c` and the M3 game input
+session now compile and link into the game NRO, but the owner unplugged the private game ZIP before
+the emulator jobs could run; those runs are **NOT RUN**, not passes. Real touch input, controller
+input and swkbd were not exercised. UNVERIFIED: swkbd inside the homebrew takeover, touch density,
+fling curve, acceleration and pointer constants, and the neighbourhood-recovery adapters on the
+emulator (host-tested only).
 
 ## Test queue
 Slow jobs (Docker builds, emulator runs, check suites) are meant to go through the test queue
@@ -234,15 +234,18 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
 
 ## Audio spike
 
-The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. Game audio and physical output are UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
+The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. The M3 integration now logs the first 16 `void_audio_*` calls as `SIMS2_SWITCH_AUDIO_CALL`, including the guest rate interval, selected 48 kHz stereo signed-16 output, requested/reserved region frames and committed frames. The backend reports its first successful audout buffer or null-sink fallback frame count. Real-game emulator results are **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md). Audible output, latency and hardware output remain UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
 
 ## Runtime input spike
 
-The input session processes libnx HID snapshots per frame and uses operation
-mode to pick a control profile. The replay probe linked the JNI-equivalent
-adapter against signature-checked counting fakes and produced the same result
-in three EMULATOR-ONLY runs. The keyboard probe reached applet creation and
-timed out waiting for completion. [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay)
+The input session reads one libnx HID snapshot from the guest game thread on every
+present, selects the active handheld/docked profile, and routes events through the
+JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
+= true`, `input.txt` replays frame-indexed input through the same session; bounded
+`SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
+The real-game emulator gate is **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md).
+The keyboard probe uses scripted text from `input.txt` to finish headlessly. Real
+swkbd applet completion remains UNVERIFIED. [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay).
 
 ## INI startup gate
 
@@ -259,9 +262,16 @@ returns before starting the guest thread.
 current mode's UI scale, frame cap, render scale, AA, MSAA and upscaler.
 The applet event updates the first three on the game owner thread. Live
 dock/undock, renderer surface recreation, and clock changes remain
-UNVERIFIED. The input session uses its own per-mode controls and can
-consume the replay format. Feeding the game loop and connecting the
-INI's input and debug flags to that session remain integration work.
+UNVERIFIED. The game input session consumes `[handheld] touch`, `[docked]
+pointer_accel`, and `[debug] input_script` from this same validated config.
+
+The startup marker `SIMS2_SWITCH_INI` uses `source=file|defaults`; `read` is the
+`read_file` result (`ok`, `missing`, or an error), `content` is the INI parser
+result (`ok`, `binary`, `oversize`, or `not-read`), `defaults_written` says
+whether the missing-file defaults were saved, and `write` is that write result
+or `not-attempted`. Thus `source=file read=ok content=ok` means a parsed file;
+`source=defaults read=missing content=not-read` means defaults were selected and
+their write is reported separately. See [ADR 0008](../adr/0008-switch-real-game-input-audio.md).
 
 The Android launcher passes a game language as `PORT_OPTION_GAME_LANGUAGE`.
 The runtime in `sims2_shims.c` accepts `S2_LANGUAGE` before that value

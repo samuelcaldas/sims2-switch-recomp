@@ -14,6 +14,7 @@
 #include "../../src/heartbeat.h"
 #include "m3_boot.h"
 #include "startup_libnx.h"
+#include "game_input.h"
 
 #define POOL_PAGES (SWITCH_BACKING_POOL_BYTES / 4096u)
 #define GAME_THREAD_PRIORITY 0x2C
@@ -107,7 +108,10 @@ int main(void)
     }
     switch_zip_env_prepare(archive, M3_GAME_ZIP_INDEX, emit_debug_line);
     emit_debug_line("SIMS2_SWITCH_LAUNCHER_OK");
+    if (!switch_game_input_start(&config))
+        return 1;
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
+    switch_game_input_stop();
     return 0;
 }

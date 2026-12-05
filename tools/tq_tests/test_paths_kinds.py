@@ -67,6 +67,15 @@ class KindTest(TempCase):
                               self.main, self.config())
         self.assertEqual(args["output"], "build/switch")
 
+    def test_runtime_compile_requires_clean_report_and_no_nro_artifact(self):
+        tools = self.main / "tools"
+        tools.mkdir(parents=True, exist_ok=True)
+        (tools / "build_switch_runtime.py").write_text("", encoding="utf-8")
+        args = normalize_args("build_runtime", {"target": "compile"}, self.main, self.config())
+        invocation = build_invocation("build_runtime", args, self.main, self.config(), "ctx")
+        self.assertEqual(invocation.argv[-2:], ["--compile-only", "--require-clean"])
+        self.assertNotIn("nro", invocation.extra)
+
     def test_emulator_unknown_alias_rejected_and_defaults_applied(self):
         (self.main / "build" / "x").mkdir(parents=True)
         (self.main / "build" / "x" / "a.nro").write_bytes(b"nro")

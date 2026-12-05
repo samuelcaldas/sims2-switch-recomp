@@ -34,10 +34,13 @@ endif
 # generated objects from GEN_OBJECT_DIR. host_runtime_stubs.c is never part of this branch.
 ifeq ($(M3_LINK),1)
 EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c launcher/file_log.c
+EXTRA_SOURCES += host/game_input.c host/input_world.c host/input_applet.c host/input_bridge.c host/input_script.c \
+                 host/input_session.c host/hid_libnx.c host/hid_snapshot.c host/platform_libnx.c \
+                 host/runtime_input_port_host.c host/view_fit.c
 RUNTIME_OBJECT_DIR ?= /runtime_obj
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/android__host__audio.c.o,$(wildcard $(RUNTIME_OBJECT_DIR)/*.o)) $(wildcard $(GEN_OBJECT_DIR)/*.o)
-M3_INCLUDES := -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
+M3_INCLUDES := -DVOID_SWITCH_M3_GAME_INPUT -Icompat/include -I../android/runtime -I../android/host -Iruntime -Im3/src
 PORTLIBS ?= $(DEVKITPRO)/portlibs/switch
 endif
 .DEFAULT_GOAL := all

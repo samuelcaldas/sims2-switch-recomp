@@ -8,3 +8,4 @@
 
 - [0006 Switch audio facts](0006-switch-audio-facts.md) · host mixer and EMULATOR-ONLY audout probe.
 - [0007 Switch link headroom](0007-switch-link-headroom.md) · `.text` size report and regression guard; the 128 MiB distance is informational, the true limit is unknown.
+- [0008 Switch real-game input and audio integration](0008-switch-real-game-input-audio.md) · M3 game-thread input, audio call counters, and emulator-only gate.

@@ -35,6 +35,7 @@ HOST_FLAGS = MACHINE_FLAGS + [
     "-Wno-unused-variable", "-DRECOMP_TRACE", "-D_setjmp=setjmp", "-D_longjmp=longjmp",
     "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno",
     "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host", "-Iswitch/runtime",
+    "-Iswitch/host", "-Iswitch/app", "-Iswitch/launcher", "-Iswitch/platform",
     "-I/opt/devkitpro/libnx/include", "-isystem", "/opt/devkitpro/portlibs/switch/include"]
 RENDER_FLAGS = ["-Iandroid/render", "-Iswitch/render", "-Ireference/mojoshader", "-Ibuild/switch/gen"]
 MOJO_EXTRA_FLAGS = ["-O2", "-w", "-Ireference/mojoshader", "-Iandroid/runtime"]
@@ -84,7 +85,8 @@ def flags_for(source):
 
 def header_digest():
     """SHA-256 over every header and the generated shader include a runtime source may read."""
-    folders = [REPO_ROOT / name for name in ("android", "switch/compat", "reference/mojoshader")]
+    folders = [REPO_ROOT / name for name in ("android", "switch/compat", "switch/host", "switch/app",
+                                               "switch/launcher", "reference/mojoshader")]
     paths = sorted(path for folder in folders if folder.is_dir() for path in folder.rglob("*.h"))
     paths += [GEN_DIR / "s2r_builtins.inc"]
     digest = hashlib.sha256()

@@ -12,6 +12,7 @@ LINE_START = re.compile(r"SIMS2_SWITCH_.*$")
 HEARTBEAT = re.compile(r"SIMS2_SWITCH_HEARTBEAT \d+\s*$")
 CHECKSUM = re.compile(r"SIMS2_SWITCH_\w*_OK \S+")
 TOTAL_LINE = re.compile(r"total: (\d+) files, (\d+) cache hit, (\d+) miss, \.text (\d+) B, elapsed ([\d.]+)s")
+RUNTIME_SUMMARY = re.compile(r"mojoshader patch applied: (?:True|False); files (\d+), pass (\d+), fail (\d+)")
 RUNNER_REASONS = {2: "invalid-input", 3: "emulator-timeout", 4: "no-marker-or-soak-failed"}
 DIGEST_TAGS = {"IMPORT": "last_import", "HOST_STAGE": "last_host_stage",
                "PROGRESS": "last_progress", "TRACE": "last_trace"}
@@ -115,6 +116,21 @@ def parse_build_nro(job, exit_code, lines, extra):
                                   "sha256": sha256_of(nro)})
 
 
+def parse_build_runtime(job, exit_code, lines, extra):
+    if job["args"]["target"] != "compile":
+        return parse_build_nro(job, exit_code, lines, extra)
+    if exit_code != 0:
+        return failure("compile-error", lines)
+    match = next((RUNTIME_SUMMARY.search(line) for line in lines if RUNTIME_SUMMARY.search(line)), None)
+    if not match:
+        return failure("compile-summary-missing", lines)
+    files, passed, failed = map(int, match.groups())
+    summary = {"files": files, "passed": passed, "failed": failed, "tail": tail(lines)}
+    if failed:
+        return Outcome("fail", "compile-errors", summary)
+    return Outcome("pass", "compile-clean", summary)
+
+
 def parse_build_generated(job, exit_code, lines, extra):
     if exit_code != 0:
         return failure("build-error", lines)
@@ -148,7 +164,7 @@ def parse_docs(job, exit_code, lines, extra):
 
 
 PARSERS = {"check": parse_check, "check_all": parse_check_all_job, "build_nro": parse_build_nro,
-           "build_runtime": parse_build_nro, "build_generated": parse_build_generated,
+           "build_runtime": parse_build_runtime, "build_generated": parse_build_generated,
            "emulator": parse_emulator, "docs_check": parse_docs}
 
 

@@ -33,13 +33,27 @@ static void emit(const char *line)
         file_log_write(&g_file_log, line);
 }
 
+static const char *read_status(enum file_status status)
+{
+    static const char *const names[] = {"ok", "missing", "too-large", "exists", "io-error", "bad-argument"};
+    return status >= FILE_OK && status <= FILE_BAD_ARGUMENT ? names[status] : "unknown";
+}
+
+static const char *content_status(const struct launcher_preflight *result)
+{
+    if (result->ini_file != FILE_OK) return "not-read";
+    return result->ini_content == INI_BINARY ? "binary" : result->ini_content == INI_OVERSIZE ? "oversize" : "ok";
+}
+
 static void report_configuration(const struct launcher_preflight *result)
 {
     char line[192];
     const struct ini_diagnostics *info = &result->diagnostics;
+    const char *source = result->ini_file == FILE_OK && result->ini_content == INI_OK ? "file" : "defaults";
+    const char *write = result->ini_file != FILE_NOT_FOUND ? "not-attempted" : read_status(result->default_write);
     snprintf(line, sizeof line,
-             "SIMS2_SWITCH_INI read=%u content=%u defaults_written=%u write=%u unknown=%u invalid=%u clamped=%u duplicates=%u",
-             result->ini_file, result->ini_content, result->defaults_written, result->default_write,
+             "SIMS2_SWITCH_INI source=%s read=%s content=%s defaults_written=%u write=%s unknown=%u invalid=%u clamped=%u duplicates=%u",
+             source, read_status(result->ini_file), content_status(result), result->defaults_written, write,
              info->unknown, info->invalid, info->clamped, info->duplicates);
     emit(line);
 }

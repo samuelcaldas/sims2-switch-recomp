@@ -35,5 +35,6 @@ struct runtime_input_port {
 
 /* The real runtime (runtime_input_port_host.c); user is unused. */
 struct runtime_input_port runtime_input_port_host(void);
+unsigned runtime_input_touch_event_count(void);
 
 #endif
