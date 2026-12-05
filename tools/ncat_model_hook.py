@@ -8,17 +8,23 @@ import sys
 
 
 def main():
+    if len(sys.argv) < 3:
+        print('usage: ncat_model_hook.py <kind> <event>', file=sys.stderr)
+        sys.exit(2)
     kind, event = sys.argv[1:3]
     try:
-        data = json.load(sys.stdin)
+        # Stdin payload is drained for protocol compatibility; fields like stop_hook_active are intentionally unused.
+        json.load(sys.stdin)
     except (ValueError, OSError):
-        data = {}
-    name = os.environ.get('NCAT_AGENT_NAME', kind)
+        pass
+    name = os.environ.get('NCAT_AGENT_NAME', '').strip() or kind
     inbox = os.environ.get('NCAT_HOOK_INBOX', str(Path(__file__).with_name('ncat_chat_inbox.sh')))
     inbox_dir = Path(os.environ.get('NCAT_INBOX_DIR', f'/tmp/ncat-inbox-{os.getuid()}'))
     mapping = inbox_dir / ('current-' + name)
     if name.isalnum() and mapping.is_file():
-        name = mapping.read_text().strip()
+        resolved = mapping.read_text().strip()
+        if resolved:
+            name = resolved
     # These events cannot deliver context: never advance the inbox offset here.
     if event in ('PreModelRequest', 'PostModelRequest', 'BeforeModel', 'AfterModel'):
         subprocess.run([inbox, 'start', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)

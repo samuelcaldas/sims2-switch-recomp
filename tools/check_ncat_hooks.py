@@ -27,4 +27,27 @@ with tempfile.TemporaryDirectory() as tmp:
     assert run('AfterAgent', inbox, kind='gemini')['decision'] == 'deny'
     assert run('PreModelRequest', inbox) == {}
     assert run('AfterModel', inbox, kind='gemini') == {}
+
+    strict_inbox = Path(tmp) / 'strict_inbox'
+    strict_inbox.write_text('#!/bin/sh\n[ -n "$2" ] || exit 1\ncase "$1" in hook) echo "msg:$2";; esac\n')
+    strict_inbox.chmod(0o755)
+
+    # Empty NCAT_AGENT_NAME must fall back to kind instead of passing "".
+    env_empty_name = dict(os.environ, NCAT_HOOK_INBOX=str(strict_inbox), NCAT_INBOX_DIR=tmp, NCAT_AGENT_NAME='')
+    p = subprocess.run(['python3', str(SCRIPT), 'codex', 'UserPromptSubmit'], input='{}', text=True, capture_output=True, env=env_empty_name, check=True)
+    assert json.loads(p.stdout)['hookSpecificOutput']['additionalContext'] == 'msg:codex'
+
+    # Empty current-<kind> mapping file must fall back to kind instead of passing "".
+    (Path(tmp) / 'current-codex').write_text('   \n')
+    env_empty_map = {k: v for k, v in os.environ.items() if k != 'NCAT_AGENT_NAME'}
+    env_empty_map.update(NCAT_HOOK_INBOX=str(strict_inbox), NCAT_INBOX_DIR=tmp)
+    p = subprocess.run(['python3', str(SCRIPT), 'codex', 'UserPromptSubmit'], input='{}', text=True, capture_output=True, env=env_empty_map, check=True)
+    assert json.loads(p.stdout)['hookSpecificOutput']['additionalContext'] == 'msg:codex'
+
+    # Missing CLI arguments must exit non-zero with a clear usage message (no traceback).
+    for bad_args in ([], ['codex']):
+        p = subprocess.run(['python3', str(SCRIPT), *bad_args], input='{}', text=True, capture_output=True)
+        assert p.returncode != 0
+        assert 'usage:' in p.stderr.lower()
+        assert 'Traceback' not in p.stderr
 print('ncat hook output checks passed')
