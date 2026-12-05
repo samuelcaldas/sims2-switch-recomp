@@ -1,0 +1,470 @@
+{
+  "audio_probe.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "bench_camera.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "bench_loading.py": {
+    "rules": [
+      "uuid",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_android.py": {
+    "rules": [
+      "time.time",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_game_apk.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_overlay.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_shaderlib.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_switch.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_switch_generated.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_switch_runtime.py": {
+    "rules": [
+      "datetime.now",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_android_verify.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_apk_bench.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_apk_profile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_atc.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_buffer_memory.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_castaway_menu_touch.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_castaway_native_drag.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_castaway_pe_tail.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_deploy.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_desktop_capture.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_docker_config.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_fps_counter.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_game_assets.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_heap_release.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_input_sources.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_launcher_mount.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_native_backend_selection.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_normalmap_differential.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_panvk_crash.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_program_housekeeping.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_qfs_native.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_readback_bytes.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_render_state.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_render_wait.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_stylus.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_all.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_emulator_nro_guard.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_emulator_sdmc_dump.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_gles_compile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m2_compile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m2_generated.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m2_link.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m3_generated.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m3_identity.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m3_link.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m3_memory_paths.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_m3_sweep.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_ncat_chat.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_nro.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_switch_swkbd_compile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_texconv_zip.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_touch.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_tq.py": {
+    "rules": [
+      "time.time",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_zig_build.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "common_functions.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "gl_share.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "ida_catalog.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "ida_switches.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "probe_function.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "profile_cpu.py": {
+    "rules": [
+      "datetime.now",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "run_android_verify.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "run_desktop.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "run_switch_emulator.py": {
+    "rules": [
+      "uuid",
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "s2_profile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "switch_toolchain.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "test_gamepad_hid.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_cache.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_commands.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_config.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_daemon.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_execute.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_paths.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_runner.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_store.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "tq_worker.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "zig_build.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  }
+}
