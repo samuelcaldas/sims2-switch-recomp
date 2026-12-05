@@ -22,6 +22,7 @@
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
 - [Docker Configuration (SoT)](sot/docker.md)
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
+- [Owner-only pending items (Switch)](sot/owner-pending.md)
 
 ## Switch Agent / Owner Quickstart
 
