@@ -21,3 +21,4 @@
 - [Switch runtime input spike](sot/switch-java-port-map.md#runtime-input-probe-and-replay)
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
 - [Docker Configuration (SoT)](sot/docker.md)
+- [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
