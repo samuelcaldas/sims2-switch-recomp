@@ -120,6 +120,8 @@ class InboxTest(unittest.TestCase):
             out = self.run_inbox("hook", "alice").stdout
             if "via hook" in out:
                 self.assertIn("ncat_chat", out.splitlines()[0])
+                # Codex tries to parse hook stdout that starts with a JSON character and fails the hook.
+                self.assertNotIn(out[0], "[{")
                 return
             time.sleep(0.2)
         self.fail("hook never printed the pending message")
