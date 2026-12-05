@@ -203,13 +203,15 @@ static int map_chunk(uint64_t chunk)
     return 0;
 }
 
-/* Books the chunk out first; the port result (ENOENT tolerated) is returned. */
+/* Retain bookkeeping on failure so the live mapping can be retried. */
 static int unmap_chunk(uint64_t chunk)
 {
+    int result = state.port->unmap_pages(chunk_address(chunk), SWITCH_CHUNK_BYTES);
+    if (result != 0 && result != -ENOENT)
+        return result;
     page_pool_unmap(state.pool, chunk, 1);
     state.stats.live_chunks--;
-    int result = state.port->unmap_pages(chunk_address(chunk), SWITCH_CHUNK_BYTES);
-    return result == -ENOENT ? 0 : result;
+    return 0;
 }
 
 static size_t unmapped_chunks_in(const void *address, size_t size)
@@ -224,8 +226,11 @@ static size_t unmapped_chunks_in(const void *address, size_t size)
 static void undo_new_chunks(uint64_t first, uint64_t end)
 {
     for (uint64_t chunk = first; chunk < end; chunk++)
-        if (chunk_is_mapped(chunk) && committed_pages_in_chunk(chunk) == 0)
-            unmap_chunk(chunk);
+        if (chunk_is_mapped(chunk) && committed_pages_in_chunk(chunk) == 0) {
+            int result = unmap_chunk(chunk);
+            if (result != 0)
+                log_line("SVC_FAIL rollback unmap failed; mapping retained for retry");
+        }
 }
 
 static void log_capacity_failure(const char *reason, size_t need, uint64_t first_chunk)
