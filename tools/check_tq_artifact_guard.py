@@ -41,6 +41,18 @@ class TqArtifactGuardTest(unittest.TestCase):
             self.assertIn("mtime", out.summary)
             self.assertIn("sha256", out.summary)
 
+    def test_stale_build_generated_report_fails_with_stale_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = Path(tmp) / "undefined.txt"
+            rep.write_text("", encoding="utf-8")
+            now = time.time()
+            os.utime(rep, (now - 120, now - 120))
+            out = tq_parsers.parse_build_generated(
+                {"args": {}}, 0, [], {"undefined_report": str(rep), "start_ts": now}
+            )
+            self.assertEqual(out.verdict, "fail")
+            self.assertEqual(out.reason, "stale-output")
+
 
 if __name__ == "__main__":
     unittest.main()

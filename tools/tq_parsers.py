@@ -142,8 +142,17 @@ def parse_build_generated(job, exit_code, lines, extra):
     figures = dict(zip(("objects", "cache_hits", "cache_misses", "text_bytes", "seconds"),
                        map(float, total.groups()))) if total else {}
     symbols = undefined_symbols(extra.get("undefined_report"))
+    rep = Path(extra["undefined_report"]) if extra.get("undefined_report") else None
+    mtime = None
+    if rep is not None and rep.is_file():
+        st = rep.stat()
+        mtime = st.st_mtime
+        start_ts = extra.get("start_ts")
+        if start_ts is not None and st.st_mtime < start_ts:
+            return failure("stale-output", lines, expected=rep.name, mtime=st.st_mtime, start_ts=start_ts)
     return Outcome("pass", "ok", {**figures, "undefined_symbols": len(symbols),
-                                  "undefined_sample": symbols[:20], "matched": bool(total)})
+                                  "undefined_sample": symbols[:20], "matched": bool(total),
+                                  **({"mtime": mtime} if mtime is not None else {})})
 
 
 def undefined_symbols(path):
