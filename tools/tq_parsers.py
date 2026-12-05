@@ -135,6 +135,17 @@ def parse_build_runtime(job, exit_code, lines, extra):
     return Outcome("pass", "compile-clean", summary)
 
 
+def _report_mtime(extra, lines):
+    rep = Path(extra["undefined_report"]) if extra.get("undefined_report") else None
+    if rep is None or not rep.is_file():
+        return None, None
+    mtime = rep.stat().st_mtime
+    start_ts = extra.get("start_ts")
+    if start_ts is not None and mtime < start_ts:
+        return None, failure("stale-output", lines, expected=rep.name, mtime=mtime, start_ts=start_ts)
+    return mtime, None
+
+
 def parse_build_generated(job, exit_code, lines, extra):
     if exit_code != 0:
         return failure("build-error", lines)
@@ -142,14 +153,9 @@ def parse_build_generated(job, exit_code, lines, extra):
     figures = dict(zip(("objects", "cache_hits", "cache_misses", "text_bytes", "seconds"),
                        map(float, total.groups()))) if total else {}
     symbols = undefined_symbols(extra.get("undefined_report"))
-    rep = Path(extra["undefined_report"]) if extra.get("undefined_report") else None
-    mtime = None
-    if rep is not None and rep.is_file():
-        st = rep.stat()
-        mtime = st.st_mtime
-        start_ts = extra.get("start_ts")
-        if start_ts is not None and st.st_mtime < start_ts:
-            return failure("stale-output", lines, expected=rep.name, mtime=st.st_mtime, start_ts=start_ts)
+    mtime, stale = _report_mtime(extra, lines)
+    if stale is not None:
+        return stale
     return Outcome("pass", "ok", {**figures, "undefined_symbols": len(symbols),
                                   "undefined_sample": symbols[:20], "matched": bool(total),
                                   **({"mtime": mtime} if mtime is not None else {})})
