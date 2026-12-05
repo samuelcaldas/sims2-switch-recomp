@@ -27,6 +27,27 @@ class TqArtifactGuardTest(unittest.TestCase):
             self.assertEqual(out.verdict, "fail")
             self.assertEqual(out.reason, "stale-output")
 
+    def test_tq_execute_classify_injects_start_ts_for_build_nro(self) -> None:
+        import tq_execute
+        import tq_kinds
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            nro = tmp_path / "sims2.nro"
+            nro.write_bytes(b"NRO0")
+            log_path = tmp_path / "job.log"
+            log_path.write_text("", encoding="utf-8")
+            now = time.time()
+            os.utime(nro, (now - 120, now - 120))
+            inv = tq_kinds.Invocation(["true"], {"nro": str(nro), "nro_display": "sims2.nro"})
+            run = type("Run", (), {"reason": "ok", "exit_code": 0})()
+            out_stale = tq_execute.classify({"kind": "build_nro", "args": {}}, run, inv, log_path, start_ts=now)
+            self.assertEqual(out_stale.verdict, "fail")
+            self.assertEqual(out_stale.reason, "stale-output")
+
+            os.utime(nro, (now + 1, now + 1))
+            out_ok = tq_execute.classify({"kind": "build_nro", "args": {}}, run, inv, log_path, start_ts=now)
+            self.assertEqual(out_ok.verdict, "pass")
+
     def test_fresh_nro_passes_with_mtime_and_sha256(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             nro = Path(tmp) / "sims2_m3.nro"
@@ -52,6 +73,27 @@ class TqArtifactGuardTest(unittest.TestCase):
             )
             self.assertEqual(out.verdict, "fail")
             self.assertEqual(out.reason, "stale-output")
+
+    def test_tq_execute_classify_injects_start_ts_for_build_nro(self) -> None:
+        import tq_execute
+        import tq_kinds
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            nro = tmp_path / "sims2.nro"
+            nro.write_bytes(b"NRO0")
+            log_path = tmp_path / "job.log"
+            log_path.write_text("", encoding="utf-8")
+            now = time.time()
+            os.utime(nro, (now - 120, now - 120))
+            inv = tq_kinds.Invocation(["true"], {"nro": str(nro), "nro_display": "sims2.nro"})
+            run = type("Run", (), {"reason": "ok", "exit_code": 0})()
+            out_stale = tq_execute.classify({"kind": "build_nro", "args": {}}, run, inv, log_path, start_ts=now)
+            self.assertEqual(out_stale.verdict, "fail")
+            self.assertEqual(out_stale.reason, "stale-output")
+
+            os.utime(nro, (now + 1, now + 1))
+            out_ok = tq_execute.classify({"kind": "build_nro", "args": {}}, run, inv, log_path, start_ts=now)
+            self.assertEqual(out_ok.verdict, "pass")
 
 
 if __name__ == "__main__":
