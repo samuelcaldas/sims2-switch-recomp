@@ -106,15 +106,30 @@ def run_check(check):
     return Result(check.path.name, status, " | ".join(filter(None, (detail, check.note))))
 
 
+def filter_checks(checks, group=None):
+    """Filter checks by group: 'fast' (non-Docker), 'slow' (Docker), or None (all)."""
+    if group == "fast":
+        return [c for c in checks if not c.needs_docker]
+    if group == "slow":
+        return [c for c in checks if c.needs_docker]
+    return list(checks)
+
+
 def run_checks(checks, docker_reason=None):
-    """Run each check; Docker-dependent ones are SKIPPED when `docker_reason` is set."""
-    results = []
-    for check in checks:
-        if check.needs_docker and docker_reason:
-            results.append(Result(check.path.name, SKIPPED, "needs Docker: " + docker_reason))
-            continue
-        results.append(run_check(check))
-    return results
+    """Run each check (non-Docker checks in parallel); Docker ones SKIPPED when `docker_reason` is set."""
+    from concurrent.futures import ThreadPoolExecutor
+    fast = [c for c in checks if not c.needs_docker]
+    slow = [c for c in checks if c.needs_docker]
+    by_name = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for check, res in zip(fast, pool.map(run_check, fast)):
+            by_name[check.path.name] = res
+    for check in slow:
+        if docker_reason:
+            by_name[check.path.name] = Result(check.path.name, SKIPPED, "needs Docker: " + docker_reason)
+        else:
+            by_name[check.path.name] = run_check(check)
+    return [by_name[c.path.name] for c in checks]
 
 
 def exit_code(results, require_all):
@@ -139,8 +154,17 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-all", action="store_true",
                         help="exit non-zero if any check was skipped")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fast", action="store_true", help="run only fast (non-Docker) checks")
+    group.add_argument("--slow", action="store_true", help="run only slow (Docker) checks")
     arguments = parser.parse_args(argv)
-    results = run_checks(discover_checks(merge_base()), docker_unavailable_reason())
+    checks = discover_checks(merge_base())
+    if arguments.fast:
+        checks = filter_checks(checks, "fast")
+    elif arguments.slow:
+        checks = filter_checks(checks, "slow")
+    reason = docker_unavailable_reason() if any(c.needs_docker for c in checks) else None
+    results = run_checks(checks, reason)
     print(format_table(results))
     print("passed=%d failed=%d skipped=%d" % (count(results, PASS), count(results, FAIL),
                                               count(results, SKIPPED)))
