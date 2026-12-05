@@ -140,6 +140,26 @@ class WaitRoutingTest(unittest.TestCase):
 
 
 class NameTest(unittest.TestCase):
+    def test_wait_reports_room_closure(self):
+        room = ChatRoom()
+        try:
+            waiter = room.waiter("codex-aaaa")
+            room.server.terminate()
+            room.server.wait(timeout=5)
+            self.assertIsNotNone(room.woke(waiter), "wait did not exit when the room closed")
+            self.assertEqual(waiter[0].returncode, 1)
+            self.assertNotIn("unbound variable", Path(waiter[2]).read_text())
+        finally:
+            room.close()
+
+    def test_wait_reports_closed_room_without_unbound_variable(self):
+        port = free_port()
+        env = dict(os.environ, NCAT_CHAT_HOST="127.0.0.1", NCAT_CHAT_PORT=str(port))
+        result = subprocess.run(["bash", str(SCRIPT), "wait", "codex-aaaa"],
+                                env=env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("unbound variable", result.stderr)
+
     @staticmethod
     def generate(kind):
         return subprocess.run(["bash", str(SCRIPT), "name", kind], capture_output=True, text=True)
