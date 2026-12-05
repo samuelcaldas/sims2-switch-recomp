@@ -291,6 +291,32 @@ static void check_decommit_idempotent(uint8_t *base)
     mapped_count = 0;
 }
 
+static void check_failed_unmap_retry(uint8_t *base)
+{
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit for failed unmap retry");
+    clear_log();
+    unmap_result = -EIO;
+    expect_fail(guest_mem_decommit(base, PAGE_BYTES), EIO, "unmap failure is reported");
+    expect(mapped_count == 1 && stats().live_chunks == 1, "failed unmap keeps slot and live handle");
+    expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "recommit reuses retained mapping");
+    expect(call_count == 1 && call_log[0].kind == CALL_UNMAP, "recommit did not create another handle");
+    unmap_result = 0;
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "retry unmaps retained handle");
+    expect(mapped_count == 0 && stats().live_chunks == 0 && call_count == 2, "retry releases slot and handle");
+}
+
+static void check_failed_rollback_retry(uint8_t *base)
+{
+    maps_until_failure = 1;
+    unmap_result = -EIO;
+    expect_fail(guest_mem_commit(base, 2 * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "map fails after first chunk");
+    expect(mapped_count == 1 && stats().live_chunks == 1, "failed rollback keeps handle accounted");
+    maps_until_failure = NEVER;
+    unmap_result = 0;
+    expect(guest_mem_decommit(base, PAGE_BYTES) == 0, "retry releases rollback mapping");
+    expect(mapped_count == 0 && stats().live_chunks == 0, "rollback retry releases handle");
+}
+
 static void check_reset_full_chunk(uint8_t *base)
 {
     expect(guest_mem_commit(base, CHUNK_BYTES, GUEST_MEM_RW) == 0, "commit a chunk");
@@ -488,6 +514,8 @@ int main(void)
     check_commit_rolls_back(base);
     check_console_exe_commit_preserves_port_error(base);
     check_decommit_idempotent(base);
+    check_failed_unmap_retry(base);
+    check_failed_rollback_retry(base);
     check_reset_full_chunk(base);
     check_reset_half_chunk(base);
     check_recommit_keeps_contents(base);
