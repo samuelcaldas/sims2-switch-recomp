@@ -12,6 +12,7 @@
 #include "s2r_internal.h"
 #if VOID_PLATFORM_IS_SWITCH
 #include "platform_seams.h"
+void switch_frame_stats_capture(int width, int height) __attribute__((weak));
 #endif
 #include "s2r_spec.h"
 #include <EGL/egl.h>
@@ -2380,6 +2381,9 @@ static void gl_present(s2r_device *d)
     if (!shader_present(image, image_w, image_h, x, y, w, h))
         glBlitFramebuffer(0, 0, (GLint)image_w, (GLint)image_h, x, y + h, x + w, y, GL_COLOR_BUFFER_BIT,
             (uint32_t)w == image_w && (uint32_t)h == image_h ? GL_NEAREST : GL_LINEAR);
+#if VOID_PLATFORM_IS_SWITCH
+    if (switch_frame_stats_capture) switch_frame_stats_capture(sw, sh);
+#endif
     if (G.swap_applied != 1) { eglSwapInterval(G.display, 1); G.swap_applied = 1; }
     frames_close();
     s2r_pace();

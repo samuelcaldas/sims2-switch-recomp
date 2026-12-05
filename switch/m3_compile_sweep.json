@@ -87,6 +87,8 @@
  "switch/runtime/switch_build_id.c": "pass",
  "switch/runtime/switch_exception.c": "pass",
  "switch/runtime/switch_fatal.c": "pass",
+ "switch/runtime/switch_frame_stats.c": "pass",
+ "switch/runtime/switch_frame_stats_gl.c": "pass",
  "switch/runtime/switch_milestone.c": "pass",
  "switch/runtime/switch_platform.c": "pass",
  "switch/runtime/switch_trace.c": "pass",

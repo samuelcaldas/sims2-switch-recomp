@@ -15,6 +15,7 @@
 #include "../../runtime/switch_trace.h"
 #include "../../runtime/switch_zip_env.h"
 #include "../../src/heartbeat.h"
+#include "switch_frame_stats.h"
 #include "m3_boot.h"
 #include "startup_libnx.h"
 #include "game_input.h"
@@ -428,6 +429,7 @@ int main(void)
     struct launcher_config config;
     if (!launcher_startup(&config))
         return 1;
+    switch_frame_stats_enable(config.frame_stats);
     launcher_apply_initial_settings(&config);
     launcher_start_modes(&config);
     int archive = config.data == LAUNCHER_ZIP ? open(M3_GAME_ZIP, O_RDONLY) : -1;

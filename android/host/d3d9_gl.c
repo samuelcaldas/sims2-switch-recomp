@@ -11,6 +11,9 @@
 #include <math.h>
 #include <sys/stat.h>
 #include "d3d9_thread.inc"
+#if VOID_PLATFORM_IS_SWITCH
+void switch_frame_stats_capture(int width, int height) __attribute__((weak));
+#endif
 
 static EGLDisplay egl_display = EGL_NO_DISPLAY;
 static EGLContext egl_context = EGL_NO_CONTEXT;
@@ -2199,6 +2202,9 @@ void d3d_gl_present(d3d_device *dev, uint64_t game_cpu_ns, uint64_t game_wait_ns
                 bw, bh, sw, sh, shader_present, error, source_status, window_status, sample_buffers, samples,
                 source_pixel, window_pixel, glGetError());
         }
+#if VOID_PLATFORM_IS_SWITCH
+        if (switch_frame_stats_capture) switch_frame_stats_capture(sw, sh);
+#endif
         gpu_timer_end();
         pace_frame();
         /* The swap waits for vsync: let other guest threads run meanwhile. */
