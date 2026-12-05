@@ -28,6 +28,8 @@ static void parser(void)
     assert(config.profiles[0].ui_scale == 110 && !config.profiles[0].touch);
     assert(config.profiles[1].pointer_acceleration == 300 && config.input_script);
     assert(report.invalid == 1 && report.unknown == 1 && report.clamped == 2 && report.duplicates == 1);
+    const char *debug_all = "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n";
+    assert(ini_parse(&config, &report, debug_all, strlen(debug_all)) == INI_OK && report.duplicates == 0);
     const char *bad = "[game]\nlanguage = ../../test\nedition = Z:\\Test\n";
     assert(ini_parse(&config, &report, bad, strlen(bad)) == INI_OK && report.invalid == 2);
     assert(!strcmp(config.language, "system"));

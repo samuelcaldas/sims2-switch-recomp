@@ -384,27 +384,9 @@ int main(void)
     }
     {
         char build_line[160];
-        char env_line[64];
-        char sig_line[64];
-        SetSysSerialNumber serial = {0};
-        int env = SWITCH_ENV_UNKNOWN;
-        if (R_SUCCEEDED(setsysInitialize())) {
-            if (R_SUCCEEDED(setsysGetSerialNumber(&serial))) {
-                size_t slen = strnlen(serial.number, sizeof serial.number);
-                char p0 = slen > 0 ? serial.number[0] : '?';
-                char p1 = slen > 1 ? serial.number[1] : '?';
-                char p2 = slen > 2 ? serial.number[2] : '?';
-                snprintf(sig_line, sizeof sig_line, "SIMS2_SWITCH_ENV_SIGNAL serial=%c%c%c*** len=%zu", p0, p1, p2, slen);
-                emit_debug_line(sig_line);
-                env = switch_env_detect(serial.number);
-            }
-            setsysExit();
-        }
         switch_build_id_format(build_line, sizeof build_line,
                                SIMS2_BUILD_SHA, SIMS2_BUILD_DIRTY, SIMS2_BUILD_UTC, "m3");
         emit_debug_line(build_line);
-        snprintf(env_line, sizeof env_line, "SIMS2_SWITCH_ENV=%s", switch_env_name(env));
-        emit_debug_line(env_line);
         u64 mem_total = 0, mem_used = 0, res_limit = 0;
         s64 mem_limit = 0, mem_cur = 0;
         svcGetInfo(&mem_total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);

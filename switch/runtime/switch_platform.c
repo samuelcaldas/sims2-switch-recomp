@@ -10,6 +10,16 @@
 #include <GLES3/gl3.h>
 
 #define WINDOW_SERIAL 1u
+/* The default nwindow is 1280x720 (handheld and docked alike unless resized). Without this the host keeps its
+ * Android phone default of 2780x1264 (android/host/sims2_settings.c) and renders 3.8x the pixels. */
+#define SWITCH_SCREEN_WIDTH 1280
+#define SWITCH_SCREEN_HEIGHT 720
+
+void void_android_screen_size(int *w, int *h)
+{
+    *w = SWITCH_SCREEN_WIDTH;
+    *h = SWITCH_SCREEN_HEIGHT;
+}
 
 void *void_android_window_acquire(uint32_t *serial)
 {

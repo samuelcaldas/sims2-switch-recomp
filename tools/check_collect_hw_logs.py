@@ -22,7 +22,6 @@ class CollectHwLogsTest(unittest.TestCase):
             sims2.mkdir(parents=True)
             (sims2 / "sims2-log.txt").write_text(
                 "SIMS2_SWITCH_BUILD sha=abc dirty=0 built=2026-12-05T00:00:00Z kind=m3\n"
-                "SIMS2_SWITCH_ENV=console\n"
                 "SIMS2_SWITCH_MEM total=100 used=20 limit=200 cur=30\n"
                 "SVC_FAIL mprotect ENOMEM\n"
                 "SIMS2_SWITCH_STOP reason=guest-exit\n",
@@ -45,7 +44,7 @@ class CollectHwLogsTest(unittest.TestCase):
             sha_txt = (out_dir / "nro.sha256").read_text(encoding="utf-8")
             self.assertIn(hashlib.sha256(nro_bytes).hexdigest(), sha_txt)
             self.assertIn("SIMS2_SWITCH_BUILD sha=abc", proc.stdout)
-            self.assertIn("SIMS2_SWITCH_ENV=console", proc.stdout)
+            self.assertNotIn("ENV:", proc.stdout)
             self.assertIn("SIMS2_SWITCH_MEM total=100", proc.stdout)
             self.assertIn("SVC_FAIL mprotect ENOMEM", proc.stdout)
             self.assertIn("SIMS2_SWITCH_STOP reason=guest-exit", proc.stdout)

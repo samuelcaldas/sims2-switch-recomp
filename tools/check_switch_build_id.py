@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host unit + static check for SIMS2_SWITCH_BUILD and SIMS2_SWITCH_ENV (TDD)."""
+"""Host unit + static check for SIMS2_SWITCH_BUILD; the SIMS2_SWITCH_ENV heuristic was removed (TDD)."""
 from __future__ import annotations
 
 import subprocess
@@ -17,15 +17,6 @@ int main(void) {
     char buf[160];
     switch_build_id_format(buf, sizeof buf, "abc1234", 1, "2026-12-05T01:30:00Z", "m3");
     assert(strcmp(buf, "SIMS2_SWITCH_BUILD sha=abc1234 dirty=1 built=2026-12-05T01:30:00Z kind=m3") == 0);
-    assert(strcmp(switch_env_name(0), "unknown") == 0);
-    assert(strcmp(switch_env_name(1), "emulator-or-blanked") == 0);
-    assert(strcmp(switch_env_name(2), "console") == 0);
-    assert(switch_env_detect(NULL) == SWITCH_ENV_UNKNOWN);
-    assert(switch_env_detect("") == SWITCH_ENV_UNKNOWN);
-    assert(switch_env_detect("RYU00000000000") == SWITCH_ENV_EMULATOR);
-    assert(switch_env_detect("XAW00000000000") == SWITCH_ENV_EMULATOR);
-    assert(switch_env_detect("XAJ00000000000") == SWITCH_ENV_EMULATOR);
-    assert(switch_env_detect("XAW10012345678") == SWITCH_ENV_CONSOLE);
     return 0;
 }
 """
@@ -49,6 +40,12 @@ def main() -> int:
     main_c = (ROOT / "switch" / "m3" / "src" / "main.c").read_text(encoding="utf-8")
     if "switch_build_id_format" not in main_c:
         print("FAIL: switch/m3/src/main.c does not call switch_build_id_format")
+        return 1
+    removed = ("SIMS2_SWITCH_ENV", "switch_env_detect", "switch_env_name", "setsysGetSerialNumber")
+    sources = main_c + SRC.read_text(encoding="utf-8") + (SRC.parent / "switch_build_id.h").read_text(encoding="utf-8")
+    leftover = [name for name in removed if name in sources]
+    if leftover:
+        print(f"FAIL: the environment heuristic is still present: {', '.join(leftover)}")
         return 1
     bsr = (ROOT / "tools" / "build_switch_runtime.py").read_text(encoding="utf-8")
     if "datetime.now" in bsr or "SOURCE_DATE_EPOCH" not in bsr:
