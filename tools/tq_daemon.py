@@ -124,8 +124,11 @@ def ensure_daemon(context):
     pid = running_pid(context)
     state_label = "started"
     if pid:
-        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"] and queue_is_idle(context):
-            stop_pid(pid)
+        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"]:
+            with context.store.lock():
+                if not queue_is_idle(context):
+                    return started_document(context, "running", pid)
+                stop_pid(pid)
             state_label = "restarted"
         else:
             return started_document(context, "running", pid)
