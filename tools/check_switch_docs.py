@@ -69,21 +69,25 @@ def assert_links_resolve(path, text):
         assert resolved.exists(), "%s links to missing %s" % (path.name, target)
 
 
+def check_doc(path, required, label, check_links=True, forbidden=()):
+    text = read_required(path)
+    assert_contains(text, required, label)
+    if forbidden:
+        assert_lacks(text, forbidden, label)
+    if check_links:
+        assert_links_resolve(path, text)
+
+
 def main():
-    readme = read_required(README)
-    assert_contains(readme, README_REQUIRED, "README.md")
-    assert_links_resolve(README, readme)
-    index = read_required(DOCS_INDEX)
-    assert_contains(index, INDEX_REQUIRED, "docs/README.md")
-    assert_links_resolve(DOCS_INDEX, index)
-    adr_index = read_required(ADR_INDEX)
-    assert_contains(adr_index, ADR_INDEX_REQUIRED, "docs/adr/README.md")
-    assert_links_resolve(ADR_INDEX, adr_index)
-    source = read_required(SOURCE_OF_TRUTH)
-    assert_contains(source, SOT_REQUIRED, "docs/sot/switch.md")
-    assert_lacks(source, SOT_FORBIDDEN, "docs/sot/switch.md")
-    assert_links_resolve(SOURCE_OF_TRUTH, source)
-    assert_contains(read_required(TEST_QUEUE_DOC), TEST_QUEUE_REQUIRED, "docs/sot/test-queue.md")
+    specs = (
+        (README, README_REQUIRED, "README.md", True, ()),
+        (DOCS_INDEX, INDEX_REQUIRED, "docs/README.md", True, ()),
+        (ADR_INDEX, ADR_INDEX_REQUIRED, "docs/adr/README.md", True, ()),
+        (SOURCE_OF_TRUTH, SOT_REQUIRED, "docs/sot/switch.md", True, SOT_FORBIDDEN),
+        (TEST_QUEUE_DOC, TEST_QUEUE_REQUIRED, "docs/sot/test-queue.md", False, ()),
+    )
+    for path, required, label, check_links, forbidden in specs:
+        check_doc(path, required, label, check_links, forbidden)
     print("switch docs OK")
 
 
