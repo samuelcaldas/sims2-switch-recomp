@@ -20,6 +20,11 @@ int main(void) {
     assert(strcmp(switch_env_name(0), "unknown") == 0);
     assert(strcmp(switch_env_name(1), "emulator") == 0);
     assert(strcmp(switch_env_name(2), "console") == 0);
+    assert(switch_env_detect(NULL) == SWITCH_ENV_UNKNOWN);
+    assert(switch_env_detect("") == SWITCH_ENV_UNKNOWN);
+    assert(switch_env_detect("XAW00000000000") == SWITCH_ENV_EMULATOR);
+    assert(switch_env_detect("XAJ00000000000") == SWITCH_ENV_EMULATOR);
+    assert(switch_env_detect("XAW10012345678") == SWITCH_ENV_CONSOLE);
     return 0;
 }
 """

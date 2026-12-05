@@ -105,10 +105,19 @@ int main(void)
     switch_milestone_bind(&sink);
     {
         char build_line[160];
+        char env_line[48];
+        SetSysSerialNumber serial = {0};
+        int env = SWITCH_ENV_UNKNOWN;
+        if (R_SUCCEEDED(setsysInitialize())) {
+            if (R_SUCCEEDED(setsysGetSerialNumber(&serial)))
+                env = switch_env_detect(serial.number);
+            setsysExit();
+        }
         switch_build_id_format(build_line, sizeof build_line,
                                SIMS2_BUILD_SHA, SIMS2_BUILD_DIRTY, SIMS2_BUILD_UTC, "m3");
         emit_debug_line(build_line);
-        emit_debug_line("SIMS2_SWITCH_ENV=unknown");
+        snprintf(env_line, sizeof env_line, "SIMS2_SWITCH_ENV=%s", switch_env_name(env));
+        emit_debug_line(env_line);
     }
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);

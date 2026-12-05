@@ -12,5 +12,6 @@ enum switch_env_kind {
 void switch_build_id_format(char *out, size_t cap, const char *sha, int dirty,
                             const char *built_utc, const char *kind);
 const char *switch_env_name(int env);
+int switch_env_detect(const char *serial);
 
 #endif
