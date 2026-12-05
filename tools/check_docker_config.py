@@ -1,4 +1,5 @@
 """Validate Dockerfiles, compose.yml, .dockerignore allowlist, TZ, and digest pinning."""
+import json
 import os
 import re
 import subprocess
@@ -15,6 +16,27 @@ COMPOSE_FILES = (
     REPO / "docker" / "switch" / "toolchain" / "compose.yml",
     REPO / "docker" / "android-verify" / "compose.yml",
 )
+
+
+NETWORK_ALLOWLIST = frozenset()
+
+
+def validate_compose_hardening(compose_path, context):
+    """Validate network_mode == 'none' and user mapped via docker compose config --format json."""
+    proc = subprocess.run(
+        ["docker", "--context", context, "compose", "-f", str(compose_path), "config", "--format", "json"],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        return [f"{compose_path}: docker compose config --format json failed: {proc.stderr.strip()}"]
+    data = json.loads(proc.stdout)
+    errors = []
+    for name, svc in data.get("services", {}).items():
+        if name not in NETWORK_ALLOWLIST and svc.get("network_mode") != "none":
+            errors.append(f"{compose_path}:{name}: network_mode must be 'none' (got {svc.get('network_mode')!r})")
+        if not svc.get("user"):
+            errors.append(f"{compose_path}:{name}: user must be mapped")
+    return errors
 
 
 def main():
@@ -57,6 +79,11 @@ def main():
         )
         if proc.returncode != 0:
             print(f"FAIL: docker compose config failed for {compose}: {proc.stderr}", file=sys.stderr)
+            return 1
+        h_errors = validate_compose_hardening(compose, context)
+        if h_errors:
+            for e in h_errors:
+                print(f"FAIL: {e}", file=sys.stderr)
             return 1
     print("docker config checks OK")
     return 0
