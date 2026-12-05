@@ -16,7 +16,7 @@ struct launcher_config {
     enum launcher_data data;
     char edition[8], language[LAUNCHER_LANGUAGE_CAPACITY];
     struct mode_profile profiles[INPUT_MODE_COUNT];
-    bool log, input_script;
+    bool log, input_script, tone;
 };
 
 struct ini_diagnostics {

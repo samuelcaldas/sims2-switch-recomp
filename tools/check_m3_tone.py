@@ -43,6 +43,10 @@ def main() -> int:
             cwd=ROOT, check=True,
         )
         subprocess.run([str(bin_path)], check=True)
+    ini_h = (ROOT / "switch" / "launcher" / "ini_parse.h").read_text(encoding="utf-8")
+    if "tone;" not in ini_h:
+        print("FAIL: switch/launcher/ini_parse.h missing tone;")
+        return 1
     print("PASS: check_m3_tone")
     return 0
 
