@@ -26,6 +26,7 @@
   - `switch/platform/guest_mem_switch.c:18,59-60,114-146,314-321`: `PAGES_PER_CHUNK`, `page_pool`, `chunk_number`/`reserve_arguments_valid`, and `return_whole_chunks` scale with `SWITCH_CHUNK_BYTES`; `guest_mem_reserve` requires `SWITCH_CHUNK_BYTES`-aligned window base.
   - `android/tools/guest_mem_switch_check.c:16-19,199-203,246-258`: `CHUNK_BYTES`/`POOL_CHUNKS` and expected chunk counts for `EXE_IMAGE_BYTES` (`L199-203`) and `check_handle_budget` (`L246-258`) change.
 - **Risks:** Coarse decommit/reset granularity (a single committed 4 KiB page pins an entire 32/64 MiB chunk); higher internal fragmentation and faster pool exhaustion under sparse guest allocations; `guest_mem_reserve` alignment (`SWITCH_CHUNK_BYTES`) may be harder to satisfy in ASLR.
+- **Operational Rule:** The host simulation (`check_game_allocation_pattern_fits_budget`) is derived from emulator observations (`peak=19` chunks of 2 MiB), not console measurements: **se o console der `SVC_FAIL` com `live=10` de novo, o padrao toca mais faixas 64 MiB do que o previsto.**
 
 ---
 
