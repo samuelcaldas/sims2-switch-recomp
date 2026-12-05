@@ -9,11 +9,12 @@ Observed (verbatim from the owner, new NRO with diagnostics):
 
 Derived (arithmetic and repo headers, not hardware-measured):
 - `0xce01` = module 1 (Kernel), description 103. `reference/libnx/nx/include/switch/result.h` names 103 `KernelError_ResourceExhausted`.
-- Failing chunk offset in the guest window = `0x3DD4800000 - 0x3d33600000 = 0xA1200000`, i.e. guest `A0000000 + 0x1200000`: the last chunk of the 0x0120F000-byte image (size 0xF000, not 2 MiB) if the first chunk is `A0000000`.
+- Failing chunk offset in the guest window = `0x3DD4800000 - 0x3d33600000 = 0xA1200000`, i.e. guest `A0000000 + 0x1200000`: chunk index 9 (the 10th) of the 0x0120F000-byte image. By code reading (`guest_mem_switch.c` map_chunk always passes `SWITCH_CHUNK_BYTES`), every chunk request is 2 MiB, including this one; the earlier note that the last chunk is a 0xF000 partial request was wrong.
+- With `live=10` at the failure and only 9 image chunks before index 9, one more chunk was already live from elsewhere (unidentified). So the failing call was the 11th live code-memory object.
 - `live=10` is the number of chunks already mapped successfully when the failure happened (`guest_mem_switch.c` increments on success). The pool budget (384, free 374) is not the limit.
 
 Consequences:
 - The earlier reading "the first commit failed" is wrong: 10 chunks (20 MiB) mapped; the failure came later.
 - The applet-vs-title memory hypothesis is not supported by this run: free pool and host memory are not what failed; the kernel returned ResourceExhausted from svcCreateCodeMemory.
 
-Open (two hypotheses that both fit, not decided): (A) the kernel has a small limit on live code-memory objects, about 10; (B) the failure is specific to the last partial chunk (size 0xF000). Launch mode (title or applet) was not recorded in the paste.
+Open: hypothesis (A), the kernel limits live code-memory objects to about 10, fits all the data; hypothesis (B), a failure specific to a 0xF000 partial chunk, is contradicted by the code (all requests are 2 MiB). `cm_probe` on the console separates a count limit from other causes. Nothing here is measured beyond the pasted lines. Launch mode (title or applet) was not recorded in the paste.
