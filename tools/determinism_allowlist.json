@@ -242,6 +242,12 @@
     ],
     "reason": "the check names 'datetime.now' as a string to assert it is gone from build_switch_runtime.py"
   },
+  "check_switch_compose_hardening.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "test runs check_docker_config in a subprocess with SIMS2_DOCKER_CONTEXT pointing at a context that does not exist"
+  },
   "check_switch_emulator_nro_guard.py": {
     "rules": [
       "os.environ"
