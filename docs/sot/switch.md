@@ -94,10 +94,18 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
     game prints `SIMS2_SWITCH_FIRST_PRESENT frame=1` in three of three fresh runs (exit 0, NRO
     `18ae5f08...`), with the stored game ZIP mounted read-only (`--zip`, index from
     `tools/build_switch_zip_index.py`, never extracted). EMULATOR-ONLY; frame content and anything after
-    the first frame are not verified. No hardware run exists (ADR 0003 PENDING OWNER).
+    the first frame are not verified. **Present honesty caveat (`android/render/s2r_core.c:788-794`,
+    `android/render/s2r_gles.c:2321-2405`):** `s2r_present()` calls `be->present()` (`gl_present`,
+    which returns `void`) and then calls `void_android_frame_presented()` unconditionally—even if
+    `gl_present()` returned early (`EGL_NO_SURFACE` / missing backbuffer at `s2r_gles.c:2321-2329`)
+    or `eglSwapBuffers()` failed (`s2r_gles.c:2392-2402`). Thus `SIMS2_SWITCH_FIRST_PRESENT` and
+    `SIMS2_SWITCH_PRESENT frame=N` only prove `s2r_present()` was called, NOT that `eglSwapBuffers`
+    succeeded or a visible frame was produced. No hardware run exists (ADR 0003 PENDING OWNER).
   The present hook emits `SIMS2_SWITCH_PRESENT frame=N` at 2, 10, 30, 60, 120 and each
   multiple of 300. The runner accepts `--hold-after-marker SECONDS` to keep collecting
-  emulator output after the marker; its default remains zero. These markers do not validate pixels.
+  emulator output after the marker; its default remains zero. These markers do not validate pixels
+  or swap success (proposed fix: return swap status from `be->present()` and emit
+  `SIMS2_SWITCH_PRESENT_FAIL` on early return or `eglSwapBuffers`/`glGetError` failure).
   Opt-in `[debug] frame_stats = true` samples the window framebuffer at presents 30, 120, 600,
   1800 and 3600: it scales to at most 64×36 pixels and reports nonblack and distinct RGB counts and an FNV-1a
   hash over RGBA bytes. `w` and `h` describe the window, not the sample. The default is false;
