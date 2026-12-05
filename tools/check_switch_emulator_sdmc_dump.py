@@ -1,8 +1,10 @@
 """Host test: mounted rw sdcard_dir, --user, non-ignored refusal, --fresh-sdcard, and host dump."""
+import io
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
@@ -56,6 +58,49 @@ class EmulatorSdmcVolumeTest(unittest.TestCase):
                     "docker-dev", "img", nro, tmp_path, 5,
                     sdcard_dir=REPO / "docs",
                 )
+
+    def test_reused_sdcard_clears_stale_logs_and_uses_sfn_for_game_zip(self):
+        with tempfile.TemporaryDirectory(dir=REPO / "build") as tmp:
+            tmp_path = Path(tmp)
+            fake_bin = tmp_path / "bin"
+            fake_bin.mkdir()
+            calls_log = tmp_path / "calls.txt"
+            docker_sh = fake_bin / "docker"
+            docker_sh.write_text(
+                f'#!/bin/sh\necho "$*" >> "{calls_log}"\n'
+                'case "$*" in *run*) echo "SIMS2_SWITCH_BOOT_OK" ;; esac\nexit 0\n',
+                encoding="utf-8",
+            )
+            docker_sh.chmod(0o755)
+            nro = tmp_path / "app.nro"
+            nro.write_bytes(b"NRO0")
+            fake_zip = tmp_path / "game.zip"
+            fake_zip.write_bytes(b"PK")
+            sdcard = tmp_path / "sdcard"
+            sims2 = sdcard / "switch" / "sims2"
+            sims2.mkdir(parents=True)
+            (sims2 / "sims2-log.txt").write_text("OLD_RUN_MARKER\n", encoding="utf-8")
+            (sims2 / "sims2-log.prev.txt").write_text("OLD_PREV\n", encoding="utf-8")
+            (sims2 / "game.zip").symlink_to("/nonexistent/old.zip")
+
+            old_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{fake_bin}:{old_path}"
+            buf = io.StringIO()
+            try:
+                with redirect_stdout(buf):
+                    code = run_switch_emulator.run(
+                        "docker-dev", "img", nro, tmp_path, 5,
+                        sdcard_dir=sdcard, archive=fake_zip, fresh_sdcard=False,
+                    )
+                self.assertEqual(code, 0)
+            finally:
+                os.environ["PATH"] = old_path
+
+            out = buf.getvalue()
+            self.assertNotIn("OLD_RUN_MARKER", out)
+            self.assertNotIn("OLD_PREV", out)
+            calls = calls_log.read_text(encoding="utf-8")
+            self.assertIn("ln -sfn /sdmc-zip/game.zip", calls)
 
 
 if __name__ == "__main__":
