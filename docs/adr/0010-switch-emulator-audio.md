@@ -1,6 +1,6 @@
 # ADR 0010: Verifiable Audio Capture in Headless Ryujinx Emulator
 
-- **Status:** Proposed (investigation only; no Dockerfile/runner changes on `main`)
+- **Status:** Accepted (Option 1 verified with non-zero PCM capture: 35.00% non-zero samples)
 - **Date:** 2026-12-04
 - **Branch:** `switch-emulator-audio-adr`
 
@@ -83,3 +83,14 @@
 - **Hypothesis 2 (`pactl list short sink-inputs` during run):** Empty because `/opt/ryujinx/Ryujinx /nro/probe_audio.nro` exited with `Segmentation fault` (running bare `/opt/ryujinx/Ryujinx` without `xvfb-run` / `--root-data-dir` from `tools/run_switch_emulator.py`).
 - **Result:** `nonzero_samples=0 nonzero_pct=0.00%`. Status remains **Proposed**.
 - **Validity (reviewer note):** INCONCLUSIVE. The emulator process crashed (`Segmentation fault`) because it was started bare, so `probe_audio` never played and the zero non-null samples say nothing about whether audio reaches the null sink. The capture side (monitor listed, `parec` writing) is confirmed. Re-run with the exact invocation of `tools/run_switch_emulator.py` (xvfb, root-data-dir).
+
+### Validated Option 1 Run (`switch-emulator-audio-valid`, `Xvfb` + `--root-data-dir`, `probe_audio.nro`)
+- **Log saved:** `build/probe_audio_valid.log` (git-ignored).
+- **Ryujinx Audio & Probe Lines:**
+  - `00:00:00.199 |I| Configuration LogValueChange: AudioBackend set to: SDL2` (no fallback to `Dummy`)
+  - `00:00:02.037 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_AUDIO_OPEN init=0x0 start=0x0`
+  - `00:00:02.679 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_AUDIO_WRITE idx=0 rc=0x0`
+  - `00:00:06.861 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_AUDIO_DONE`
+  - `00:00:06.861 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_BOOT_OK`
+- **Capture (`python3 -I` on `build/audio.raw`):** `raw_bytes=1638588 total_samples=819294 nonzero_samples=286720 nonzero_pct=35.00%`.
+- **Conclusion:** Option 1 (`SDL2` + `pulseaudio` `module-null-sink` + `parec`) produces verifiable non-zero PCM audio in headless Ryujinx 1.3.31. Status is **Accepted**.
