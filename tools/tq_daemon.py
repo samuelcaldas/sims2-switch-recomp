@@ -114,7 +114,7 @@ def stop_pid(pid):
 
 def queue_is_idle(context):
     """True when no jobs are running or queued."""
-    return not context.store.list_jobs("running") and not context.store.list_jobs("queued")
+    return all(job["state"] not in ("running", "queued") for job in context.store.list_jobs())
 
 
 def ensure_daemon(context):

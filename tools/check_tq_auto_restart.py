@@ -29,7 +29,7 @@ class AutoRestartTest(unittest.TestCase):
 
     def test_stale_and_busy_does_not_restart(self) -> None:
         ctx = mock.MagicMock()
-        ctx.store.list_jobs.return_value = [{"id": "job1"}]
+        ctx.store.list_jobs.return_value = [{"id": "job1", "state": "running"}]
         with mock.patch.object(tq_daemon, "running_pid", return_value=111), \
              mock.patch.object(tq_daemon.tq_daemon_info, "daemon_state", return_value={"daemon_stale": True}), \
              mock.patch.object(tq_daemon.tq_daemon_info, "daemon_source", return_value="tq.py"), \
@@ -40,6 +40,30 @@ class AutoRestartTest(unittest.TestCase):
         spawn_mock.assert_not_called()
         self.assertEqual(doc["daemon"], "running")
         self.assertTrue(doc.get("stale"))
+
+
+class RealStoreIdleTest(unittest.TestCase):
+    """queue_is_idle must work against the real Store API, not a mock."""
+
+    def _context(self, root, states):
+        import types
+        from tq_store import Store
+        store = Store(root)
+        for index, state in enumerate(states):
+            store.write_json(Path(root) / "jobs" / ("j%d.json" % index),
+                             {"id": "j%d" % index, "state": state, "submitted_epoch": index})
+        return types.SimpleNamespace(store=store)
+
+    def test_idle_with_only_finished_jobs(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            self.assertTrue(tq_daemon.queue_is_idle(self._context(root, ["done", "cancelled"])))
+
+    def test_busy_with_a_running_or_queued_job(self) -> None:
+        import tempfile
+        for state in ("running", "queued"):
+            with tempfile.TemporaryDirectory() as root:
+                self.assertFalse(tq_daemon.queue_is_idle(self._context(root, ["done", state])))
 
 
 if __name__ == "__main__":
