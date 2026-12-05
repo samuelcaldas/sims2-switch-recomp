@@ -31,7 +31,7 @@ EXCLUDED_RENDER = frozenset({"s2r_vulkan.c", "s2r_vkdriver.c"})
 GIGABYTES_PER_JOB = 0.6
 MACHINE_FLAGS = ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE", "-D__SWITCH__"]
 HOST_FLAGS = MACHINE_FLAGS + [
-    "-DVOID_GUEST_BASE_RUNTIME", "-O2", "-std=gnu11", "-Wall", "-Wno-unused-function",
+    "-DVOID_GUEST_BASE_RUNTIME", "-DVOID_SWITCH_M3_GAME_INPUT", "-O2", "-std=gnu11", "-Wall", "-Wno-unused-function",
     "-Wno-unused-variable", "-DRECOMP_TRACE", "-D_setjmp=setjmp", "-D_longjmp=longjmp",
     "-fno-strict-aliasing", "-fwrapv", "-fvisibility=hidden", "-ffp-contract=off", "-fno-math-errno",
     "-ffunction-sections", "-Iswitch/compat/include", "-Iandroid/runtime", "-Iandroid/host", "-Iswitch/runtime",
