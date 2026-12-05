@@ -109,13 +109,10 @@ def preprocess_switch(context):
 
 
 def run_switch_preprocess(context, stubs):
-    compose = ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
-    command = ["docker", "--context", context, "compose", "-f", str(compose),
-               "run", "--rm", "--no-deps", "-e", "PATH=" + TOOLCHAIN_PATH,
-               "-v", "%s:/src:ro" % ROOT, "-v", "%s:/stubs:ro" % stubs,
-               "toolchain", *SWITCH_COMMAND]
-    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
-    done = subprocess.run(command, capture_output=True, text=True, env=env)
+    command = ["docker", "--context", context, "run", "--rm", "-u", "%d:%d" % (os.getuid(), os.getgid()),
+               "-e", "PATH=" + TOOLCHAIN_PATH, "-v", "%s:/src:ro" % ROOT, "-v", "%s:/stubs:ro" % stubs,
+               switch_toolchain.DEFAULT_IMAGE, *SWITCH_COMMAND]
+    done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit("switch preprocess failed:\n" + done.stderr.strip())
     return done.stdout

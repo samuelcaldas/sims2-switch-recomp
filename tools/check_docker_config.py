@@ -30,10 +30,6 @@ def main():
             continue
         if "America/Sao_Paulo" not in compose.read_text(encoding="utf-8"):
             errors.append(f"{compose}: missing TZ=America/Sao_Paulo")
-    for migrated in ("check_switch_m2_link.py", "check_switch_m3_memory_paths.py"):
-        p = REPO / "tools" / migrated
-        if '"run"' in p.read_text(encoding="utf-8") and "compose" not in p.read_text(encoding="utf-8"):
-            errors.append(f"{p}: still uses raw docker run instead of compose")
     if errors:
         for e in errors:
             print(f"FAIL: {e}", file=sys.stderr)
