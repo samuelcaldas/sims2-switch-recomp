@@ -50,6 +50,18 @@ static int check_result(const char *operation, Result result)
     return 0;
 }
 
+static int check_chunk_result(const char *operation, Result result, size_t size, size_t chunk_index)
+{
+    char line[LOG_LINE_CAPACITY];
+
+    if (!R_FAILED(result))
+        return 0;
+    snprintf(line, sizeof line, "SVC_FAIL %s result=0x%x size=0x%zx chunk=%zu",
+             operation, (unsigned)R_VALUE(result), size, chunk_index);
+    log_message(line);
+    return -EIO;
+}
+
 enum {
     PAGE_BYTES = 4096,
     WINDOW_GUARD_BYTES = 0x10000,
@@ -223,13 +235,16 @@ static int map_chunk(uint64_t destination, size_t size)
         log_message("SVC_FAIL backing pool exhausted");
         return -ENOMEM;
     }
-    void *source = backing.block + (size_t)(slot - backing.slots) * SWITCH_CHUNK_BYTES;
+    size_t chunk_index = (size_t)(slot - backing.slots);
+    void *source = backing.block + chunk_index * SWITCH_CHUNK_BYTES;
     Handle handle = INVALID_HANDLE;
-    int result = check_result("svcCreateCodeMemory", svcCreateCodeMemory(&handle, source, size));
+    int result = check_chunk_result("svcCreateCodeMemory", svcCreateCodeMemory(&handle, source, size),
+                                    size, chunk_index);
     if (result != 0)
         return result;
-    result = check_result("svcControlCodeMemory",
-                          svcControlCodeMemory(handle, CodeMapOperation_MapOwner, (void *)destination, size, Perm_Rw));
+    result = check_chunk_result("svcControlCodeMemory",
+                                svcControlCodeMemory(handle, CodeMapOperation_MapOwner, (void *)destination, size, Perm_Rw),
+                                size, chunk_index);
     if (result != 0) {
         svcCloseHandle(handle);
         return result;
@@ -243,8 +258,10 @@ static int unmap_chunk(uint64_t destination, size_t size)
     struct backing_slot *slot = slot_for(destination);
     if (slot == NULL)
         return -ENOENT;
-    int result = check_result("svcControlCodeMemory",
-                              svcControlCodeMemory(slot->handle, CodeMapOperation_UnmapOwner, (void *)destination, size, 0));
+    size_t chunk_index = (size_t)(slot - backing.slots);
+    int result = check_chunk_result("svcControlCodeMemory",
+                                    svcControlCodeMemory(slot->handle, CodeMapOperation_UnmapOwner, (void *)destination, size, 0),
+                                    size, chunk_index);
     if (result != 0)
         return result;
     svcCloseHandle(slot->handle);
