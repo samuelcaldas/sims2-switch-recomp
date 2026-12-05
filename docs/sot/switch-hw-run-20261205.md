@@ -20,3 +20,5 @@ Consequences:
 Owner statement (2026-12-05, not measured by the NRO): the console run was done with no RAM limit (full-memory launch); the exact launch mode name was not given. This makes a low-RAM cause (applet limit) unlikely for this run, but the `SIMS2_SWITCH_MEM` line was not in the pasted lines, so the available memory is still unmeasured.
 
 Open: hypothesis (A), the kernel limits live code-memory objects to about 10, fits all the data; hypothesis (B), a failure specific to a 0xF000 partial chunk, is contradicted by the code (all requests are 2 MiB). `cm_probe` on the console separates a count limit from other causes. Nothing here is measured beyond the pasted lines. Launch mode (title or applet) was not recorded in the paste.
+
+Emulator comparison (EMULATOR-ONLY, `docs/adr/0004-switch-m3-host-runtime-facts.md:347-349`): the emulator runs reached `SIMS2_SWITCH_FIRST_PRESENT frame=1` with `SIMS2_SWITCH_BACKING live=19 peak=19` (19 chunks of 2 MiB). If hypothesis (A) is true (about 10 live objects on the console), the current design needs at least about twice that many objects just to reach the first frame. What the game needs after frame 1 is not measured.
