@@ -55,6 +55,18 @@ def is_stale(source, main):
     return not Path(source).exists() or Path(source).resolve() != wanted
 
 
+def modules_newer_than(main, pid_file):
+    """True when any tools/tq*.py module is newer than pid_file."""
+    if not pid_file or not Path(pid_file).is_file():
+        return False
+    pid_mtime = Path(pid_file).stat().st_mtime
+    tools_dir = Path(main) / "tools"
+    return any(p.stat().st_mtime > pid_mtime for p in tools_dir.glob("tq*.py"))
+
+
 def daemon_state(context, pid):
     source = daemon_source(context, pid)
-    return {"daemon_source": source, "daemon_stale": is_stale(source, context.main)}
+    store = getattr(context, "store", None)
+    pid_file = (store.root / "daemon.pid") if store is not None else None
+    stale = is_stale(source, context.main) or (pid is not None and modules_newer_than(context.main, pid_file))
+    return {"daemon_source": source, "daemon_stale": stale}

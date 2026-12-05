@@ -351,6 +351,12 @@
     ],
     "reason": "test builds artifact mtimes relative to now to prove the stale-output guard"
   },
+  "check_tq_daemon_stale.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "test sets file mtimes relative to now to model a module edited after the daemon started"
+  },
   "check_zig_build.py": {
     "rules": [
       "os.environ"
