@@ -108,3 +108,14 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def test_fast_slow_grouping():
+    import check_switch_all
+    checks = check_switch_all.discover_checks()
+    fast = check_switch_all.filter_checks(checks, group="fast")
+    slow = check_switch_all.filter_checks(checks, group="slow")
+    assert fast and slow
+    assert all(not c.needs_docker for c in fast)
+    assert all(c.needs_docker for c in slow)
+    assert len(fast) + len(slow) == len(checks)
