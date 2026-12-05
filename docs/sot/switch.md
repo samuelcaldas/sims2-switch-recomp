@@ -320,12 +320,13 @@ the log alone.
 
 All Dockerized Switch/Android jobs use versioned `compose.yml` files (see
 [docs/sot/docker.md](docker.md)):
-- `docker/switch/emulator/compose.yml` (`emulator` service)
+- `docker/switch/emulator/compose.yml` (`emulator` and `emulator-audio` services)
 - `docker/switch/toolchain/compose.yml` (`toolchain` service)
 - `docker/android-verify/compose.yml` (`android-verify` service)
 
 To add a new job, define its service in `compose.yml` with `network_mode: none`,
 `TZ=America/Sao_Paulo`, and `${SIMS2_UID}:${SIMS2_GID}`, and invoke it via
 `docker --context <ctx> compose -f <compose.yml> run --rm --no-deps`.
-`tools/check_docker_config.py` enforces this and rejects any new raw
-`docker run` outside `compose`.
+`tools/check_docker_config.py` enforces the `TZ` variable and rejects any new raw
+`docker run` outside `compose`; `network_mode: none` and the uid/gid mapping are a
+convention reviewed by hand, not checked by the tool.
