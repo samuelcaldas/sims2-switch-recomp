@@ -24,6 +24,7 @@ class ClientIsolationTest(TempCase):
         super().setUp()
         for script in TOOLS.glob("tq*.py"):
             shutil.copy(script, self.main / "tools" / script.name)
+        shutil.copy(TOOLS / "switch_emulator_zip.py", self.main / "tools")
         shutil.copy(TOOLS / "tq_versions.json", self.main / "tools")
         (self.main / ".gitignore").write_text("build/\n__pycache__/\n")
         git(self.main, "add", "-A")

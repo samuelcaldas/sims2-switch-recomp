@@ -6,6 +6,10 @@ INI_LIMIT = 16 * 1024
 LINE_LIMIT = 256
 
 
+class ZipMissingError(ValueError):
+    """A requested game archive cannot be used."""
+
+
 def effective_ini(sdmc, sdcard_dir=None, fresh_sdcard=False):
     if sdmc is None:
         return None
@@ -58,8 +62,8 @@ def validate_game_zip(sdmc, archive, required=False, sdcard_dir=None, fresh_sdca
     needed = required or zip_required(sdmc, sdcard_dir, fresh_sdcard)
     if archive is None:
         if needed:
-            raise ValueError("ZIP do jogo ausente: monte o arquivo e informe --zip (ou alias zip na fila)")
+            raise ZipMissingError("ZIP do jogo ausente: monte o arquivo e informe --zip (ou alias zip na fila)")
         return
     archive = Path(archive)
     if archive.is_symlink() or not archive.is_file() or not os.access(archive, os.R_OK):
-        raise ValueError("ZIP do jogo ausente ou ilegível: verifique a montagem e o alias zip")
+        raise ZipMissingError("ZIP do jogo ausente ou ilegível: verifique a montagem e o alias zip")

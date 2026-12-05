@@ -6,7 +6,7 @@ from pathlib import Path
 
 import tq_kind_args as args
 from tq_errors import InvalidInput, NotRunnable
-from switch_emulator_zip import effective_ini, validate_game_zip, INI_LIMIT
+from switch_emulator_zip import effective_ini, validate_game_zip, INI_LIMIT, ZipMissingError
 
 BOOT_MARKER = "SIMS2_SWITCH_BOOT_OK"
 RUNNER_GRACE_SECONDS = 120
@@ -109,8 +109,10 @@ def build_emulator(arguments, worktree, config, job_id):
     archive = config.path("zip", arguments["zip"]) if arguments["zip"] else None
     try:
         validate_game_zip(sdmc, archive, arguments["require_zip"], Path(worktree) / "build/emulator-sdcard")
-    except ValueError as error:
+    except ZipMissingError as error:
         raise NotRunnable("zip-missing", str(error)) from error
+    except ValueError as error:
+        raise NotRunnable("ini-invalid", str(error)) from error
     except OSError as error:
         raise NotRunnable("ini-unreadable", "não foi possível ler sims2.ini") from error
     log = TEMP_LOG % job_id
