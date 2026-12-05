@@ -106,13 +106,25 @@ def find_embedded_ancestor_sha(data: bytes, repo_root: Path) -> str | None:
     return None
 
 
-def firmware_inputs_changed(sha: str, repo_root: Path) -> bool:
-    """Return True if firmware inputs changed between `sha` and HEAD."""
-    proc = subprocess.run(
-        ["git", "-C", str(repo_root), "diff", "--quiet", sha, "HEAD", "--", *FIRMWARE_INPUT_PATHS],
-        capture_output=True, text=True,
+def firmware_inputs_changed(sha: str, repo_root: Path) -> list[str]:
+    """Return list of firmware input files changed between `sha` and HEAD."""
+    out = subprocess.check_output(
+        ["git", "-C", str(repo_root), "diff", "--name-only", sha, "HEAD", "--", *FIRMWARE_INPUT_PATHS],
+        text=True,
     )
-    return proc.returncode != 0
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def format_kit_drift(sha: str | None, repo_root: Path) -> str:
+    """Return an informational KIT_DRIFT line (never fails the check)."""
+    if sha is None:
+        return "KIT_DRIFT: desconhecido (SHA nao ancestral de HEAD)"
+    count = subprocess.check_output(
+        ["git", "-C", str(repo_root), "rev-list", "--count", f"{sha}..HEAD"], text=True
+    ).strip()
+    changed = firmware_inputs_changed(sha, repo_root)
+    files_text = ", ".join(changed) if changed else "nenhuma"
+    return f"KIT_DRIFT: {count} commit(s) desde {sha}; entradas={files_text}"
 
 
 def check_build_sha(sims2_dir: Path, expected_sha: str | None = None, repo_root: Path = ROOT) -> tuple[bool, str]:
@@ -155,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     for _, line in checks:
         print(line)
+    if args.expected_sha is None and (sims2_dir / "sims2_m3.nro").is_file():
+        sha = find_embedded_ancestor_sha((sims2_dir / "sims2_m3.nro").read_bytes(), args.repo_root)
+        print(format_kit_drift(sha, args.repo_root))
     return 0 if all(ok for ok, _ in checks) else 1
 
 

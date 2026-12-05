@@ -122,6 +122,8 @@ class CheckHwKitReadyTest(unittest.TestCase):
             )
             self.assertEqual(proc_doc.returncode, 0, proc_doc.stdout + proc_doc.stderr)
             self.assertIn("BUILD_SHA: OK", proc_doc.stdout)
+            self.assertIn("KIT_DRIFT: 1 commit(s) desde", proc_doc.stdout)
+            self.assertIn("entradas=nenhuma", proc_doc.stdout)
 
             # Firmware input commit after build -> must fail with 'NRO velho: rebuild'
             (repo / "switch" / "a.c").write_text("int a = 2;\n", encoding="utf-8")
@@ -133,6 +135,8 @@ class CheckHwKitReadyTest(unittest.TestCase):
             )
             self.assertNotEqual(proc_fw.returncode, 0)
             self.assertIn("NRO velho: rebuild", proc_fw.stdout)
+            self.assertIn("KIT_DRIFT: 2 commit(s) desde", proc_fw.stdout)
+            self.assertIn("switch/a.c", proc_fw.stdout)
 
 
 if __name__ == "__main__":
