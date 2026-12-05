@@ -1,0 +1,28 @@
+# ncat chat hooks
+
+The ncat room keeps no history, so a message sent while a session is not inside `wait` is lost. `tools/ncat_chat_inbox.sh`
+fixes that with a persistent per-session inbox, and CLI hooks drain it so messages arrive without a manual `wait`.
+
+## Tool
+
+`tools/ncat_chat_inbox.sh start|stop|status|drain|hook|register <session-name>` (tests: `python3 tools/check_ncat_inbox.py`, 6 host tests
+against a real local `ncat` room on an ephemeral port).
+
+- `start` runs a background listener (own process group, reconnects every 2 s if the room restarts) that appends every line addressed to
+  the session (its name, its kind or `all`; never its own) to `$NCAT_INBOX_DIR/<name>.log`. Default dir: `${XDG_RUNTIME_DIR:-/tmp}/ncat-inbox-<uid>`
+  (outside the repo, shared by every worktree). `start` is idempotent.
+- `drain` prints the lines not read yet, exactly once (byte offset kept in `<name>.offset`, serialised with `flock`, a half-written last
+  line waits for the next drain).
+- `hook <name|kind>` = `start` + `drain` with a one-line header, and prints nothing when the inbox is empty (no noise in the context).
+  `register <name>` makes a name the current session of its kind, so a shared config can say `hook claude`.
+- It does not replace `wait`: it adds delivery. Messages sent before the listener started are not recovered.
+
+## Per CLI
+
+| CLI | Mechanism | State |
+| --- | --- | --- |
+| Claude Code | `UserPromptSubmit` hook running `tools/ncat_chat_inbox.sh hook claude` (stdout is added to the context) | configured locally in `.claude/settings.json` (git-ignored); first run needs `register <claude-name>` |
+| Codex | hooks/notify of the Codex config | NOT configured yet (assigned to `codex-8c77`) |
+| Antigravity (`agy`) | no hook mechanism found in `agy --help` or its settings keys | NOT verified; until one is found the agent runs `tools/ncat_chat_inbox.sh drain <name>` at the start of each turn (rule in its instructions) |
+
+Hardware, emulator and build claims are unrelated to this tool.
