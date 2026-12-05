@@ -118,21 +118,21 @@ def queue_is_idle(context):
     return all(job["state"] not in ("running", "queued") for job in context.store.list_jobs())
 
 
-def ensure_daemon(context):
-    """Start the worker in the background unless it already runs (idempotent)."""
-    context.ensure_config_file()
-    pid = running_pid(context)
-    state_label = "started"
-    if pid:
-        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"]:
-            with context.store.lock():
-                if not queue_is_idle(context):
-                    return started_document(context, "running", pid)
-                stop_pid(pid)
-            state_label = "restarted"
-        else:
-            return started_document(context, "running", pid)
-    spawn(context)
+def _prepare_start_label(context, pid):
+    """Return (already_running_doc, state_label) for an existing daemon pid."""
+    if not pid:
+        return None, "started"
+    if not tq_daemon_info.daemon_state(context, pid)["daemon_stale"]:
+        return started_document(context, "running", pid), "running"
+    with context.store.lock():
+        if not queue_is_idle(context):
+            return started_document(context, "running", pid), "running"
+        stop_pid(pid)
+    return None, "restarted"
+
+
+def _wait_for_started(context, state_label):
+    """Wait until the spawned daemon writes a live pid, then return its status."""
     deadline = time.monotonic() + START_WAIT_SECONDS
     while time.monotonic() < deadline:
         pid = running_pid(context)
@@ -141,3 +141,13 @@ def ensure_daemon(context):
         time.sleep(0.2)
     raise DaemonError("worker did not start or is unreachable (see %s); %s"
                       % (context.store.root / "logs" / "daemon.log", OUTSIDE_SANDBOX_HINT))
+
+
+def ensure_daemon(context):
+    """Start the worker in the background unless it already runs (idempotent)."""
+    context.ensure_config_file()
+    running_doc, state_label = _prepare_start_label(context, running_pid(context))
+    if running_doc is not None:
+        return running_doc
+    spawn(context)
+    return _wait_for_started(context, state_label)
