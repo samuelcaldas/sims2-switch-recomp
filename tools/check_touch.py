@@ -1474,28 +1474,21 @@ def method(source,signature):
         depth+=(source[end]=='{')-(source[end]=='}');end+=1
     return source[start:end].replace('private ','')
 
-def main():
-    activity=(ROOT/'android/app/src/org/sims2/port/GameActivity.java').read_text(encoding='utf-8')
-    for obsolete in ['touchPanel','addTouchControls','profileButton','HorizontalScrollView','nativeText(','loadControls(','int hudScale','float hudScale']:
-        assert obsolete not in activity,obsolete
-    assert 'root.addView(surface' in activity and 'root.addView(touch' in activity
-    assert 'touch.pollCommands();' in activity, 'command polls reuse the existing Activity context timer'
-    native=NATIVE
-    for signature in ['static final class WorldTarget','static void touchObjectControlsChanged(','private Button objectButton(',
-                      'private void createObjectControls(','private android.graphics.drawable.GradientDrawable objectControlBackground(','private TextView targetRadiusText(','private void positionTargetRadiusControls(','private void refreshObjectControls(',
-                      'private void stopHeightRepeat(','private void bindHeightButton(',
-                      'private boolean canUsePhotoControls(','private void photoKey(',
-                      'private boolean toolMenuValid(','private void closeToolMenu(','private void showToolMenu(',
-                      'private void applySafeInsets(','static String userdataName(','static String displayRates(',
-                      'private boolean ownsInput(','private void submitScale(','private void controlOption(','private void showTouchSettings(','private void showTimeHint(','private void showFloorHint(',
-                      'private void showTextEditor(','private void handleTextReceipt(','private void cancelTextSession(',
-                      'public void onWindowFocusChanged(','public void onBackPressed(','public void surfaceCreated(',
-                      'public void surfaceDestroyed(','protected void onPause(','protected void onResume(','protected void onDestroy(']:
-        native+=method(activity,signature)+'\n'
-    for signature in ['private void closeTargetMenu(', 'private boolean inputOverlayOpen(']:
-        native+=method(activity,signature)+'\n'
-    native+=method(activity,'static void chooseWorldTarget(').replace('chooseWorldTarget(', 'actualChooseWorldTarget(')+'\n'
-    STUBS['org/sims2/port/WorldTargetMenu.java']='''package org.sims2.port;
+_OBSOLETE_ACTIVITY_SYMBOLS=('touchPanel','addTouchControls','profileButton','HorizontalScrollView','nativeText(','loadControls(','int hudScale','float hudScale')
+_ACTIVITY_SIGNATURES=(
+    'static final class WorldTarget','static void touchObjectControlsChanged(','private Button objectButton(',
+    'private void createObjectControls(','private android.graphics.drawable.GradientDrawable objectControlBackground(','private TextView targetRadiusText(','private void positionTargetRadiusControls(','private void refreshObjectControls(',
+    'private void stopHeightRepeat(','private void bindHeightButton(',
+    'private boolean canUsePhotoControls(','private void photoKey(',
+    'private boolean toolMenuValid(','private void closeToolMenu(','private void showToolMenu(',
+    'private void applySafeInsets(','static String userdataName(','static String displayRates(',
+    'private boolean ownsInput(','private void submitScale(','private void controlOption(','private void showTouchSettings(','private void showTimeHint(','private void showFloorHint(',
+    'private void showTextEditor(','private void handleTextReceipt(','private void cancelTextSession(',
+    'public void onWindowFocusChanged(','public void onBackPressed(','public void surfaceCreated(',
+    'public void surfaceDestroyed(','protected void onPause(','protected void onResume(','protected void onDestroy(',
+    'private void closeTargetMenu(','private boolean inputOverlayOpen(',
+)
+_WORLD_TARGET_MENU_STUB='''package org.sims2.port;
 import android.content.Context;import android.graphics.Rect;import android.widget.FrameLayout;
 import java.util.function.BooleanSupplier;import java.util.function.BiConsumer;
 final class WorldTargetMenu extends FrameLayout {
@@ -1507,33 +1500,58 @@ final class WorldTargetMenu extends FrameLayout {
  void pick(GameActivity.WorldTarget target){select.accept(this,target);}
 }
 '''
+
+def _load_and_check_activity():
+    activity=(ROOT/'android/app/src/org/sims2/port/GameActivity.java').read_text(encoding='utf-8')
+    for obsolete in _OBSOLETE_ACTIVITY_SYMBOLS:
+        assert obsolete not in activity,obsolete
+    assert 'root.addView(surface' in activity and 'root.addView(touch' in activity
+    assert 'touch.pollCommands();' in activity, 'command polls reuse the existing Activity context timer'
+    return activity
+
+def _build_native_activity(activity):
+    native=NATIVE
+    for signature in _ACTIVITY_SIGNATURES:
+        native+=method(activity,signature)+'\n'
+    native+=method(activity,'static void chooseWorldTarget(').replace('chooseWorldTarget(', 'actualChooseWorldTarget(')+'\n'
     start=activity.index('if (active != null && active != this)');end=activity.index('active = this;',start)+len('active = this;')
     native+='void claim(){'+activity[start:end]+'}\n}\n'
+    return native.replace(' LinearLayout heightControls;', ' Object neighborhoodSession;static boolean nativeNeighborhoodActive(boolean interaction){return true;}android.content.Context strings=this;static class NeighborhoodBackup{static class Manifest{long bytes,time;}}java.util.List<NeighborhoodBackup.Manifest> neighborhoodGenerations=java.util.Collections.emptyList();boolean isCastaway(){return false;} LinearLayout heightControls;')
+
+def _patch_stubs():
+    STUBS['org/sims2/port/WorldTargetMenu.java']=_WORLD_TARGET_MENU_STUB
     STUBS['org/sims2/port/GamepadLayer.java']='package org.sims2.port;class GamepadLayer{void release(){}void setEnabledInput(boolean b){}'+method((ROOT/'android/app/src/org/sims2/port/GamepadLayer.java').read_text(), 'static float normalize(')+'}'
     STUBS['android/hardware/input/InputManager.java']='package android.hardware.input;public class InputManager{public void unregisterInputDeviceListener(Object o){}}'
     STUBS['org/sims2/port/launcher/PortOptions.java']='package org.sims2.port.launcher;public class PortOptions{public static void append(android.content.Context c,android.widget.LinearLayout l,Object launch,String summary){}}'
     STUBS['android/view/View.java']=STUBS['android/view/View.java'].replace('public void setEnabled(', 'public int getVisibility(){return visibility;}public boolean pressed;public void setPressed(boolean value){pressed=value;}public interface Touch{boolean touch(View v,android.view.MotionEvent e);}public Touch touchListener;public void setOnTouchListener(Touch listener){touchListener=listener;}public void setEnabled(')
     STUBS['android/text/format/Formatter.java']='package android.text.format;public class Formatter{public static String formatFileSize(android.content.Context c,long n){return Long.toString(n);}}'
-    native=native.replace(' LinearLayout heightControls;', ' Object neighborhoodSession;static boolean nativeNeighborhoodActive(boolean interaction){return true;}android.content.Context strings=this;static class NeighborhoodBackup{static class Manifest{long bytes,time;}}java.util.List<NeighborhoodBackup.Manifest> neighborhoodGenerations=java.util.Collections.emptyList();boolean isCastaway(){return false;} LinearLayout heightControls;')
-    sources={**STUBS,'org/sims2/port/GameActivity.java':native,'org/sims2/port/TouchCheck.java':CHECK}
+
+def _check_styles_and_translations():
     style=ET.parse(ROOT/'android/app/res/values/styles.xml').getroot().find("style[@name='PortDialog']")
     assert style is not None and style.attrib['parent']=='android:style/Theme.Material.Light.Dialog.Alert'
     colors={item.attrib['name']:item.text for item in style}
     assert colors=={'android:forceDarkAllowed':'false','android:textColorPrimary':'#FF111111','android:textColorSecondary':'#FF333333','android:colorBackground':'#FFF7F7F7'}
-    translations=[]
-    for folder in ('values','values-ru','values-de','values-pl'):
-        translations.append({s.attrib['name']:s.text for s in ET.parse(ROOT/('android/app/res/'+folder+'/strings.xml')).getroot()})
+    translations=[{s.attrib['name']:s.text for s in ET.parse(ROOT/('android/app/res/'+folder+'/strings.xml')).getroot()} for folder in ('values','values-ru','values-de','values-pl')]
     assert all(set(t)==set(translations[0]) for t in translations)
     for key in translations[0]:
         assert all(sorted(re.findall(r'%[12]\$[ds]',t[key]))==sorted(re.findall(r'%[12]\$[ds]',translations[0][key])) for t in translations)
     names=list(translations[1]);constants=''.join('public static final int '+name+'='+str(i)+';' for i,name in enumerate(names))
-    sources['org/sims2/port/R.java']='package org.sims2.port;class R{static class drawable{static final int tool_45_degree=1;static final int tool_day_night=2;static final int tool_design=3;static final int tool_eyedropper=4;static final int tool_hand=5;static final int tool_redo=6;static final int tool_sledgehammer=7;static final int tool_top_down=8;static final int tool_undo=9;}static class style{static final int PortDialog=1234;}static class string{'+constants+'}static String[] values={'+','.join(json.dumps(translations[1][name],ensure_ascii=False) for name in names)+'};}'
+    return 'package org.sims2.port;class R{static class drawable{static final int tool_45_degree=1;static final int tool_day_night=2;static final int tool_design=3;static final int tool_eyedropper=4;static final int tool_hand=5;static final int tool_redo=6;static final int tool_sledgehammer=7;static final int tool_top_down=8;static final int tool_undo=9;}static class style{static final int PortDialog=1234;}static class string{'+constants+'}static String[] values={'+','.join(json.dumps(translations[1][name],ensure_ascii=False) for name in names)+'};}'
+
+def _compile_and_run_touch_check(sources):
     with tempfile.TemporaryDirectory(prefix='sims2-native-ui-') as folder:
         base=Path(folder);paths=[]
         for name,source in sources.items():
             p=base/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(source,encoding='utf-8');paths.append(str(p))
         subprocess.run([str(JDK/'bin/javac.exe'),'--release','8','-encoding','UTF-8','-d',str(base),*paths,str(ROOT/'android/app/src/org/sims2/port/TouchLayer.java')],check=True)
         subprocess.run([str(JDK/'bin/java.exe'),'-ea','-cp',str(base),'org.sims2.port.TouchCheck'],check=True)
+
+def main():
+    activity=_load_and_check_activity()
+    native=_build_native_activity(activity)
+    _patch_stubs()
+    sources={**STUBS,'org/sims2/port/GameActivity.java':native,'org/sims2/port/TouchCheck.java':CHECK,'org/sims2/port/R.java':_check_styles_and_translations()}
+    _compile_and_run_touch_check(sources)
     print('Selected-object-only controls, actual Activity styling/settings/text/lifecycle methods PASS')
 
 if __name__=='__main__':main()
