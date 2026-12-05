@@ -33,6 +33,9 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   the 4 KiB guest page are not expressed; decommit zeroing holds at host-page granularity;
   the segmented ARM32 path is not covered (reserve rejects span 0). The Switch backend is
   `switch/platform/guest_mem_switch.c` (see the M2 and M3 entries below).
+  If a chunk unmap fails, its pool slot and live-handle accounting stay allocated so a later
+  decommit can retry; failed rollback unmaps are logged and retained. Host tests inject EIO;
+  this does not establish the behavior of a console SVC failure.
 - **page_pool** (`switch/platform/page_pool.[ch]`): portable model of how Switch guest memory
   will be backed, mapping virtual pages inside the window to a bounded pool of backing pages
   (sorted array plus free-index stack, O(log n) range validation, all-or-nothing map/unmap,
