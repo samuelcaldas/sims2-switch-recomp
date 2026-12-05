@@ -93,4 +93,5 @@
   - `00:00:06.861 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_AUDIO_DONE`
   - `00:00:06.861 |W| HLE.GuestThread.46 KernelSvc OutputDebugString: SIMS2_SWITCH_BOOT_OK`
 - **Capture (`python3 -I` on `build/audio.raw`):** `raw_bytes=1638588 total_samples=819294 nonzero_samples=286720 nonzero_pct=35.00%`.
-- **Conclusion:** Option 1 (`SDL2` + `pulseaudio` `module-null-sink` + `parec`) produces verifiable non-zero PCM audio in headless Ryujinx 1.3.31. Status is **Accepted**.
+- **Conclusion:** Option 1 (`SDL2` + `pulseaudio` `module-null-sink` + `parec`) captures non-zero PCM from the probe in headless Ryujinx 1.3.31. Status is **Accepted** for "audio reaches a capturable sink".
+- **Reviewer analysis of the same `audio.raw` (EMULATOR-ONLY):** non-zero frames are exactly +/-8000, identical on both channels (the probe's square wave, not noise), spanning ~4 s of a ~9 s capture. Only 35% of the frames are non-zero, so delivery is bursty, and the **440 Hz frequency is NOT confirmed** (zero-crossing estimates of 300-330 Hz are distorted by the gaps). Audible quality, timing and mixer correctness remain UNVERIFIED, as does anything on hardware.
