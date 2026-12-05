@@ -66,5 +66,19 @@ class RealStoreIdleTest(unittest.TestCase):
                 self.assertFalse(tq_daemon.queue_is_idle(self._context(root, ["done", state])))
 
 
+class RealStopPidTest(unittest.TestCase):
+    """stop_pid must really terminate a process (mocks hid a missing import)."""
+
+    def test_stop_pid_terminates_a_live_process(self) -> None:
+        import subprocess
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            tq_daemon.stop_pid(child.pid)
+            self.assertIsNotNone(child.wait(timeout=5))
+        finally:
+            child.kill()
+            child.wait()
+
+
 if __name__ == "__main__":
     unittest.main()
