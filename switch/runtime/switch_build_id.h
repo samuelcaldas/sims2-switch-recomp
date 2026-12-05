@@ -13,5 +13,8 @@ void switch_build_id_format(char *out, size_t cap, const char *sha, int dirty,
                             const char *built_utc, const char *kind);
 const char *switch_env_name(int env);
 int switch_env_detect(const char *serial);
+void switch_mem_info_format(char *out, size_t cap, unsigned long long total,
+                            unsigned long long used, unsigned long long limit,
+                            unsigned long long cur);
 
 #endif

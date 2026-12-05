@@ -167,6 +167,18 @@ int main(void)
         emit_debug_line(build_line);
         snprintf(env_line, sizeof env_line, "SIMS2_SWITCH_ENV=%s", switch_env_name(env));
         emit_debug_line(env_line);
+        u64 mem_total = 0, mem_used = 0, res_limit = 0;
+        s64 mem_limit = 0, mem_cur = 0;
+        svcGetInfo(&mem_total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+        svcGetInfo(&mem_used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+        if (R_SUCCEEDED(svcGetInfo(&res_limit, InfoType_ResourceLimit, CUR_PROCESS_HANDLE, 0))) {
+            svcGetResourceLimitLimitValue(&mem_limit, (Handle)res_limit, LimitableResource_Memory);
+            svcGetResourceLimitCurrentValue(&mem_cur, (Handle)res_limit, LimitableResource_Memory);
+        }
+        switch_mem_info_format(build_line, sizeof build_line,
+                               (unsigned long long)mem_total, (unsigned long long)mem_used,
+                               (unsigned long long)mem_limit, (unsigned long long)mem_cur);
+        emit_debug_line(build_line);
     }
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);
