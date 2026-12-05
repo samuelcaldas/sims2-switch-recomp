@@ -249,11 +249,12 @@ def run_link(prefix, image):
         f'-DSIMS2_BUILD_DIRTY={dirty} '
         f'-DSIMS2_BUILD_UTC=\\"{built_utc}\\"'
     )
-    command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
+    command = prefix + ["-w", "/src/switch", "toolchain", "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
                         "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
                         f"BUILD_ID_CFLAGS={build_defs}",
                         "GEN_OBJECT_DIR=/gen_obj"]
-    done = subprocess.run(command, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    done = subprocess.run(command, capture_output=True, text=True, env=env)
     return "exit %d\n%s%s" % (done.returncode, done.stdout, done.stderr)
 
 
