@@ -22,3 +22,18 @@ Owner statement (2026-12-05, not measured by the NRO): the console run was done 
 Open: hypothesis (A), the kernel limits live code-memory objects to about 10, fits all the data; hypothesis (B), a failure specific to a 0xF000 partial chunk, is contradicted by the code (all requests are 2 MiB). `cm_probe` on the console separates a count limit from other causes. Nothing here is measured beyond the pasted lines. Launch mode (title or applet) was not recorded in the paste.
 
 Emulator comparison (EMULATOR-ONLY, `docs/adr/0004-switch-m3-host-runtime-facts.md:347-349`): the emulator runs reached `SIMS2_SWITCH_FIRST_PRESENT frame=1` with `SIMS2_SWITCH_BACKING live=19 peak=19` (19 chunks of 2 MiB). If hypothesis (A) is true (about 10 live objects on the console), the current design needs at least about twice that many objects just to reach the first frame. What the game needs after frame 1 is not measured.
+
+## Emulador (somente emulador)
+
+- **Rotulo:** nao representa o kernel real; no console o 11o objeto falhou com 0xce01.
+- **Job (`tq emulator`):** `20261205-102259-973025` (Ryujinx, `[debug] cm_probe = true`, `marker_found = true`)
+- **NRO SHA-256:** `b3a3d30cef646b9b4ec5fd3498c135f691776b6dacc24d622110a58e7d8d9238`
+
+```text
+SIMS2_CM_PROBE_2M count=32 result=0x0
+SIMS2_CM_PROBE_MAP count=32 op=none result=0x0
+SIMS2_CM_PROBE_20M size=0x1400000 result=0x0
+SIMS2_CM_PROBE_64M size=0x4000000 result=0x0
+SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0x0
+SIMS2_CM_PROBE_DONE
+```
