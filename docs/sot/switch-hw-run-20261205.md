@@ -17,4 +17,6 @@ Consequences:
 - The earlier reading "the first commit failed" is wrong: 10 chunks (20 MiB) mapped; the failure came later.
 - The applet-vs-title memory hypothesis is not supported by this run: free pool and host memory are not what failed; the kernel returned ResourceExhausted from svcCreateCodeMemory.
 
+Owner statement (2026-12-05, not measured by the NRO): the console run was done with no RAM limit (full-memory launch); the exact launch mode name was not given. This makes a low-RAM cause (applet limit) unlikely for this run, but the `SIMS2_SWITCH_MEM` line was not in the pasted lines, so the available memory is still unmeasured.
+
 Open: hypothesis (A), the kernel limits live code-memory objects to about 10, fits all the data; hypothesis (B), a failure specific to a 0xF000 partial chunk, is contradicted by the code (all requests are 2 MiB). `cm_probe` on the console separates a count limit from other causes. Nothing here is measured beyond the pasted lines. Launch mode (title or applet) was not recorded in the paste.
