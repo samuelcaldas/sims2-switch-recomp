@@ -35,6 +35,11 @@ static void fake_flush(void *ctx) {
     fs->flushes++;
 }
 
+static int g_locks = 0;
+static int g_unlocks = 0;
+static void fake_lock(void *ctx) { (void)ctx; g_locks++; }
+static void fake_unlock(void *ctx) { (void)ctx; g_unlocks++; }
+
 int main(void) {
     struct fake_fs fs = {0};
     struct file_log_sink sink = { &fs, fake_write, fake_flush, NULL, NULL };
@@ -87,6 +92,17 @@ int main(void) {
     assert(strstr(prev_buf, "SIMS2_SWITCH_FIRST_RUN") != NULL);
     remove("/tmp/test_sims2_log.txt");
     remove("/tmp/test_sims2_log.prev.txt");
+
+    /* Balanced lock/unlock across normal, truncated, and write-failure writes */
+    memset(&fs, 0, sizeof(fs));
+    g_locks = 0; g_unlocks = 0;
+    file_log_init(&log, &sink, 32);
+    file_log_set_lock(&log, fake_lock, fake_unlock, NULL);
+    file_log_write(&log, "SIMS2_SWITCH_OK");
+    file_log_write(&log, "SIMS2_SWITCH_TRUNCATE_ME_NOW_123456789");
+    fs.fail_writes = 1;
+    file_log_write(&log, "SIMS2_SWITCH_FAIL");
+    assert(g_locks == 3 && g_unlocks == 3);
     return 0;
 }
 """

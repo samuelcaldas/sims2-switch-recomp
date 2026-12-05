@@ -10,9 +10,21 @@ void file_log_init(struct file_log *log, const struct file_log_sink *sink, size_
 {
     log->sink = sink;
     log->fp = NULL;
+    log->lock_fn = NULL;
+    log->unlock_fn = NULL;
+    log->lock_ctx = NULL;
     log->written = 0;
     log->max_bytes = max_bytes ? max_bytes : SIMS2_FILE_LOG_MAX_BYTES;
     log->disabled = (sink == NULL || sink->write_fn == NULL) ? 1 : 0;
+}
+
+void file_log_set_lock(struct file_log *log, void (*lock_fn)(void *), void (*unlock_fn)(void *), void *ctx)
+{
+    if (!log)
+        return;
+    log->lock_fn = lock_fn;
+    log->unlock_fn = unlock_fn;
+    log->lock_ctx = ctx;
 }
 
 static void write_raw(struct file_log *log, const char *data, size_t len, int do_flush)
@@ -31,7 +43,9 @@ void file_log_write(struct file_log *log, const char *line)
 {
     if (!log || !line)
         return;
-    if (log->sink && log->sink->lock_fn)
+    if (log->lock_fn)
+        log->lock_fn(log->lock_ctx);
+    else if (log->sink && log->sink->lock_fn)
         log->sink->lock_fn(log->sink->ctx);
     if (!log->disabled) {
         size_t len = strlen(line);
@@ -45,7 +59,9 @@ void file_log_write(struct file_log *log, const char *line)
                 write_raw(log, "\n", 1, 1);
         }
     }
-    if (log->sink && log->sink->unlock_fn)
+    if (log->unlock_fn)
+        log->unlock_fn(log->lock_ctx);
+    else if (log->sink && log->sink->unlock_fn)
         log->sink->unlock_fn(log->sink->ctx);
 }
 
