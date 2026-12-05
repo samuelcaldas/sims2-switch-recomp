@@ -1,0 +1,7 @@
+services:
+  toolchain:
+    image: sims2-switch-toolchain
+    user: "${SIMS2_UID:-1000}:${SIMS2_GID:-1000}"
+    network_mode: none
+    environment:
+      - TZ=America/Sao_Paulo

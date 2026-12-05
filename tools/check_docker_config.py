@@ -10,7 +10,10 @@ sys.path.insert(0, str(REPO / "tools"))
 from switch_toolchain import DEFAULT_CONTEXT, require_docker  # noqa: E402
 
 FROM_RE = re.compile(r"^\s*FROM\s+([^\s]+)", re.IGNORECASE)
-COMPOSE = REPO / "docker" / "switch" / "emulator" / "compose.yml"
+COMPOSE_FILES = (
+    REPO / "docker" / "switch" / "emulator" / "compose.yml",
+    REPO / "docker" / "switch" / "toolchain" / "compose.yml",
+)
 
 
 def main():
@@ -21,11 +24,12 @@ def main():
             m = FROM_RE.match(line)
             if m and "@sha256:" not in m.group(1) and not m.group(1).startswith("sims2-switch-"):
                 errors.append(f"{df}: FROM without @sha256: digest: {m.group(1)}")
-        if "TZ=" not in text and "America/Sao_Paulo" not in text:
-            pass  # TZ may be in compose.yml
-    compose_text = COMPOSE.read_text(encoding="utf-8")
-    if "America/Sao_Paulo" not in compose_text:
-        errors.append(f"{COMPOSE}: missing TZ=America/Sao_Paulo")
+    for compose in COMPOSE_FILES:
+        if not compose.is_file():
+            errors.append(f"{compose}: missing compose.yml")
+            continue
+        if "America/Sao_Paulo" not in compose.read_text(encoding="utf-8"):
+            errors.append(f"{compose}: missing TZ=America/Sao_Paulo")
     if errors:
         for e in errors:
             print(f"FAIL: {e}", file=sys.stderr)
@@ -38,13 +42,14 @@ def main():
         print(f"SKIPPED: {err}")
         return 0
 
-    proc = subprocess.run(
-        ["docker", "--context", context, "compose", "-f", str(COMPOSE), "config", "-q"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode != 0:
-        print(f"FAIL: docker compose config failed: {proc.stderr}", file=sys.stderr)
-        return 1
+    for compose in COMPOSE_FILES:
+        proc = subprocess.run(
+            ["docker", "--context", context, "compose", "-f", str(compose), "config", "-q"],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            print(f"FAIL: docker compose config failed for {compose}: {proc.stderr}", file=sys.stderr)
+            return 1
     print("docker config checks OK")
     return 0
 
