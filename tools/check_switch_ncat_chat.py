@@ -38,30 +38,44 @@ class ChatRoom:
         self.waiters = []
         self.server = subprocess.Popen(["ncat", "-k", "-l", "127.0.0.1", str(self.port), "--chat"],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        time.sleep(0.5)
+        deadline = time.monotonic() + CONNECT_SECONDS
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", self.port), timeout=0.1):
+                    break
+            except OSError:
+                time.sleep(0.02)
 
     def close(self):
-        for process, path in self.waiters:
+        for process, path, err_path in self.waiters:
             stop_group(process)
             os.unlink(path)
+            os.unlink(err_path)
         stop_group(self.server)
 
     def waiter(self, name):
         """Start `wait NAME` in its own process group with output in a file (an orphan ncat must not hold a pipe)."""
         handle, path = tempfile.mkstemp(suffix=".out")
+        err_handle, err_path = tempfile.mkstemp(suffix=".err")
         process = subprocess.Popen(["bash", str(SCRIPT), "wait", name], env=self.env, stdin=subprocess.DEVNULL,
-                                   stdout=handle, stderr=subprocess.DEVNULL, start_new_session=True)
+                                   stdout=handle, stderr=err_handle, start_new_session=True)
         os.close(handle)
-        self.waiters.append((process, path))
-        time.sleep(CONNECT_SECONDS)
-        return process, path
+        os.close(err_handle)
+        self.waiters.append((process, path, err_path))
+        deadline = time.monotonic() + CONNECT_SECONDS
+        while time.monotonic() < deadline:
+            if "waiting for a direct message" in Path(err_path).read_text(errors="replace"):
+                time.sleep(0.05)
+                break
+            time.sleep(0.02)
+        return process, path, err_path
 
     def send(self, sender, text):
         subprocess.run(["bash", str(SCRIPT), "send", sender, text], env=self.env, check=True)
 
     @staticmethod
     def woke(waiter):
-        process, path = waiter
+        process, path, _ = waiter
         try:
             process.wait(timeout=WAIT_SECONDS)
         except subprocess.TimeoutExpired:
@@ -71,9 +85,10 @@ class ChatRoom:
 
 @unittest.skipUnless(shutil.which("ncat"), "ncat not installed")
 class WaitRoutingTest(unittest.TestCase):
-    def setUp(self):
-        self.room = ChatRoom()
-        self.addCleanup(self.room.close)
+    @classmethod
+    def setUpClass(cls):
+        cls.room = ChatRoom()
+        cls.addClassCleanup(cls.room.close)
 
     def assert_wakes(self, waiter_name, message):
         waiter = self.room.waiter(waiter_name)
@@ -85,7 +100,11 @@ class WaitRoutingTest(unittest.TestCase):
     def assert_sleeps(self, waiter_name, sender, message):
         waiter = self.room.waiter(waiter_name)
         self.room.send(sender, message)
-        self.assertIsNone(self.room.woke(waiter), "waiter woke on a message not meant for it")
+        self.room.send("sender-1a2b", f"[sender-1a2b -> {waiter_name}] sentinel")
+        output = self.room.woke(waiter)
+        self.assertIsNotNone(output, "waiter did not wake on sentinel")
+        self.assertNotIn("task", output, "waiter woke on a message not meant for it")
+        self.assertIn("sentinel", output)
 
     def test_exact_session_name_wakes(self):
         self.assert_wakes("codex-aaaa", "[sender-1a2b -> codex-aaaa] task")
