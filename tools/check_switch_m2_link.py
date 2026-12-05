@@ -124,9 +124,10 @@ def link(context, image, generated_dir):
 
 
 def undefined_in_elf(context, image):
-    command = container_prefix(context, image, []) + [image, "aarch64-none-elf-nm", "-u",
+    command = container_prefix(context, image, []) + ["toolchain", "aarch64-none-elf-nm", "-u",
                                                       "/out/%s.elf" % TARGET]
-    done = subprocess.run(command, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    done = subprocess.run(command, capture_output=True, text=True, env=env)
     if done.returncode != 0:
         raise SystemExit("nm -u failed: " + done.stderr.strip())
     return parse_undefined(done.stdout)
