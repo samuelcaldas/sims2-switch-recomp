@@ -146,6 +146,26 @@ def check_soak():
     assert watch_fake(["M"] + heartbeats(3) + [runner.EOF], 5, 10) == 4, "EOF in soak must fail"
 
 
+def check_hold_after_marker():
+    import contextlib
+    import io
+    import run_switch_emulator as runner
+    source = FakeSource(["M", "after marker\n"], tick_on_timeout=True, then=runner.TIMEOUT)
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert runner.watch(source, 5, "M", source.clock, hold_after_marker=3) == 0
+    assert "after marker" in output.getvalue()
+    source = FakeSource(["M", runner.EOF], tick_on_timeout=True)
+    assert runner.watch(source, 5, "M", source.clock, hold_after_marker=3) == 4
+    assert runner.parse_arguments(["--nro", "x", "--keys", "y", "--timeout", "5"]).hold_after_marker == 0
+    try:
+        runner.validate_options(None, 0, -1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("negative hold must be rejected")
+
+
 def check_log_tee():
     import run_switch_emulator as runner
     assert not runner.is_allowed_log_path(Path("/etc/x.log")), "log outside /tmp accepted"
@@ -264,6 +284,7 @@ def main():
     check_watch_real_thread_timeout()
     check_count_heartbeats()
     check_soak()
+    check_hold_after_marker()
     check_log_tee()
     check_sdmc_command_and_script()
     check_zip_mount()

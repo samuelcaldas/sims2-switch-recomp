@@ -108,6 +108,8 @@ def build_emulator(arguments, worktree, config, job_id):
             "--timeout", str(arguments["timeout"]), "--marker", arguments["marker"], "--log", log]
     if arguments["soak"]:
         argv += ["--soak", str(arguments["soak"])]
+    if arguments["hold_after_marker"]:
+        argv += ["--hold-after-marker", str(arguments["hold_after_marker"])]
     argv += emulator_options(arguments, config, runner)
     return Invocation(argv, {"emulator_log": log})
 
@@ -137,6 +139,7 @@ REGISTRY = {kind.name: kind for kind in (
     Kind("emulator", EMULATOR, EMULATOR_TIMEOUT, schema(
         EMULATOR_TIMEOUT, nro=args.ArgSpec(args.relative_under("build")),
         marker=args.ArgSpec(args.name, BOOT_MARKER), soak=args.ArgSpec(args.integer(0, 3600), 0),
+        hold_after_marker=args.ArgSpec(args.integer(0, 3600), 0),
         keys=args.ArgSpec(args.alias("keys"), "default"), sdmc=args.optional(args.alias("sdmc")),
         zip=args.optional(args.alias("zip")), log=args.ArgSpec(args.boolean, True),
         cache=args.ArgSpec(args.boolean, False)), True, build_emulator),
@@ -160,7 +163,7 @@ def wall_limit(kind_name, arguments):
     """Seconds the worker lets the process group live: emulator adds soak and a grace period."""
     if kind_name != "emulator":
         return arguments["timeout"]
-    return arguments["timeout"] + arguments["soak"] + RUNNER_GRACE_SECONDS
+    return arguments["timeout"] + arguments["soak"] + arguments["hold_after_marker"] + RUNNER_GRACE_SECONDS
 
 
 def cache_inputs(kind_name, arguments, worktree, config):

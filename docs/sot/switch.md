@@ -92,6 +92,9 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
     `18ae5f08...`), with the stored game ZIP mounted read-only (`--zip`, index from
     `tools/build_switch_zip_index.py`, never extracted). EMULATOR-ONLY; frame content and anything after
     the first frame are not verified. No hardware run exists (ADR 0003 PENDING OWNER).
+  The present hook emits `SIMS2_SWITCH_PRESENT frame=N` at 2, 10, 30, 60, 120 and each
+  multiple of 300. The runner accepts `--hold-after-marker SECONDS` to keep collecting
+  emulator output after the marker; its default remains zero. These markers do not validate pixels.
   - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
 
     | iteration | last import / stage | cause | fix commit |

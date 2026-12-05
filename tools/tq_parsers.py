@@ -15,7 +15,7 @@ TOTAL_LINE = re.compile(r"total: (\d+) files, (\d+) cache hit, (\d+) miss, \.tex
 RUNTIME_SUMMARY = re.compile(r"mojoshader patch applied: (?:True|False); files (\d+), pass (\d+), fail (\d+)")
 RUNNER_REASONS = {2: "invalid-input", 3: "emulator-timeout", 4: "no-marker-or-soak-failed"}
 DIGEST_TAGS = {"IMPORT": "last_import", "HOST_STAGE": "last_host_stage",
-               "PROGRESS": "last_progress", "TRACE": "last_trace"}
+               "PROGRESS": "last_progress", "TRACE": "last_trace", "PRESENT": "last_present"}
 
 
 @dataclass

@@ -49,7 +49,7 @@ argv elements.
 | `build_nro` | `source`, `target`, `output` (under `build/`) | heavy | NRO path, size, sha256, build seconds |
 | `build_generated` | `mode` (`sample`/`all`/`patched`), `jobs` | heavy | object counts, cache hits, seconds, undefined symbols |
 | `build_runtime` | `target` | heavy | compile summary or linked NRO, depending on target |
-| `emulator` | `nro`, `marker`, `timeout`, `soak`, `sdmc` (alias), `zip` (alias), `log` | emulator | runner exit code, marker found, milestone digest (section 4), heartbeat count, checksum lines |
+| `emulator` | `nro`, `marker`, `timeout`, `soak`, `hold_after_marker`, `sdmc` (alias), `zip` (alias), `log` | emulator | runner exit code, marker found, milestone digest (section 4), heartbeat count, checksum lines |
 | `docs_check` | none | light | `tools/check_switch_docs.py` result |
 
 Resource classes: `heavy` (default 1 at a time), `emulator` (default 1), `light` (default 4). A heavy job and an
@@ -157,7 +157,7 @@ temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke 
   `patched` is `not_run` with reason `unsupported-mode` when the worktree's script has no `--variant`.
 - **`emulator`**: `nro` is relative to the worktree (under `build/`, may be built by an earlier queued job and
   is checked when the job starts: `nro-missing`). `timeout` is the runner's marker timeout; the wall limit is
-  `timeout + soak + 120` so the runner's own verdict (`emulator-timeout`, exit 3) normally fires before the
+  `timeout + hold_after_marker + soak + 120` so the runner's own verdict (`emulator-timeout`, exit 3) normally fires before the
   worker's `timeout`. `sdmc` and `zip` aliases are validated and hashed into the cache key and passed
   (`--sdmc`, `--zip`, supported on `main` since M3); on older branches they are passed only when the worktree's `tools/run_switch_emulator.py` supports them, else `not_run` with
   `runner-lacks-sdmc` or `runner-lacks-zip`. No keys alias: `not_run` / `keys-not-configured`.
