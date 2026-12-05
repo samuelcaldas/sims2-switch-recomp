@@ -8,6 +8,8 @@
 #   tools/ncat_chat_inbox.sh drain  <SESSION_NAME>   print messages not yet read (each exactly once)
 #   tools/ncat_chat_inbox.sh hook   <SESSION_NAME|KIND>  start if needed, then drain with a header (for CLI hooks)
 #   tools/ncat_chat_inbox.sh register <SESSION_NAME>  make it the current session of its kind, so `hook <kind>` works
+#   tools/ncat_chat_inbox.sh enable-wakeup <SESSION_NAME>  bind the current Codex thread for automatic resumption
+#   tools/ncat_chat_inbox.sh disable-wakeup <SESSION_NAME>  remove the binding
 # State lives in $NCAT_INBOX_DIR (default: /tmp/ncat-inbox-<uid>, never XDG_RUNTIME_DIR: hooks may run with another environment), outside the repo.
 set -euo pipefail
 
@@ -58,7 +60,13 @@ filter_addressed() {
 run_listener() {
   local name="$1"; paths "$name"
   while true; do
-    ncat --recv-only "$HOST" "$PORT" 2>/dev/null | filter_addressed "$name" "$(kind_of "$name")" >> "$LOG" || true
+    ncat --recv-only "$HOST" "$PORT" 2>/dev/null | filter_addressed "$name" "$(kind_of "$name")" | while IFS= read -r line; do
+      printf '%s\n' "$line" >> "$LOG"
+      if [[ -s "$DIR/$name.thread" ]]; then
+        thread="$(cat "$DIR/$name.thread")"
+        codex queue --thread "$thread" --resume --message "Há uma mensagem no ncat-chat para $name. Leia a caixa de entrada e responda conforme a skill ncat-chat." >/dev/null 2>>"$DIR/$name.wakeup-errors" || true
+      fi
+    done || true
     sleep "$RECONNECT_SECONDS"
   done
 }
@@ -129,6 +137,10 @@ case "$cmd" in
   drain)   drain "${1:?session name required}" ;;
   hook)    hook "${1:?session name required}" ;;
   register) register_session "${1:?session name required}" ;;
+  enable-wakeup) paths "${1:?session name required}"
+           [[ -n "${CODEX_THREAD_ID:-}" ]] || fail "CODEX_THREAD_ID is not set"
+           printf '%s\n' "$CODEX_THREAD_ID" > "$DIR/$1.thread.tmp"; mv -f "$DIR/$1.thread.tmp" "$DIR/$1.thread" ;;
+  disable-wakeup) paths "${1:?session name required}"; rm -f "$DIR/$1.thread" ;;
   _listen) run_listener "${1:?session name required}" ;;
   *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
