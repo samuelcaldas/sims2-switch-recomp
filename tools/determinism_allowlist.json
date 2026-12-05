@@ -351,6 +351,12 @@
     ],
     "reason": "test builds artifact mtimes relative to now to prove the stale-output guard"
   },
+  "check_tq_auto_restart.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "test ages the module mtime relative to now to model a stale daemon"
+  },
   "check_tq_daemon_stale.py": {
     "rules": [
       "time.time"
