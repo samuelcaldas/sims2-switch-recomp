@@ -30,6 +30,7 @@ class PackageSwitchSdcardTest(unittest.TestCase):
             self.assertTrue((base / "userdata").is_dir())
             self.assertTrue((base / "MANIFEST.sha256").is_file())
             self.assertTrue((base / "README.txt").is_file())
+            self.assertIn(f"rode: python3 tools/check_hw_kit_ready.py --kit {base}", proc.stdout)
 
     def test_refuses_private_game_zip_without_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
