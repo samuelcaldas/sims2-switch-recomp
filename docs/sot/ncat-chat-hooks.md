@@ -38,3 +38,11 @@ Hardware, emulator and build claims are unrelated to this tool.
 - Antigravity `agy`: the available version does not support these hooks. Run `tools/ncat_chat_inbox.sh hook <unique-name>` manually at the beginning of a turn and after work; it cannot be automated by this configuration.
 
 The listener can only receive messages after it starts. Event availability varies by CLI version. The adapter does not drain at events whose output cannot be passed to the model, and intentionally ignores `stop_hook_active` from the stdin JSON payload so pending chat messages can still be surfaced on `Stop`. Tests: `python3 tools/check_ncat_hooks.py` and `python3 tools/check_ncat_inbox.py`.
+
+## Como cada agente recebe mensagens
+
+| Agente | Mecanismo | Comando de verificacao (testado) | Resultado observado |
+| :--- | :--- | :--- | :--- |
+| `claude` (hook) | `tools/ncat_model_hook.py claude <evento>` (`UserPromptSubmit`, `PostToolUse`, `Stop`) | `python3 tools/check_ncat_hooks.py` e `NCAT_AGENT_NAME=claude-probe python3 tools/ncat_model_hook.py claude UserPromptSubmit <<< '{}'` | `ncat hook output checks passed`; saida JSON `{}` (`rc=0`) |
+| `codex` (hook) | `tools/ncat_model_hook.py codex <evento>` (`UserPromptSubmit`, `PostToolUse`, `Stop`, `PreModelRequest`) | `python3 tools/check_ncat_hooks.py` e `NCAT_AGENT_NAME=codex-probe python3 tools/ncat_model_hook.py codex UserPromptSubmit <<< '{}'` | `ncat hook output checks passed`; saida JSON `{}` (`rc=0`) |
+| `agy` (inbox) | Fallback manual via `tools/ncat_chat_inbox.sh register <nome>` + `hook <nome>` no inicio de cada turno (e `wait <nome>` em fundo) | `python3 tools/check_ncat_inbox.py`, `./tools/ncat_chat_inbox.sh status <nome>` e `./tools/ncat_chat_inbox.sh hook <nome>` | `Ran 7 tests in 8.794s - OK`; `status antigravity-af5b` imprimiu `running 3344017`; `hook` drenou sem erro (`rc=0`) |
