@@ -61,5 +61,27 @@ class LinkBodyTest(unittest.TestCase):
         self.assertLess(called.index("refresh_stale_objects"), called.index("run_link"))
 
 
+class LinkFailureTest(unittest.TestCase):
+    def test_failed_link_with_an_old_nro_on_disk_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            link_dir = Path(tmp)
+            (link_dir / (bsr.LINK_TARGET + ".nro")).write_bytes(b"old nro from an earlier build")
+            saved = (bsr.LINK_DIR, bsr.refresh_stale_objects, bsr.missing_link_objects, bsr.require_docker,
+                     bsr.run_link, bsr.link_prefix)
+            bsr.LINK_DIR = link_dir
+            bsr.refresh_stale_objects = lambda *a: None
+            bsr.missing_link_objects = lambda: ""
+            bsr.require_docker = lambda *a: None
+            bsr.link_prefix = lambda *a: []
+            bsr.run_link = lambda *a: "exit 1\nno such service: toolchain\n"
+            try:
+                with self.assertRaises(SystemExit):
+                    bsr.link("ctx", "img")
+                self.assertFalse((link_dir / (bsr.LINK_TARGET + ".nro")).exists(), "stale nro must not survive")
+            finally:
+                (bsr.LINK_DIR, bsr.refresh_stale_objects, bsr.missing_link_objects, bsr.require_docker,
+                 bsr.run_link, bsr.link_prefix) = saved
+
+
 if __name__ == "__main__":
     unittest.main()

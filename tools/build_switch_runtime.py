@@ -272,9 +272,14 @@ def link(jobs_context, image):
     if reason:
         raise SystemExit(reason)
     require_docker(jobs_context)
+    nro = LINK_DIR / (LINK_TARGET + ".nro")
+    nro.unlink(missing_ok=True)  # an NRO from an earlier build must never pass for this link
     output = run_link(link_prefix(jobs_context), image)
     print(output[-6000:])
-    if not (LINK_DIR / (LINK_TARGET + ".nro")).is_file():
+    if not output.startswith("exit 0\n"):
+        nro.unlink(missing_ok=True)
+        raise SystemExit("link failed: %s" % output.splitlines()[0])
+    if not nro.is_file():
         raise SystemExit("link failed: no %s.nro produced" % LINK_TARGET)
 
 
