@@ -102,21 +102,22 @@ def require_complete_objects(sources, object_dir):
 
 
 def container_prefix(context, image, extra_mounts):
-    user = "%d:%d" % (os.getuid(), os.getgid())
     mounts = ["-v", "%s:/src:ro" % REPO_ROOT, "-v", "%s:/out" % LINK_DIR]
     for host_path, container_path in extra_mounts:
         mounts += ["-v", "%s:%s:ro" % (host_path, container_path)]
-    return ["docker", "--context", context, "run", "--rm", "-u", user,
-            "-e", "PATH=" + COMPILER_PATH] + mounts
+    compose = REPO_ROOT / "docker" / "switch" / "toolchain" / "compose.yml"
+    return ["docker", "--context", context, "compose", "-f", str(compose),
+            "run", "--rm", "--no-deps", "-e", "PATH=" + COMPILER_PATH] + mounts
 
 
 def link(context, image, generated_dir):
     """Run make FULL_LINK=1 in the toolchain image; return the combined make output."""
     prefix = container_prefix(context, image, [(generated_dir, "/src/generated"),
                                                (GEN_DIR / "obj", "/gen_obj")])
-    command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "TARGET=" + TARGET,
+    command = prefix + ["-w", "/src/switch", "toolchain", "make", "OUTPUT_DIR=/out", "TARGET=" + TARGET,
                         "FULL_LINK=1", "GEN_OBJECT_DIR=/gen_obj"]
-    done = subprocess.run(command, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    done = subprocess.run(command, capture_output=True, text=True, env=env)
     output = done.stdout + done.stderr
     if done.returncode != 0:
         raise SystemExit("link failed (exit %d):\n%s" % (done.returncode, output[-6000:]))
