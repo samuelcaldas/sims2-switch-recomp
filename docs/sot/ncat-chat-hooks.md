@@ -5,6 +5,12 @@ fixes that with a persistent per-session inbox, and CLI hooks drain it so messag
 
 ## Tool
 
+Run `tools/ncat_chat.sh serve [PORT] [HOST]` as a foreground supervised service to restart its own
+`ncat --chat` process one second after it exits. A nonblocking per-user, per-port `flock` prevents a
+second `serve` supervisor from running for the same port. The supervisor never terminates an existing
+independent server; stop that server explicitly before switching to `serve`. The room has no history,
+so messages sent while it is down are not recoverable. Inbox listeners reconnect after a restart.
+
 `tools/ncat_chat_inbox.sh start|stop|status|drain|hook|register <session-name>` (tests: `python3 tools/check_ncat_inbox.py`, 6 host tests
 against a real local `ncat` room on an ephemeral port).
 

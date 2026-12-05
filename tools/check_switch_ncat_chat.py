@@ -140,6 +140,41 @@ class WaitRoutingTest(unittest.TestCase):
 
 
 class NameTest(unittest.TestCase):
+    def test_serve_restarts_room_and_excludes_second_supervisor(self):
+        port = free_port()
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, NCAT_CHAT_PORT=str(port), NCAT_CHAT_LOG=str(Path(directory) / "chat.log"))
+            server = subprocess.Popen(["bash", str(SCRIPT), "serve"], env=env,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      start_new_session=True)
+            try:
+                deadline = time.monotonic() + 3
+                child = ""
+                while time.monotonic() < deadline:
+                    child = subprocess.run(["pgrep", "-P", str(server.pid), "-x", "ncat"],
+                                           capture_output=True, text=True).stdout.strip()
+                    if child:
+                        break
+                    time.sleep(0.02)
+                self.assertTrue(child, "server did not start ncat")
+                second = subprocess.run(["bash", str(SCRIPT), "serve"], env=env,
+                                        capture_output=True, text=True, timeout=2)
+                self.assertNotEqual(second.returncode, 0)
+                os.kill(int(child), signal.SIGKILL)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    replacement = subprocess.run(["pgrep", "-P", str(server.pid), "-x", "ncat"],
+                                                 capture_output=True, text=True).stdout.strip()
+                    if replacement and replacement != child:
+                        with socket.socket() as probe:
+                            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                                break
+                    time.sleep(0.02)
+                else:
+                    self.fail("room did not return after server exit")
+            finally:
+                stop_group(server)
+
     def test_wait_reports_room_closure(self):
         room = ChatRoom()
         try:

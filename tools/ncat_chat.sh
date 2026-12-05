@@ -6,6 +6,7 @@
 # Usage:
 #   tools/ncat_chat.sh name   <KIND>                       print a unique session name KIND-xxxx
 #   tools/ncat_chat.sh server [PORT] [HOST]
+#   tools/ncat_chat.sh serve  [PORT] [HOST]                supervise and restart the room
 #   tools/ncat_chat.sh watch  [HOST] [PORT]
 #   tools/ncat_chat.sh listen <SESSION_NAME> [HOST] [PORT]  stream everything (noisy)
 #   tools/ncat_chat.sh wait   <SESSION_NAME> [HOST] [PORT]  block until ONE message for you, print it, exit 0
@@ -100,6 +101,25 @@ case "$cmd" in
     host="${2:-$DEFAULT_HOST}"
     echo "[ncat_chat] listening on $host:$port (log: $LOG_FILE)" >&2
     exec ncat -k -l "$host" "$port" --chat | tee -a "$LOG_FILE"
+    ;;
+  serve)
+    port="${1:-$DEFAULT_PORT}"
+    host="${2:-$DEFAULT_HOST}"
+    [[ "$port" =~ ^[0-9]+$ ]] && (( 10#$port > 0 && 10#$port <= 65535 )) || fail "invalid port '$port'"
+    lock_dir="${NCAT_CHAT_LOCK_DIR:-/tmp/ncat-chat-$(id -u)}"
+    mkdir -p "$lock_dir"
+    exec 9>"$lock_dir/port-$((10#$port)).lock"
+    flock -n 9 || fail "a chat supervisor is already running on port $port"
+    child=""
+    trap '[[ -z "$child" ]] || kill "$child" 2>/dev/null || true; exit 0' INT TERM
+    echo "[ncat_chat] supervising $host:$port (log: $LOG_FILE)" >&2
+    while true; do
+      ncat -k -l "$host" "$port" --chat 9>&- >>"$LOG_FILE" &
+      child=$!
+      wait "$child" || true
+      child=""
+      sleep 1
+    done
     ;;
   watch)
     host="${1:-$DEFAULT_HOST}"
