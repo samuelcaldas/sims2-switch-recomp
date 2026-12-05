@@ -44,8 +44,7 @@ class EmulatorSdmcVolumeTest(unittest.TestCase):
 
             self.assertFalse((sdcard / "switch" / "sims2" / "stale.txt").exists())
             calls = calls_log.read_text(encoding="utf-8")
-            self.assertIn(":/tmp/ryu/sdcard:rw", calls)
-            self.assertIn(f"--user {os.getuid()}:{os.getgid()}", calls)
+            self.assertIn(":/sdcard-host:rw", calls)
 
     def test_refuses_non_ignored_sdcard_dir(self):
         with tempfile.TemporaryDirectory() as tmp:

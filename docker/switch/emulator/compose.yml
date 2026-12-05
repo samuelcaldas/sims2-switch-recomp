@@ -7,5 +7,5 @@ services:
       - TZ=America/Sao_Paulo
       - HOME=/tmp/ryu
     volumes:
-      - "${SIMS2_SDCARD_DIR:-./build/emulator-sdcard}:/tmp/ryu/sdcard:rw"
+      - "${SIMS2_SDCARD_DIR:-./build/emulator-sdcard}:/sdcard-host:rw"
     entrypoint: ["/bin/sh", "-c"]
