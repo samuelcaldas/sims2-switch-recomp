@@ -243,9 +243,9 @@ def run_link(prefix, image):
     from datetime import datetime, timezone
     built_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     build_defs = (
-        f'-DSIMS2_BUILD_SHA="{sha}" '
+        f'-DSIMS2_BUILD_SHA=\\"{sha}\\" '
         f'-DSIMS2_BUILD_DIRTY={dirty} '
-        f'-DSIMS2_BUILD_UTC="{built_utc}"'
+        f'-DSIMS2_BUILD_UTC=\\"{built_utc}\\"'
     )
     command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
                         "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
