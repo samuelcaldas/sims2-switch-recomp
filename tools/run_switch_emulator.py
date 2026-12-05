@@ -50,7 +50,7 @@ SCRIPT_HEAD = (
     "cp /work/app.nro /tmp/app.nro; "  # Ryujinx opens the NRO read-write
 )
 SCRIPT_SDMC = (
-    "mkdir -p %s/userdata %s/images; ln -s %s %s/game; "
+    "mkdir -p %s/userdata %s/images; ln -sfn %s %s/game; "
     % (SDCARD_SIMS2, SDCARD_SIMS2, SDMC_MOUNT, SDCARD_SIMS2)
 )
 SCRIPT_CONFIG = "".join(
@@ -251,7 +251,8 @@ def dump_sdmc_from_host(sdcard_dir, log=None):
         fpath = sims2_dir / fname
         if fpath.is_file():
             out.append(f"=== SDMC {fname} BEGIN ===")
-            data = fpath.read_bytes()[:65536].decode("utf-8", errors="replace").splitlines()[:200]
+            with fpath.open("rb") as handle:
+                data = handle.read(65536).decode("utf-8", errors="replace").splitlines()[:200]
             out.extend(data)
             out.append(f"=== SDMC {fname} END ===")
     text = "\n".join(out) + "\n"
