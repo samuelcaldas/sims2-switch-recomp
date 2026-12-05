@@ -21,6 +21,15 @@ COMPOSE_FILES = (
 NETWORK_ALLOWLIST = frozenset()
 
 
+def check_service_hardening(compose_path, name, svc):
+    errors = []
+    if name not in NETWORK_ALLOWLIST and svc.get("network_mode") != "none":
+        errors.append(f"{compose_path}:{name}: network_mode must be 'none' (got {svc.get('network_mode')!r})")
+    if not svc.get("user"):
+        errors.append(f"{compose_path}:{name}: user must be mapped")
+    return errors
+
+
 def validate_compose_hardening(compose_path, context):
     """Validate network_mode == 'none' and user mapped via docker compose config --format json."""
     proc = subprocess.run(
@@ -32,10 +41,7 @@ def validate_compose_hardening(compose_path, context):
     data = json.loads(proc.stdout)
     errors = []
     for name, svc in data.get("services", {}).items():
-        if name not in NETWORK_ALLOWLIST and svc.get("network_mode") != "none":
-            errors.append(f"{compose_path}:{name}: network_mode must be 'none' (got {svc.get('network_mode')!r})")
-        if not svc.get("user"):
-            errors.append(f"{compose_path}:{name}: user must be mapped")
+        errors.extend(check_service_hardening(compose_path, name, svc))
     return errors
 
 
