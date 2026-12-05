@@ -38,3 +38,17 @@
   - `switch/platform/guest_mem_switch.c:188` and `switch/platform/svc_port_libnx.c:255-265`: `map_chunk` already passes full `SWITCH_CHUNK_BYTES` (2 MiB) to `map_pages`; `guest_mem_switch_check.c` / diagnostics should reflect the measured `N` budget.
   - If `N` is small (e.g. `10`) and cannot be raised, keeping 2 MiB chunks would require chunk eviction/reclaim (not currently implemented in `guest_mem_switch.c`).
 - **Risks:** If the kernel caps live `CodeMemory` objects at `10`, `10 * 2 MiB = 20 MiB` is insufficient for the game without eviction or larger chunks.
+
+## Evidence: Atmosphere 1.12.2 kernel (source, not measured on console)
+
+Source: tag `1.12.2` of `Atmosphere-NX/Atmosphere` (cloned read-only into `/tmp/switch-oss-audit/atmosphere`; not vendored in this repo).
+
+- **Same-process restriction is disabled.** `libraries/libmesosphere/source/svc/kern_svc_code_memory.cpp:82` has the check `R_UNLESS(code_mem->GetOwner() != GetCurrentProcessPointer(), ...)` commented out. libnx `jit.c` says the stock 5.0.0+ kernel rejects `svcControlCodeMemory` on an object owned by the calling process; Atmosphere 1.12.2 does not. Introduced in `dbe59fd0` (2020-09-17, "fix KCodeMemory SVCs when Owner process != Generator process"), an ancestor of tag `1.12.2`.
+- **The 10-object cap is an Atmosphere constant.** `libraries/libmesosphere/include/mesosphere/init/kern_init_slab_setup.hpp:29`: `SlabCountKCodeMemory = 10`. The 11th live object fails with `ResultOutOfResource` (`kern_svc_code_memory.cpp:49`), which is the `0xce01` measured on the console at `live=10` (`hw-run-20261205-104451`, Rodada 2).
+- **Consequence:** the cap counts objects, not bytes. The current design (`SWITCH_CODEMEM_MAX_OBJECTS = 10` × 64 MiB) uses every slot, so any extra code-memory object fails. Fewer, larger objects (e.g., 10 × 256 MiB) are limited by physical memory, not by the object count. The R3 probe (64/128/256 MiB) is the measurement that decides this.
+
+Caveats (`nao medido`): the owner runs Atmosphere 1.12.2 on firmware 19; the slab count and svc behavior were read from source, not from the running kernel. Confirm on the console with `SIMS2_CM_PROBE_*` and record the Atmosphere version in the results.
+
+## Decision (branch `mem-256`): 8 x 128 MiB
+
+Chosen as the quickest change on top of option (b): `SWITCH_CODEMEM_MAX_OBJECTS 8u`, `SWITCH_CHUNK_BYTES (128u << 20)`, `SWITCH_BACKING_POOL_BYTES (1024ull << 20)`. A first try with 8 x 256 MiB (2 GiB) failed at bind in the emulator (job `20261205-165136-47ec56`, `host-stage-failed bind`: the single aligned 2 GiB allocation did not fit). Two of the ten Atmosphere `KCodeMemory` slots stay free for any other code-memory user. The host simulation of the allocation pattern up to the first present touches 7 of the 8 chunks. Not measured on hardware: `MapOwner` of a 128 MiB object and a single 1 GiB aligned heap allocation at boot (R3 probe measures 64/128/256 MiB).
