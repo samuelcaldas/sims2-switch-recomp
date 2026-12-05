@@ -5,6 +5,7 @@
 #include <string.h>
 #include <switch.h>
 
+#include "../../audio/tone_440.h"
 #include "../../platform/backing_config.h"
 #include "../../platform/guest_mem_switch.h"
 #include "../../platform/svc_port_libnx.h"
@@ -130,7 +131,48 @@ int main(void)
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);
     svc_port_libnx_set_log(emit_debug_line);
+static int maybe_run_debug_tone(void)
+{
+    FILE *fp = fopen(LAUNCHER_ROOT "/" LAUNCHER_INI_FILE, "rb");
+    if (!fp)
+        return 0;
+    char text[INI_FILE_LIMIT + 1];
+    size_t n = fread(text, 1, INI_FILE_LIMIT, fp);
+    fclose(fp);
+    text[n] = '\0';
+    struct launcher_config cfg;
+    struct ini_diagnostics diag;
+    launcher_config_defaults(&cfg);
+    ini_parse(&cfg, &diag, text, n);
+    if (!cfg.tone)
+        return 0;
+    if (R_FAILED(audoutInitialize()) || R_FAILED(audoutStartAudioOut()))
+        return 1;
+    static int16_t pcm[2][4096 * 2] __attribute__((aligned(0x1000)));
+    AudioOutBuffer bufs[2];
+    struct tone_440 tone = {1, 0};
+    for (int i = 0; i < 2; i++) {
+        tone_440_fill(&tone, pcm[i], 4096);
+        bufs[i] = (AudioOutBuffer){.buffer = pcm[i], .buffer_size = sizeof pcm[i], .data_size = sizeof pcm[i]};
+        audoutAppendAudioOutBuffer(&bufs[i]);
+    }
+    for (int i = 2; i < 24; i++) {
+        AudioOutBuffer *rel = NULL;
+        u32 cnt = 0;
+        if (R_FAILED(audoutWaitPlayFinish(&rel, &cnt, UINT64_MAX)) || !rel)
+            break;
+        tone_440_fill(&tone, (int16_t *)rel->buffer, 4096);
+        audoutAppendAudioOutBuffer(rel);
+    }
+    audoutStopAudioOut();
+    audoutExit();
+    emit_debug_line("SIMS2_SWITCH_TONE_DONE");
+    return 1;
+}
+
     switch_install_exception_hook();
+    if (maybe_run_debug_tone())
+        return 0;
     struct launcher_config config;
     if (!launcher_startup(&config))
         return 1;

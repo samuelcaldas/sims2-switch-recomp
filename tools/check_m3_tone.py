@@ -47,6 +47,10 @@ def main() -> int:
     if "tone;" not in ini_h:
         print("FAIL: switch/launcher/ini_parse.h missing tone;")
         return 1
+    main_c = (ROOT / "switch" / "m3" / "src" / "main.c").read_text(encoding="utf-8")
+    if "tone_440_fill" not in main_c:
+        print("FAIL: switch/m3/src/main.c does not call tone_440_fill")
+        return 1
     print("PASS: check_m3_tone")
     return 0
 
