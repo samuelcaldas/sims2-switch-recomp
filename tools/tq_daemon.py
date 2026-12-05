@@ -97,18 +97,43 @@ def started_document(context, state, pid):
     return document
 
 
+def stop_pid(pid):
+    """Send SIGTERM to pid and wait briefly for exit."""
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.05)
+
+
+def queue_is_idle(context):
+    """True when no jobs are running or queued."""
+    return not context.store.list_jobs("running") and not context.store.list_jobs("queued")
+
+
 def ensure_daemon(context):
     """Start the worker in the background unless it already runs (idempotent)."""
     context.ensure_config_file()
     pid = running_pid(context)
+    state_label = "started"
     if pid:
-        return started_document(context, "running", pid)
+        if tq_daemon_info.daemon_state(context, pid)["daemon_stale"] and queue_is_idle(context):
+            stop_pid(pid)
+            state_label = "restarted"
+        else:
+            return started_document(context, "running", pid)
     spawn(context)
     deadline = time.monotonic() + START_WAIT_SECONDS
     while time.monotonic() < deadline:
         pid = running_pid(context)
         if pid:
-            return started_document(context, "started", pid)
+            return started_document(context, state_label, pid)
         time.sleep(0.2)
     raise DaemonError("worker did not start or is unreachable (see %s); %s"
                       % (context.store.root / "logs" / "daemon.log", OUTSIDE_SANDBOX_HINT))
