@@ -53,6 +53,12 @@ def load_expected_hashes(override_path):
     return dict(LEGACY_PAIR.findall(source))
 
 
+def atomic_write_text(path, content):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with open(path, "rb") as handle:

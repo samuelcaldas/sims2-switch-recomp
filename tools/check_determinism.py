@@ -15,6 +15,7 @@ PATTERNS = {
     "random": re.compile(r"\brandom\.(?:random|randint|choice|shuffle|randrange)\b"),
     "uuid": re.compile(r"\buuid\.uuid[14]\b"),
     "os.environ": re.compile(r"\bos\.environ\b"),
+    "non_atomic_write": re.compile(r'build/[^\n]*(?:\.write_text|\.write_bytes|open\([^\n]*["\']w)'),
 }
 
 
