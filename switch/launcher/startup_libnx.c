@@ -10,6 +10,7 @@
 
 static struct file_log g_file_log;
 static Mutex g_file_log_mutex;
+static bool g_file_log_opened;
 
 static void lock_file_log(void *ctx)
 {
@@ -24,6 +25,35 @@ static void unlock_file_log(void *ctx)
 static void mirror_marker(const char *line)
 {
     file_log_write(&g_file_log, line);
+}
+
+void launcher_open_file_log(bool enabled)
+{
+    if (!enabled || g_file_log_opened)
+        return;
+    struct stat status;
+    if (stat(LAUNCHER_ROOT, &status) != 0)
+        mkdir(LAUNCHER_ROOT, 0777);
+    if (file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH) == 0) {
+        mutexInit(&g_file_log_mutex);
+        file_log_set_lock(&g_file_log, lock_file_log, unlock_file_log, &g_file_log_mutex);
+        svc_port_set_marker_sink(mirror_marker);
+        g_file_log_opened = true;
+    }
+}
+
+void launcher_log_line(const char *line)
+{
+    if (g_file_log_opened && line != NULL)
+        file_log_write(&g_file_log, line);
+}
+
+void launcher_close_file_log(void)
+{
+    if (g_file_log_opened) {
+        file_log_close(&g_file_log);
+        g_file_log_opened = false;
+    }
 }
 
 static void emit(const char *line)
@@ -100,17 +130,11 @@ bool launcher_startup(struct launcher_config *config)
     struct file_system files = file_system_posix_table(&posix);
     bool ready = launcher_prepare(&files, LAUNCHER_GAME_ROOT, LAUNCHER_GAME_ARCHIVE,
                                  LAUNCHER_GAME_INDEX, &result);
-    if (result.config.log) {
-        if (file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH) == 0) {
-            mutexInit(&g_file_log_mutex);
-            file_log_set_lock(&g_file_log, lock_file_log, unlock_file_log, &g_file_log_mutex);
-            svc_port_set_marker_sink(mirror_marker);
-        }
-    }
+    launcher_open_file_log(result.config.log);
     report_configuration(&result);
     if (!ready) {
         bool ok = startup_failed(&files, &result);
-        file_log_close(&g_file_log);
+        launcher_close_file_log();
         return ok;
     }
     *config = result.config;

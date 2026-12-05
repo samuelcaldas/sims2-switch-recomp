@@ -8,6 +8,20 @@ REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "switch" / "launcher" / "file_log.c"
 INC = REPO / "switch" / "launcher"
 PORT = REPO / "switch" / "platform" / "svc_port_libnx.c"
+M3_MAIN = REPO / "switch" / "m3" / "src" / "main.c"
+
+
+def check_m3_emit_debug_line_writes_file_log():
+    source = M3_MAIN.read_text(encoding="utf-8")
+    start = source.index("static void emit_debug_line(")
+    end = source.index("\n}", start) + 2
+    body = source[start:end]
+    if "launcher_log_line(" not in body:
+        raise SystemExit("FAIL: switch/m3/src/main.c emit_debug_line does not write to launcher_log_line")
+    if "svc_port_libnx_set_log(emit_debug_line)" in source:
+        raise SystemExit("FAIL: svc_port_libnx_set_log(emit_debug_line) would duplicate SVC_FAIL in file_log")
+    if "launcher_open_file_log(" not in source:
+        raise SystemExit("FAIL: switch/m3/src/main.c does not open file_log before emitting startup markers")
 
 
 def check_svc_logs_are_mirrored():
@@ -122,6 +136,7 @@ def main():
         print(f"FAIL: missing {SRC}", file=sys.stderr)
         return 1
     check_svc_logs_are_mirrored()
+    check_m3_emit_debug_line_writes_file_log()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         harness = tmp_path / "test_file_log.c"
