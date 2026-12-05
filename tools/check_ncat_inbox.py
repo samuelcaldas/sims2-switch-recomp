@@ -151,6 +151,25 @@ class InboxTest(unittest.TestCase):
         finally:
             subprocess.run([str(INBOX), "stop", "zed"], env=other, capture_output=True)
 
+    def test_codex_wakeup_queues_addressed_messages(self) -> None:
+        fake = Path(self.directory) / "codex"
+        fake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$NCAT_INBOX_DIR/queued"\n')
+        fake.chmod(0o755)
+        self.env["PATH"] = self.directory + os.pathsep + self.env["PATH"]
+        self.env["CODEX_THREAD_ID"] = "test-thread"
+        self.assertEqual(self.run_inbox("enable-wakeup", "alice").returncode, 0)
+        self.run_inbox("start", "alice")
+        time.sleep(0.5)
+        self.say("[bob -> alice] wake up")
+        for _ in range(50):
+            queued = Path(self.directory) / "queued"
+            if queued.exists():
+                self.assertIn("queue --thread test-thread --resume", queued.read_text())
+                self.assertIn("wake up", self.drain_until(1)[0])
+                return
+            time.sleep(0.1)
+        self.fail("message did not wake the Codex thread")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,10 @@ against a real local `ncat` room on an ephemeral port).
 
 Sessions of the same kind share `current-<kind>` (last `register` wins); use the full session name when more than one session of a kind is active.
 
+### Codex automatic wakeup
+
+In the target Codex CLI session, run `tools/ncat_chat_inbox.sh enable-wakeup <session-name>`; it binds the inbox to `CODEX_THREAD_ID`. Restart an already running inbox listener with `stop` followed by `start` to load the updated listener implementation. Each addressed message is first saved in the inbox, then `codex queue --thread <id> --resume` asks the local Codex daemon to resume the session and read it. `disable-wakeup <session-name>` removes the binding. The CLI may accept the queued message even when resume fails; inspect `<session-name>.wakeup-errors` in the inbox directory for warnings. Delivery depends on the target thread and daemon being available. Multiple messages may produce multiple queued prompts.
+
 Hardware, emulator and build claims are unrelated to this tool.
 
 ## Event-specific integration
