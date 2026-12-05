@@ -29,3 +29,11 @@ int switch_env_detect(const char *serial)
         return SWITCH_ENV_EMULATOR;
     return SWITCH_ENV_CONSOLE;
 }
+
+void switch_mem_info_format(char *out, size_t cap, unsigned long long total,
+                            unsigned long long used, unsigned long long limit,
+                            unsigned long long cur)
+{
+    snprintf(out, cap, "SIMS2_SWITCH_MEM total=%llu used=%llu limit=%llu cur=%llu",
+             total, used, limit, cur);
+}
