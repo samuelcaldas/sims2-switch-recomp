@@ -23,17 +23,21 @@ def parse_define_mib(path: Path, macro: str) -> float:
     raise ValueError(f"macro {macro} not found in {path}")
 
 
+def _budget_components(pool_mib: float, stack_mib: float, fb_mib: float) -> dict[str, float]:
+    return {
+        "backing_pool": pool_mib,
+        "host_malloc_log_mb": HOST_MALLOC_LOG_MB,
+        "game_thread_stack": stack_mib,
+        "framebuffer_1280x720_rgba_double": fb_mib,
+    }
+
+
 def compute_budget(backing_h: Path, m3_boot_h: Path) -> dict[str, object]:
     pool_mib = parse_define_mib(backing_h, "SWITCH_BACKING_POOL_BYTES")
     stack_mib = parse_define_mib(m3_boot_h, "M3_GAME_STACK_BYTES")
     fb_mib = round((1280 * 720 * 4 * 2) / MIB, 2)
     return {
-        "components_mib": {
-            "backing_pool": pool_mib,
-            "host_malloc_log_mb": HOST_MALLOC_LOG_MB,
-            "game_thread_stack": stack_mib,
-            "framebuffer_1280x720_rgba_double": fb_mib,
-        },
+        "components_mib": _budget_components(pool_mib, stack_mib, fb_mib),
         "reading_sum_mib": round(pool_mib + HOST_MALLOC_LOG_MB + stack_mib + fb_mib, 2),
         "reading_already_included_mib": round(HOST_MALLOC_LOG_MB + stack_mib + fb_mib, 2),
         "switch_limits_mib": {
