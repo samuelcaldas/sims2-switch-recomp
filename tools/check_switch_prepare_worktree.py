@@ -61,6 +61,17 @@ class IsolationTest(unittest.TestCase):
             prepare_worktree.seed_caches(main, tree)
             self.assertTrue((tree / "build" / "switch" / "gen" / "a.o").is_file())
 
+    def test_existing_empty_nested_dir_tree_is_filled(self):
+        with tempfile.TemporaryDirectory() as base:
+            main, tree = Path(base) / "main", Path(base) / "wt"
+            src_obj = main / "build" / "switch" / "gen" / "obj" / "a.o"
+            src_obj.parent.mkdir(parents=True)
+            src_obj.write_bytes(b"X")
+            (tree / "build" / "switch" / "gen" / "obj").mkdir(parents=True)
+            results = prepare_worktree.seed_caches(main, tree)
+            self.assertIn("seeded: gen", results)
+            self.assertTrue((tree / "build" / "switch" / "gen" / "obj" / "a.o").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

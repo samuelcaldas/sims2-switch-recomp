@@ -16,19 +16,24 @@ def copy_tree_independent(src, dst):
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
-        dst.rmdir()  # only reached for an empty directory; cp would otherwise nest src inside it
+        shutil.rmtree(dst)  # only reached for a directory tree with no files; cp would otherwise nest src inside it
     done = subprocess.run(["cp", "-a", "--reflink=auto", str(src), str(dst)], capture_output=True, text=True)
     if done.returncode != 0:
         raise RuntimeError(f"cache copy failed for {src}: {done.stderr.strip()}")
 
 
+def has_files(directory):
+    """Return True if directory exists and contains at least one file or symlink."""
+    return directory.exists() and any(p.is_file() or p.is_symlink() for p in directory.rglob("*"))
+
+
 def seed_caches(main_root, worktree):
-    """Seed missing build/switch/<cache> directories from main_root into worktree."""
+    """Seed missing or file-less build/switch/<cache> directories from main_root into worktree."""
     results = []
     for name in CACHE_NAMES:
         src = main_root / "build" / "switch" / name
         dst = worktree / "build" / "switch" / name
-        if dst.exists() and any(dst.iterdir()):
+        if has_files(dst):
             results.append(f"skipped (exists): {name}")
         elif not src.exists():
             results.append(f"skipped (missing in main): {name}")
