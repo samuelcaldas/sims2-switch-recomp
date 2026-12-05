@@ -136,6 +136,8 @@ struct ini_assignment ini_apply_value(struct launcher_config *config, enum ini_s
         return (struct ini_assignment){3, boolean(value, &config->log)};
     if (section == INI_DEBUG && !strcmp(key, "input_script"))
         return (struct ini_assignment){4, boolean(value, &config->input_script)};
+    if (section == INI_DEBUG && !strcmp(key, "tone"))
+        return (struct ini_assignment){4, boolean(value, &config->tone)};
     if (section != INI_HANDHELD && section != INI_DOCKED)
         return (struct ini_assignment){0, INI_VALUE_UNKNOWN};
     enum input_mode mode = section == INI_DOCKED ? INPUT_MODE_DOCKED : INPUT_MODE_HANDHELD;
