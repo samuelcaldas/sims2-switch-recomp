@@ -119,6 +119,30 @@ static int load_debug_ini(struct launcher_config *cfg)
     return 1;
 }
 
+static void wait_and_refill_tone(struct tone_440 *tone)
+{
+    for (int i = 2; i < 24; i++) {
+        AudioOutBuffer *rel = NULL;
+        u32 cnt = 0;
+        if (R_FAILED(audoutWaitPlayFinish(&rel, &cnt, UINT64_MAX)) || !rel)
+            break;
+        tone_440_fill(tone, (int16_t *)rel->buffer, 4096);
+        audoutAppendAudioOutBuffer(rel);
+    }
+}
+
+static void play_tone_buffers(struct tone_440 *tone)
+{
+    static int16_t pcm[2][4096 * 2] __attribute__((aligned(0x1000)));
+    AudioOutBuffer bufs[2];
+    for (int i = 0; i < 2; i++) {
+        tone_440_fill(tone, pcm[i], 4096);
+        bufs[i] = (AudioOutBuffer){.buffer = pcm[i], .buffer_size = sizeof pcm[i], .data_size = sizeof pcm[i]};
+        audoutAppendAudioOutBuffer(&bufs[i]);
+    }
+    wait_and_refill_tone(tone);
+}
+
 static int maybe_run_debug_tone(void)
 {
     struct launcher_config cfg;
@@ -126,22 +150,8 @@ static int maybe_run_debug_tone(void)
         return 0;
     if (R_FAILED(audoutInitialize()) || R_FAILED(audoutStartAudioOut()))
         return 1;
-    static int16_t pcm[2][4096 * 2] __attribute__((aligned(0x1000)));
-    AudioOutBuffer bufs[2];
     struct tone_440 tone = {1, 0};
-    for (int i = 0; i < 2; i++) {
-        tone_440_fill(&tone, pcm[i], 4096);
-        bufs[i] = (AudioOutBuffer){.buffer = pcm[i], .buffer_size = sizeof pcm[i], .data_size = sizeof pcm[i]};
-        audoutAppendAudioOutBuffer(&bufs[i]);
-    }
-    for (int i = 2; i < 24; i++) {
-        AudioOutBuffer *rel = NULL;
-        u32 cnt = 0;
-        if (R_FAILED(audoutWaitPlayFinish(&rel, &cnt, UINT64_MAX)) || !rel)
-            break;
-        tone_440_fill(&tone, (int16_t *)rel->buffer, 4096);
-        audoutAppendAudioOutBuffer(rel);
-    }
+    play_tone_buffers(&tone);
     audoutStopAudioOut();
     audoutExit();
     emit_debug_line("SIMS2_SWITCH_TONE_DONE");
@@ -159,97 +169,50 @@ static void probe_single_code_memory(const char *tag, uint8_t *buf, size_t bytes
         svcCloseHandle(handle);
 }
 
-static void probe_two_mib_create_only(uint8_t *buf, size_t max_chunks)
+static void close_handles(Handle *handles, size_t count)
+{
+    for (size_t i = 0; i < count; i++)
+        svcCloseHandle(handles[i]);
+}
+
+static size_t create_2m_batch(uint8_t *buf, size_t max_chunks, Handle *handles, Result *last_rc)
 {
     enum { CHUNK_2M = 2u * 1024u * 1024u };
-    Handle handles[32];
     size_t created = 0;
-    Result last_rc = 0;
     for (size_t i = 0; i < max_chunks; i++) {
-        last_rc = svcCreateCodeMemory(&handles[i], buf + i * CHUNK_2M, CHUNK_2M);
-        if (R_FAILED(last_rc))
+        *last_rc = svcCreateCodeMemory(&handles[i], buf + i * CHUNK_2M, CHUNK_2M);
+        if (R_FAILED(*last_rc))
             break;
         created++;
     }
-    char line[96];
-    snprintf(line, sizeof line, "SIMS2_CM_PROBE_2M count=%zu result=0x%x",
-             created, (unsigned)R_VALUE(last_rc));
-    emit_debug_line(line);
-    for (size_t i = 0; i < created; i++)
-        svcCloseHandle(handles[i]);
+    return created;
 }
 
-static void probe_two_mib_create_and_map(uint8_t *buf, size_t max_chunks)
+static void probe_two_mib_create_only(uint8_t *buf, size_t max_chunks)
 {
-    enum { CHUNK_2M = 2u * 1024u * 1024u };
     Handle handles[32];
-    void *dsts[32];
-    size_t mapped = 0;
-    const char *fail_op = "none";
     Result last_rc = 0;
-    for (size_t i = 0; i < max_chunks; i++) {
-        last_rc = svcCreateCodeMemory(&handles[i], buf + i * CHUNK_2M, CHUNK_2M);
-        if (R_FAILED(last_rc)) {
-            fail_op = "svcCreateCodeMemory";
-            break;
-        }
-        virtmemLock();
-        dsts[i] = virtmemFindCodeMemory(CHUNK_2M, 0x1000);
-        if (!dsts[i]) {
-            virtmemUnlock();
-            svcCloseHandle(handles[i]);
-            fail_op = "virtmemFindCodeMemory";
-            break;
-        }
-        last_rc = svcControlCodeMemory(handles[i], CodeMapOperation_MapOwner, dsts[i], CHUNK_2M, Perm_Rw);
-        virtmemUnlock();
-        if (R_FAILED(last_rc)) {
-            svcCloseHandle(handles[i]);
-            fail_op = "svcControlCodeMemory";
-            break;
-        }
-        mapped++;
-    }
-    char line[128];
-    snprintf(line, sizeof line, "SIMS2_CM_PROBE_MAP count=%zu op=%s result=0x%x",
-             mapped, fail_op, (unsigned)R_VALUE(last_rc));
+    size_t created = create_2m_batch(buf, max_chunks, handles, &last_rc);
+    char line[96];
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_2M count=%zu result=0x%x", created, (unsigned)R_VALUE(last_rc));
     emit_debug_line(line);
-    for (size_t i = 0; i < mapped; i++) {
-        svcControlCodeMemory(handles[i], CodeMapOperation_UnmapOwner, dsts[i], CHUNK_2M, 0);
-        svcCloseHandle(handles[i]);
-    }
+    close_handles(handles, created);
 }
 
-static void probe_partial_chunk(uint8_t *buf, size_t bytes)
+static int find_and_map_obj(Handle handle, size_t bytes, void **out_dst, const char **out_stage, Result *out_rc)
 {
-    Handle handle = INVALID_HANDLE;
-    Result rc = svcCreateCodeMemory(&handle, buf, bytes);
-    char line[128];
-    if (R_FAILED(rc)) {
-        snprintf(line, sizeof line, "SIMS2_CM_PROBE_PARTIAL op=svcCreateCodeMemory size=0x%zx result=0x%x",
-                 bytes, (unsigned)R_VALUE(rc));
-        emit_debug_line(line);
-        return;
-    }
     virtmemLock();
-    void *dst = virtmemFindCodeMemory(bytes, 0x1000);
-    Result map_rc = dst ? svcControlCodeMemory(handle, CodeMapOperation_MapOwner, dst, bytes, Perm_Rw) : 0;
+    *out_dst = virtmemFindCodeMemory(bytes, 0x1000);
+    if (!*out_dst) {
+        virtmemUnlock();
+        *out_stage = "find";
+        return *out_rc = 0;
+    }
+    *out_rc = svcControlCodeMemory(handle, CodeMapOperation_MapOwner, *out_dst, bytes, Perm_Rw);
     virtmemUnlock();
-    const char *op = dst ? "svcControlCodeMemory" : "virtmemFindCodeMemory";
-    snprintf(line, sizeof line, "SIMS2_CM_PROBE_PARTIAL op=%s size=0x%zx result=0x%x",
-             op, bytes, (unsigned)R_VALUE(map_rc));
-    emit_debug_line(line);
-    if (dst && R_SUCCEEDED(map_rc))
-        svcControlCodeMemory(handle, CodeMapOperation_UnmapOwner, dst, bytes, 0);
-    svcCloseHandle(handle);
-}
-
-static void emit_r3_large(size_t bytes, const char *stage, Result rc)
-{
-    char line[128];
-    snprintf(line, sizeof line, "SIMS2_CM_PROBE_LARGE size=0x%zx stage=%s result=0x%x",
-             bytes, stage, (unsigned)R_VALUE(rc));
-    emit_debug_line(line);
+    if (R_FAILED(*out_rc))
+        *out_stage = "map";
+    return R_SUCCEEDED(*out_rc);
 }
 
 static int create_and_map_obj(uint8_t *buf, size_t bytes, Handle *out_h, void **out_dst,
@@ -260,37 +223,89 @@ static int create_and_map_obj(uint8_t *buf, size_t bytes, Handle *out_h, void **
         *out_stage = "create";
         return 0;
     }
-    virtmemLock();
-    *out_dst = virtmemFindCodeMemory(bytes, 0x1000);
-    if (!*out_dst) {
-        virtmemUnlock();
+    if (!find_and_map_obj(*out_h, bytes, out_dst, out_stage, out_rc)) {
         svcCloseHandle(*out_h);
-        *out_stage = "find";
-        *out_rc = 0;
-        return 0;
-    }
-    *out_rc = svcControlCodeMemory(*out_h, CodeMapOperation_MapOwner, *out_dst, bytes, Perm_Rw);
-    virtmemUnlock();
-    if (R_FAILED(*out_rc)) {
-        svcCloseHandle(*out_h);
-        *out_stage = "map";
         return 0;
     }
     return 1;
 }
 
+static const char *stage_to_syscall(const char *stage)
+{
+    if (strcmp(stage, "create") == 0)
+        return "svcCreateCodeMemory";
+    if (strcmp(stage, "find") == 0)
+        return "virtmemFindCodeMemory";
+    if (strcmp(stage, "map") == 0)
+        return "svcControlCodeMemory";
+    return "none";
+}
+
+static void unmap_and_close_all(Handle *handles, void **dsts, size_t count, size_t bytes)
+{
+    for (size_t i = 0; i < count; i++) {
+        svcControlCodeMemory(handles[i], CodeMapOperation_UnmapOwner, dsts[i], bytes, 0);
+        svcCloseHandle(handles[i]);
+    }
+}
+
+static size_t map_2m_batch(uint8_t *buf, size_t max_chunks, Handle *handles, void **dsts, const char **stage, Result *rc)
+{
+    enum { CHUNK_2M = 2u * 1024u * 1024u };
+    size_t mapped = 0;
+    for (size_t i = 0; i < max_chunks; i++) {
+        if (!create_and_map_obj(buf + i * CHUNK_2M, CHUNK_2M, &handles[i], &dsts[i], stage, rc))
+            break;
+        mapped++;
+    }
+    return mapped;
+}
+
+static void probe_two_mib_create_and_map(uint8_t *buf, size_t max_chunks)
+{
+    enum { CHUNK_2M = 2u * 1024u * 1024u };
+    Handle handles[32];
+    void *dsts[32];
+    const char *stage = "none";
+    Result last_rc = 0;
+    size_t mapped = map_2m_batch(buf, max_chunks, handles, dsts, &stage, &last_rc);
+    char line[128];
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_MAP count=%zu op=%s result=0x%x", mapped, stage_to_syscall(stage), (unsigned)R_VALUE(last_rc));
+    emit_debug_line(line);
+    unmap_and_close_all(handles, dsts, mapped, CHUNK_2M);
+}
+
+static void probe_partial_chunk(uint8_t *buf, size_t bytes)
+{
+    Handle handle = INVALID_HANDLE;
+    void *dst = NULL;
+    const char *stage = "map";
+    Result rc = 0;
+    int ok = create_and_map_obj(buf, bytes, &handle, &dst, &stage, &rc);
+    const char *op = ok ? "svcControlCodeMemory" : stage_to_syscall(stage);
+    char line[128];
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_PARTIAL op=%s size=0x%zx result=0x%x",
+             op, bytes, (unsigned)R_VALUE(rc));
+    emit_debug_line(line);
+    if (ok)
+        unmap_and_close_all(&handle, &dst, 1, bytes);
+}
+
+static void emit_r3_large(size_t bytes, const char *stage, Result rc)
+{
+    char line[128];
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_LARGE size=0x%zx stage=%s result=0x%x",
+             bytes, stage, (unsigned)R_VALUE(rc));
+    emit_debug_line(line);
+}
+
 static void probe_large_code_memory(size_t bytes)
 {
     uint8_t *buf = aligned_alloc(0x1000, bytes);
-    if (!buf) {
-        emit_r3_large(bytes, "alloc", 0);
-        return;
-    }
+    if (!buf) { emit_r3_large(bytes, "alloc", 0); return; }
     memset(buf, 0, bytes);
-    Handle handle = INVALID_HANDLE;
-    void *dst = NULL;
-    const char *stage = "ok";
-    Result rc = 0;
+    Handle handle = INVALID_HANDLE; void *dst = NULL;
+    const char *stage = "ok"; Result rc = 0;
     if (create_and_map_obj(buf, bytes, &handle, &dst, &stage, &rc)) {
         rc = svcControlCodeMemory(handle, CodeMapOperation_UnmapOwner, dst, bytes, 0);
         svcCloseHandle(handle);
@@ -300,41 +315,69 @@ static void probe_large_code_memory(size_t bytes)
     emit_r3_large(bytes, stage, rc);
 }
 
+static void cleanup_64m_multi(uint8_t **bufs, Handle *handles, void **dsts, size_t count,
+                              size_t bytes, const char **stage, Result *last_rc)
+{
+    for (size_t i = 0; i < count; i++) {
+        Result urc = svcControlCodeMemory(handles[i], CodeMapOperation_UnmapOwner, dsts[i], bytes, 0);
+        if (R_FAILED(urc) && strcmp(*stage, "ok") == 0) {
+            *stage = "unmap";
+            *last_rc = urc;
+        }
+        svcCloseHandle(handles[i]);
+        free(bufs[i]);
+    }
+}
+
+static size_t alloc_and_map_64m_batch(size_t max_objs, uint8_t **bufs, Handle *handles, void **dsts, const char **stage, Result *last_rc)
+{
+    enum { SIZE_64M = 0x4000000u };
+    size_t count = 0;
+    for (size_t i = 0; i < max_objs && i < 10; i++) {
+        if (!(bufs[i] = aligned_alloc(0x1000, SIZE_64M))) { *stage = "alloc"; break; }
+        memset(bufs[i], 0, SIZE_64M);
+        if (!create_and_map_obj(bufs[i], SIZE_64M, &handles[i], &dsts[i], stage, last_rc)) { free(bufs[i]); break; }
+        count++;
+    }
+    return count;
+}
+
 static void probe_sixty_four_mib_multi(size_t max_objs)
 {
     enum { SIZE_64M = 0x4000000u };
     uint8_t *bufs[10];
     Handle handles[10];
     void *dsts[10];
-    size_t count = 0;
     const char *stage = "ok";
     Result last_rc = 0;
-    for (size_t i = 0; i < max_objs && i < 10; i++) {
-        bufs[i] = aligned_alloc(0x1000, SIZE_64M);
-        if (!bufs[i]) {
-            stage = "alloc";
-            break;
-        }
-        memset(bufs[i], 0, SIZE_64M);
-        if (!create_and_map_obj(bufs[i], SIZE_64M, &handles[i], &dsts[i], &stage, &last_rc)) {
-            free(bufs[i]);
-            break;
-        }
-        count++;
-    }
-    for (size_t i = 0; i < count; i++) {
-        Result urc = svcControlCodeMemory(handles[i], CodeMapOperation_UnmapOwner, dsts[i], SIZE_64M, 0);
-        if (R_FAILED(urc) && strcmp(stage, "ok") == 0) {
-            stage = "unmap";
-            last_rc = urc;
-        }
-        svcCloseHandle(handles[i]);
-        free(bufs[i]);
-    }
+    size_t count = alloc_and_map_64m_batch(max_objs, bufs, handles, dsts, &stage, &last_rc);
+    cleanup_64m_multi(bufs, handles, dsts, count, SIZE_64M, &stage, &last_rc);
     char line[128];
-    snprintf(line, sizeof line, "SIMS2_CM_PROBE_64M_MULTI count=%zu stage=%s result=0x%x",
-             count, stage, (unsigned)R_VALUE(last_rc));
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_64M_MULTI count=%zu stage=%s result=0x%x", count, stage, (unsigned)R_VALUE(last_rc));
     emit_debug_line(line);
+}
+
+static void run_cm_probe_r2(uint8_t *buf)
+{
+    enum { MAX_2M_CHUNKS = 32, SIZE_20M = 20u * 1024u * 1024u,
+           SIZE_64M = 64u * 1024u * 1024u, SIZE_PARTIAL = 0xf000u };
+    probe_two_mib_create_only(buf, MAX_2M_CHUNKS);
+    probe_two_mib_create_and_map(buf, MAX_2M_CHUNKS);
+    probe_single_code_memory("SIMS2_CM_PROBE_20M", buf, SIZE_20M);
+    probe_single_code_memory("SIMS2_CM_PROBE_64M", buf, SIZE_64M);
+    probe_partial_chunk(buf, SIZE_PARTIAL);
+    emit_debug_line("SIMS2_CM_PROBE_DONE");
+}
+
+static void run_cm_probe_r3(void)
+{
+    enum { SIZE_64M = 64u * 1024u * 1024u, SIZE_128M = 128u * 1024u * 1024u,
+           SIZE_256M = 256u * 1024u * 1024u };
+    probe_large_code_memory(SIZE_64M);
+    probe_large_code_memory(SIZE_128M);
+    probe_large_code_memory(SIZE_256M);
+    probe_sixty_four_mib_multi(10);
+    emit_debug_line("SIMS2_CM_PROBE_R3_DONE");
 }
 
 static int maybe_run_debug_cm_probe(void)
@@ -342,27 +385,13 @@ static int maybe_run_debug_cm_probe(void)
     struct launcher_config cfg;
     if (!load_debug_ini(&cfg) || !cfg.cm_probe)
         return 0;
-    enum { MAX_2M_CHUNKS = 32, SIZE_20M = 20u * 1024u * 1024u,
-           SIZE_64M = 64u * 1024u * 1024u, SIZE_PARTIAL = 0xf000u,
-           SIZE_128M = 128u * 1024u * 1024u, SIZE_256M = 256u * 1024u * 1024u };
+    enum { SIZE_64M = 64u * 1024u * 1024u };
     uint8_t *buf = aligned_alloc(0x1000, SIZE_64M);
-    if (!buf) {
-        emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000");
-        return 1;
-    }
+    if (!buf) { emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000"); return 1; }
     memset(buf, 0, SIZE_64M);
-    probe_two_mib_create_only(buf, MAX_2M_CHUNKS);
-    probe_two_mib_create_and_map(buf, MAX_2M_CHUNKS);
-    probe_single_code_memory("SIMS2_CM_PROBE_20M", buf, SIZE_20M);
-    probe_single_code_memory("SIMS2_CM_PROBE_64M", buf, SIZE_64M);
-    probe_partial_chunk(buf, SIZE_PARTIAL);
+    run_cm_probe_r2(buf);
     free(buf);
-    emit_debug_line("SIMS2_CM_PROBE_DONE");
-    probe_large_code_memory(SIZE_64M);
-    probe_large_code_memory(SIZE_128M);
-    probe_large_code_memory(SIZE_256M);
-    probe_sixty_four_mib_multi(10);
-    emit_debug_line("SIMS2_CM_PROBE_R3_DONE");
+    run_cm_probe_r3();
     return 1;
 }
 
