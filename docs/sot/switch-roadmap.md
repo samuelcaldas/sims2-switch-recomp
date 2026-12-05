@@ -36,3 +36,16 @@ Status: **M3 spike, not playable** ([switch.md](switch.md)). Nothing in this rep
 - **Save/Load Persistence (`sdmc:/switch/sims2/userdata/`):** `nao medido` on hardware.
 - **Gameplay & Compatibility:** `nao medido`.
 - **Android NDK Identity Build:** `nao medido` (`NOT RUN`; `check_switch_m3_identity.py` is a desktop preprocessor check only).
+
+---
+
+## Blocking Open Questions for M3-HW (Ordered, No Conclusions)
+
+| Order | Open Question | Data That Answers It | Producer |
+| :--- | :--- | :--- | :--- |
+| 1 | What build, environment, and launch mode are running on the physical console? | `SIMS2_SWITCH_BUILD`, `SIMS2_SWITCH_ENV` in `sims2-log.txt` (via `tools/collect_hw_logs.py`) and recorded model, Horizon OS firmware, Atmosphere version, and launch mode (Title Takeover or Applet) in `docs/sot/switch-hardware-gate-results.md` | `owner` (console run + log collection + results form); `agent` (stages current kit if needed) |
+| 2 | How much memory is available and used at startup under the recorded launch mode, and which budget reading (`Reading A` vs `Reading B` in `docs/sot/switch-mem-budget.md`) holds on hardware? | `SIMS2_SWITCH_MEM` (process memory total/used and memory resource limit/current in bytes) and `host malloc` / `guest committed` lines in `sims2-log.txt` | `owner` (console run + `collect_hw_logs.py`); `agent` (compares log bytes against `tools/mem_budget.py`) |
+| 3 | Why did `mprotect commit A0000000+0120F000` fail with `guest committed 0` on hardware, and what raw Horizon `Result` does the failing SVC return? | `SVC_FAIL ... result=0x...` line in `sims2-log.txt` (failing call, errno or raw `Result`, chunk address, live chunks, budget, free chunks) | `owner` (current-NRO console run + `collect_hw_logs.py`); `agent` (decodes `Result` and chunk counters in `svc_port_libnx.c` / `guest_mem_switch.c`) |
+| 4 | Do Horizon OS / `hbloader` constraints on `svcCreateCodeMemory` (`MapOwner` `op=0`, page alignment, `hbloader` capabilities, and `0xA0000000` ASLR/region) allow mapping 2 MiB chunks on hardware? | Primary-source libnx/Atmosphere/Horizon OS documentation and/or observed `SVC_FAIL` `Result` vs successful `guest committed` progression in `sims2-log.txt` | `owner` (hardware log); `agent` (primary-source check and shim diagnosis) |
+| 5 | Does the current `sims2_m3.nro` reach `SIMS2_SWITCH_FIRST_PRESENT frame=1` and `SIMS2_SWITCH_TONE_DONE` (`[debug] tone = true`) on physical hardware? | `SIMS2_SWITCH_FIRST_PRESENT frame=1` and `SIMS2_SWITCH_TONE_DONE` in `sims2-log.txt` plus owner visual/audible check in `docs/sot/switch-hardware-gate-results.md` | `owner` (console run + `collect_hw_logs.py` + results form) |
+| 6 | Is `switch_utc_offset_seconds` returning `0` (UTC offset 0) accepted for M3-HW? | Explicit owner acknowledgement recorded in `docs/sot/switch.md` / `docs/sot/switch-hardware-gate-results.md` | `owner` |
