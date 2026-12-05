@@ -369,6 +369,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "collect_hw_logs.py": {
+    "rules": [
+      "datetime.now"
+    ],
+    "reason": "names the output folder of a physical run with the collection time (human-facing label, not part of any build artifact)"
+  },
   "common_functions.py": {
     "rules": [
       "os.environ"

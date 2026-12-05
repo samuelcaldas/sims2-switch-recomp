@@ -70,3 +70,10 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
 2. Launch `sims2_m3.nro` via Title Takeover (no `game.zip` required for this check).
 3. **Expected:** ~2–4 s of a steady 440 Hz tone on speakers/headphones, then clean exit to hbmenu.
 4. **Record in `docs/sot/switch-hardware-gate-results.md`:** whether the tone was audible, approximate duration, any glitches/clicks, and `sims2-log.txt` (`SIMS2_SWITCH_BUILD` / `SIMS2_SWITCH_TONE_DONE`).
+
+## Collecting Logs After Console Run (`tools/collect_hw_logs.py`)
+After running on the console, mount the SD card and collect logs + NRO SHA-256 into `tmp/switch-hw-logs/hw-run-<timestamp>`:
+```bash
+python3 tools/collect_hw_logs.py --sd /media/<USER>/<SD_LABEL>
+```
+Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt` (if present) and writes `nro.sha256`.
