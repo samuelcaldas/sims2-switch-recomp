@@ -15,6 +15,10 @@ def main():
         data = {}
     name = os.environ.get('NCAT_AGENT_NAME', kind)
     inbox = os.environ.get('NCAT_HOOK_INBOX', str(Path(__file__).with_name('ncat_chat_inbox.sh')))
+    inbox_dir = Path(os.environ.get('NCAT_INBOX_DIR', f'/tmp/ncat-inbox-{os.getuid()}'))
+    mapping = inbox_dir / ('current-' + name)
+    if name.isalnum() and mapping.is_file():
+        name = mapping.read_text().strip()
     # These events cannot deliver context: never advance the inbox offset here.
     if event in ('PreModelRequest', 'PostModelRequest', 'BeforeModel', 'AfterModel'):
         subprocess.run([inbox, 'start', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
