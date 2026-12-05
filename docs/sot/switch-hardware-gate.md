@@ -82,6 +82,21 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
    - `SIMS2_CM_PROBE_PARTIAL op=<syscall> size=0xf000 result=0x...`: single `0xF000`-byte `svcCreateCodeMemory` + `MapOwner` (unmapped and closed); shows whether a non-2 MiB partial chunk fails on its own.
    - `SIMS2_CM_PROBE_DONE`: all probe phases finished.
 
+### Rodada 3 Probe Spec (64 MiB Chunk & Large-Object `MapOwner` — Design Only, No Code)
+
+Purpose: decide on hardware whether `svcControlCodeMemory(MapOwner)` works on large single objects (`64`, `128`, `256 MiB`: `create` + `map` + `unmap`) and what the largest working per-object size and simultaneous `64 MiB` live count are (record raw values; do not draw conclusions in advance).
+
+1. **Exact log lines to emit (`sims2-log.txt`):**
+   - `SIMS2_CM_PROBE_LARGE size=0x<hex> stage=<create|find|map|unmap|ok> result=0x<hex>`
+     - Run one object at a time for `0x4000000` (`64 MiB`), `0x8000000` (`128 MiB`), and `0x10000000` (`256 MiB`): `svcCreateCodeMemory` (`create`) -> ASLR/window lookup (`find`) -> `svcControlCodeMemory(MapOwner, Perm_Rw)` (`map`) -> `svcControlCodeMemory(UnmapOwner, 0)` (`unmap`) -> `svcCloseHandle`. Emit `stage=ok result=0x0` if all stages succeed, or the failing `stage` and raw `result`.
+   - `SIMS2_CM_PROBE_64M_MULTI count=<n> stage=<create|find|map|unmap|ok> result=0x<hex>`
+     - Create and `MapOwner`-map consecutive `64 MiB` (`0x4000000`) objects up to `10` (or until failure), then unmap and close all live objects. `count` is how many objects completed `create+map` before stopping.
+   - `SIMS2_CM_PROBE_R3_DONE`
+2. **How to interpret each result:**
+   - `SIMS2_CM_PROBE_LARGE size=0x<hex> stage=ok result=0x0`: `create + MapOwner + UnmapOwner` succeeded at that size; the highest `size` with `stage=ok` is the largest verified per-object size among `64 / 128 / 256 MiB`.
+   - `SIMS2_CM_PROBE_LARGE size=0x<hex> stage=<create|find|map|unmap> result=0x<nonzero>`: identifies the exact failing step (`svcCreateCodeMemory`, VA placement, `MapOwner`, or `UnmapOwner`) and raw Horizon `Result` at that size.
+   - `SIMS2_CM_PROBE_64M_MULTI count=<n> stage=ok result=0x0`: `<n>` simultaneous `64 MiB` objects (`<n> * 64 MiB` total) succeeded `create+map+unmap`; if `stage != ok`, `<n>` is the live count reached before `result=0x<nonzero>` at `stage`.
+
 ## Collecting Logs After Console Run (`tools/collect_hw_logs.py`)
 After running on the console, mount the SD card and collect logs + NRO SHA-256 into `tmp/switch-hw-logs/hw-run-<timestamp>`:
 ```bash
