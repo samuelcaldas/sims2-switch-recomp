@@ -42,15 +42,18 @@ def run_check_in_container(
     out_dir: Path,
     check_rel: str,
 ) -> dict[str, object]:
+    compose = repo_root / "docker" / "android-verify" / "compose.yml"
     cmd = [
-        docker_bin, "--context", context, "run", "--rm",
+        docker_bin, "--context", context, "compose", "-f", str(compose),
+        "run", "--rm", "--no-deps",
         "-v", f"{repo_root}:/repo:ro",
         "-v", f"{out_dir}:/out",
         "-w", "/repo",
-        image,
+        "android-verify",
         "python3", check_rel,
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    env = dict(os.environ, SIMS2_UID=str(os.getuid()), SIMS2_GID=str(os.getgid()))
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
     status = "PASS" if proc.returncode == 0 else "FAIL"
     reason = last_line_for(proc)
     return {
