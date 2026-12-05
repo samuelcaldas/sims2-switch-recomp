@@ -82,22 +82,31 @@ def is_finished(request, current):
     return bool(request.identifiers) and all(seen[2] is not None for seen in current.values())
 
 
+def _remaining_seconds(request, environment, started):
+    if request.max_seconds is None:
+        return None
+    return request.max_seconds - (environment.clock() - started)
+
+
+def _step_watch(context, request, environment, previous, remaining):
+    environment.sleep(request.interval if remaining is None else min(request.interval, remaining))
+    current = observe(context, request.identifiers)
+    emit_changes(environment.out, previous, current)
+    return current
+
+
 def watch(context, request, environment):
     """Stream events until the named jobs end or `max_seconds` pass; return the process exit code."""
     previous = observe(context, request.identifiers)
     emit_changes(environment.out, {}, previous if request.identifiers else {})
-    announced = set()
-    started = environment.clock()
+    announced, started = set(), environment.clock()
     while True:
         if request.daemon_alert:
             emit_alerts(environment.out, announced, environment.daemon_alerts())
-        remaining = None if request.max_seconds is None else request.max_seconds - (environment.clock() - started)
+        remaining = _remaining_seconds(request, environment, started)
         if is_finished(request, previous) or (remaining is not None and remaining <= 0):
             return exit_code(request, previous)
-        environment.sleep(request.interval if remaining is None else min(request.interval, remaining))
-        current = observe(context, request.identifiers)
-        emit_changes(environment.out, previous, current)
-        previous = current
+        previous = _step_watch(context, request, environment, previous, remaining)
 
 
 def daemon_word(pid, stale):
