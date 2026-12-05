@@ -67,3 +67,29 @@ SIMS2_CM_PROBE_DONE
 - **`MapOwner` de objeto grande:** `SIMS2_CM_PROBE_20M` e `SIMS2_CM_PROBE_64M` testaram apenas criacao (`svcCreateCodeMemory`); `svcControlCodeMemory(MapOwner)` em objeto unico de `20 MiB` / `64 MiB` **nao esta medido**.
 - **Modo de lancamento:** nao foi registrado no log (Title Takeover vs Applet Mode segue sem registro no log).
 - **Serial `XAW*** len=14`:** classificado como `emulator-or-blanked` porque `switch/runtime/switch_build_id.c:27` trata `"XAW00000000000"` como `blank_prodinfo` (`SWITCH_ENV_EMULATOR`), mas o log mascara o restante (`XAW***`), entao nao da para distinguir pelo log se o serial e `XAW00000000000` ou um serial real `XAW...`.
+
+---
+
+## Rodada 3 (a preencher)
+
+- **Status:** `PENDING OWNER` (NRO `5e3564b`, prefixo `debf8f22`)
+- **Launch Mode:** `<Title Takeover / Applet Mode>`
+- **Log (`sims2-log.txt` via `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`):**
+
+```text
+<colar linhas SIMS2_SWITCH_* e SIMS2_CM_PROBE_* / SIMS2_CM_PROBE_LARGE / SIMS2_CM_PROBE_64M_MULTI / SIMS2_CM_PROBE_R3_DONE>
+```
+
+### Tabela de interpretacao e decisao (por `stage` / `result`)
+
+| Linha / Padrao | `stage` & `result` | Significado | Opcao que segue (`docs/sot/switch-codememory-options.md`) |
+| :--- | :--- | :--- | :--- |
+| `SIMS2_CM_PROBE_LARGE size=0x4000000` (`64 MiB`) | `stage=ok result=0x0` | `create + MapOwner + UnmapOwner` funcionam para 64 MiB | Habilita **Opcao (b)** (chunk global `64 MiB`) se `64M_MULTI` tambem passar |
+| `SIMS2_CM_PROBE_LARGE size=0x8000000` (`128 MiB`) / `0x10000000` (`256 MiB`) | `stage=ok result=0x0` | Maior objeto unico com `MapOwner` OK = `128 MiB` / `256 MiB` | Permite chunk global ou regioes maiores (`64/128/256 MiB`) dentro do teto de 10 objetos |
+| `SIMS2_CM_PROBE_LARGE size=0x...` | `stage=alloc` | Falha de `aligned_alloc` no heap host antes da SVC | Reduzir tamanho por objeto ou testar no modo com mais RAM disponivel |
+| `SIMS2_CM_PROBE_LARGE size=0x...` | `stage=create result=0x<nonzero>` | `svcCreateCodeMemory` recusou esse tamanho | Usar o maior tamanho anterior com `stage=ok` |
+| `SIMS2_CM_PROBE_LARGE size=0x...` | `stage=find result=0x0` | Sem janela ASLR/virtmem contigua para esse tamanho | Usar tamanho menor (`64 MiB` ou `20 MiB`) |
+| `SIMS2_CM_PROBE_LARGE size=0x...` | `stage=map result=0x<nonzero>` | `svcControlCodeMemory(MapOwner)` falhou nesse tamanho | Se `64 MiB` falhar em `map` mas `20 MiB` mapear: seguir **Opcao (a)** (objeto grande so p/ EXE) ou investigar `MapOwner` |
+| `SIMS2_CM_PROBE_LARGE size=0x...` | `stage=unmap result=0x<nonzero>` | `UnmapOwner` falhou apos mapear | Bloqueia reuso/decommit por chunk ate diagnosticar `UnmapOwner` |
+| `SIMS2_CM_PROBE_64M_MULTI count=<n>` | `stage=ok result=0x0` (`n=10`) | 10 objetos de `64 MiB` (`640 MiB`) mapeados juntos OK | **Opcao (b)** com `SWITCH_CHUNK_BYTES = 64 MiB` viavel para todo o pool (ate `640 MiB` em 10 handles) |
+| `SIMS2_CM_PROBE_64M_MULTI count=<n>` | `stage!=ok` (`n < 10`) | Teto simultaneo de `<n>` objetos de `64 MiB` (`<n> * 64 MiB` total) | Se `<n> * 64 MiB` cobrir o boot/jogo, **Opcao (b)** com teto `<n>`; senao testar chunk de `128/256 MiB` (se `LARGE` passou) ou **Opcao (a)** |

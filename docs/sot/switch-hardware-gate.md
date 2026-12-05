@@ -72,9 +72,10 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
 4. **Record in `docs/sot/switch-hardware-gate-results.md`:** whether the tone was audible, approximate duration, any glitches/clicks, and `sims2-log.txt` (`SIMS2_SWITCH_BUILD` / `SIMS2_SWITCH_TONE_DONE`).
 
 ## Optional CodeMemory Probe on Console (`[debug] cm_probe = true`)
-1. Edit `sdmc:/switch/sims2/sims2.ini` and ensure `[debug]` has `log = true` and `cm_probe = true` (set `cm_probe = false` afterwards to restore the normal boot path; no `game.zip` required).
+1. Edit `sdmc:/switch/sims2/sims2.ini` and set `[debug]` `log = true` and `cm_probe = true` (no `game.zip` required).
 2. Launch `sims2_m3.nro` from hbmenu, record the launch mode (Title Takeover or Applet Mode), and wait for clean exit to hbmenu.
-3. **Where to read the output:** `sdmc:/switch/sims2/sims2-log.txt` (or run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`, which prints every `SIMS2_CM_PROBE_*` line under `CM_PROBE:`).
+3. Collect logs via `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>` (prints every `SIMS2_CM_PROBE_*` line under `CM_PROBE:` from `sims2-log.txt`) and record the output in `docs/sot/switch-hw-run-20261205.md`.
+4. **Restore normal game boot:** edit `sdmc:/switch/sims2/sims2.ini` back to `cm_probe = false`, then launch `sims2_m3.nro` to run the game.
 4. **How to interpret each line (record raw values; do not infer conclusions before collecting):**
    - `SIMS2_CM_PROBE_2M count=N result=0x...`: creates up to 32 consecutive 2 MiB `svcCreateCodeMemory` objects (without mapping) and closes them; shows whether a live-object count limit triggers on `svcCreateCodeMemory` alone.
    - `SIMS2_CM_PROBE_MAP count=N op=<syscall> result=0x...`: creates and maps (`virtmemFindCodeMemory` + `svcControlCodeMemory(MapOwner, Perm_Rw)`) up to 32 consecutive 2 MiB chunks, then unmaps and closes them; `op` identifies which call failed (or `none` if all 32 succeeded).
