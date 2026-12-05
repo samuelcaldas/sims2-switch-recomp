@@ -17,11 +17,11 @@ checkout** (git-ignored; override with `TQ_ROOT`). Every command prints one JSON
 
 | Command | Meaning | Exit codes |
 |---|---|---|
-| `ensure-daemon` | Start the worker in the background if it is not running (idempotent), always from the **main checkout's** `tools/tq.py`. Prints `{"daemon":"started"|"running","pid":N,"source":PATH}` (plus `"stale":true` and a stderr warning when the running code is stale). Inside a sandbox that blocks starting a process, or when the worker is unreachable, it exits 2 telling you to start it outside the sandbox (section 10). | 0, 2 on failure |
+| `ensure-daemon` | Start the worker in the background if it is not running (idempotent), always from the **main checkout's** `tools/tq.py`. If a stale daemon is running and the queue is idle, it restarts it (`"restarted"`). Prints `{"daemon":"started"|"restarted"|"running","pid":N,"source":PATH}` (plus `"stale":true` and a stderr warning when a stale daemon could not be restarted because jobs are running or queued). Inside a sandbox that blocks starting a process, or when the worker is unreachable, it exits 2 telling you to start it outside the sandbox (section 10). | 0, 2 on failure |
 | `daemon` | Run the worker in the foreground (for systemd or `nohup`). | 0 on clean stop |
 | `submit KIND [--worktree PATH] [--arg KEY=VALUE ...] [--priority N] [--no-cache] [--wait SECONDS]` | Validate and enqueue a job; prints `{"id":...,"state":"queued"|"done","cached":bool}`. With `--wait` it blocks like `wait`. | 0 accepted, 2 invalid input |
 | `wait ID [--timeout SECONDS]` | Block until the job ends; prints the result document. | 0 verdict `pass`, 1 `fail`, 3 `not_run` or wait timeout, 2 unknown id |
-| `status [ID]` | One job, or the queue summary (running, queued, counts, daemon pid, `daemon_source` = path of the running code, `daemon_stale` = that path is gone or is not the main checkout's `tools/tq.py`, load). | 0 |
+| `status [ID]` | One job, or the queue summary (running, queued, counts, daemon pid, `daemon_source` = path of the running code, `daemon_stale` = that path is gone, is not the main checkout's `tools/tq.py`, or any `tools/tq*.py` is newer than `daemon.pid`, load). | 0 |
 | `status --line` | One plain-text line for a statusLine or hook: `tq: daemon up \| running N \| queued N \| load X` (`daemon down` or `daemon stale` instead of `up`). The only other non-JSON output besides `logs`. | 0 |
 | `watch [ID ...] [--interval 10] [--max-seconds N] [--daemon-alert\|--no-daemon-alert]` | Streaming monitor: one flushed stdout line per transition, `<kind> <id> <state> verdict=<v> reason=<r>` (`-` when unknown). History is not replayed; a named job is printed once at start so a finished job is never silent. `DAEMON DOWN` / `DAEMON STALE` once per condition (re-armed when it clears). With IDs it exits when all ended: 0 all pass, 1 any fail (wins), 3 any not_run or still open at `--max-seconds`; unknown id 2. Without IDs it runs until `--max-seconds` (default unbounded) and exits 0. | 0, 1, 3, 2 |
 | `list [--state S] [--limit N]` | Recent jobs, newest first. | 0 |
@@ -45,7 +45,7 @@ argv elements.
 | Kind | Args | Resource class | Summary fields in the result |
 |---|---|---|---|
 | `check` | `script` (a file name matching `tools/check_*.py`) | light | exit code, last 10 lines on fail |
-| `check_all` | `require_all` (bool) | light | per-check table `[{name,status,detail}]`, counts, red list |
+| `check_all` | `require_all` (bool), `group` (`all`/`fast`/`slow`, default `all`) | light | per-check table `[{name,status,detail}]`, counts, red list |
 | `build_nro` | `source`, `target`, `output` (under `build/`) | heavy | NRO path, size, sha256, build seconds |
 | `build_generated` | `mode` (`sample`/`all`/`patched`), `jobs` | heavy | object counts, cache hits, seconds, undefined symbols |
 | `build_runtime` | `target` | heavy | compile summary or linked NRO, depending on target |
@@ -234,11 +234,9 @@ If the worker is down or stale (`status --line`), agents ask the owner to start 
 3. `python3 tools/tq.py install-local` in the main checkout and in each worktree where agents run (section 7).
    Files that exist from an older template are reported `kept-edited`: diff them against the template, then
    rerun with `--force` (the previous Claude skill and subagent are byte-identical to the old templates).
-4. After merging a new `tq.py`, restart the daemon (`systemctl --user restart sims2-tq`): `daemon_stale` is
-   path-based, so old code still running from the same path is not flagged.
+4. After merging a new `tq.py` (or `tq*.py`), `daemon_stale` becomes `true` (because `tools/tq*.py` is newer than `daemon.pid`). `ensure-daemon` restarts an idle stale daemon automatically; if jobs are running or queued, restart it manually once idle (`systemctl --user restart sims2-tq`).
 
-`status` reports `daemon_stale: true` when the running code was started from a path that no longer exists
-or is not the main checkout's `tools/tq.py`; restart it (SIGTERM cancels running jobs).
+`status` reports `daemon_stale: true` when the running code was started from a path that no longer exists, is not the main checkout's `tools/tq.py`, or any `tools/tq*.py` has an `mtime` newer than `daemon.pid` (SIGTERM cancels running jobs).
 
 ### 10.5 Facts and their provenance
 
