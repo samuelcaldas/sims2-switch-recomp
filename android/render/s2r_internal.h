@@ -206,7 +206,11 @@ typedef struct s2r_backend {
     int (*blit)(s2r_device *d, const s2r_target *src, const uint32_t *sr, const s2r_target *dst, const uint32_t *dr,
         int linear);
     void (*fill)(s2r_device *d, const s2r_target *dst, const uint32_t *rect, uint32_t color);
+#if VOID_PLATFORM_IS_SWITCH
     int (*present)(s2r_device *d);
+#else
+    void (*present)(s2r_device *d);
+#endif
     void *(*query_create)(s2r_device *d, uint32_t type);
     void (*query_issue)(s2r_device *d, s2r_query *q, uint32_t flags);
     /* 1 with *value when the answer is there (occlusion: visible samples, event: 1); `flush` D3DGETDATA_FLUSH. */

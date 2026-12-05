@@ -38,7 +38,9 @@
 #include <unistd.h>
 
 void void_android_frame_presented(void) __attribute__((weak));
+#if VOID_PLATFORM_IS_SWITCH
 void void_android_frame_present_failed(uint32_t frame) __attribute__((weak));
+#endif
 int void_android_game_started(void) __attribute__((weak));
 void void_android_renderer_failed(const char *reason, int device_lost, int recorded) __attribute__((weak));
 void void_readcache_flush_all(void);
@@ -786,6 +788,7 @@ void s2r_present(d3d_device *d, uint64_t game_cpu_ns, uint64_t game_wait_ns, uin
 {
     s2r_dev->dev = d;
     s2r_dev->frame = d->frame;
+#if VOID_PLATFORM_IS_SWITCH
     int present_ok = s2r_dev->be->present(s2r_dev);
     s2r_scale_follow(s2r_dev);
     d3d_texcache_report();
@@ -796,6 +799,14 @@ void s2r_present(d3d_device *d, uint64_t game_cpu_ns, uint64_t game_wait_ns, uin
     } else if (void_android_frame_present_failed) {
         void_android_frame_present_failed(d->frame);
     }
+#else
+    s2r_dev->be->present(s2r_dev);
+    s2r_scale_follow(s2r_dev);
+    d3d_texcache_report();
+    s2r_frame_presented(s2r_dev, game_cpu_ns, game_wait_ns, syncs, rt_wait_ns);
+    void_hud_present();
+    if (void_android_frame_presented) void_android_frame_presented();
+#endif
 }
 
 /* ------------------------------------------------------------------ JNI */

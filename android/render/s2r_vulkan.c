@@ -2917,9 +2917,15 @@ static void slot_next(void)
     slot_begin();
 }
 
+#if VOID_PLATFORM_IS_SWITCH
 static int vk_present(s2r_device *d)
 {
     if (!V.ready) return 0;
+#else
+static void vk_present(s2r_device *d)
+{
+    if (!V.ready) return;
+#endif
     follow_window();
     s2r_image *shown = s2r_backbuffer_image(d);
     vk_tex *show = shown ? (vk_tex *)shown->backend : NULL;
@@ -2944,7 +2950,11 @@ static int vk_present(s2r_device *d)
         slot_next();
         pipeline_cache_save();
         d->present_ms = 0;
+#if VOID_PLATFORM_IS_SWITCH
         return 0;
+#else
+        return;
+#endif
     }
     if (r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;
     gamma_upload(d);
@@ -3033,7 +3043,9 @@ static int vk_present(s2r_device *d)
     d3d_rt_wait_end();
     if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) s2r_renderer_presented();
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;
+#if VOID_PLATFORM_IS_SWITCH
     return (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR);
+#endif
     else check(r, "vkQueuePresentKHR");
     slot_next();
     d->present_ms = (double)(s2r_now_ns() - present_start) / 1e6;
