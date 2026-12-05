@@ -112,8 +112,12 @@ def parse_build_nro(job, exit_code, lines, extra):
     nro = Path(extra["nro"])
     if not nro.is_file():
         return failure("missing-output", lines, expected=str(nro.name))
-    return Outcome("pass", "ok", {"nro": extra["nro_display"], "size": nro.stat().st_size,
-                                  "sha256": sha256_of(nro)})
+    st = nro.stat()
+    start_ts = extra.get("start_ts")
+    if start_ts is not None and st.st_mtime < start_ts:
+        return failure("stale-output", lines, expected=str(nro.name), mtime=st.st_mtime, start_ts=start_ts)
+    return Outcome("pass", "ok", {"nro": extra["nro_display"], "size": st.st_size,
+                                  "sha256": sha256_of(nro), "mtime": st.st_mtime})
 
 
 def parse_build_runtime(job, exit_code, lines, extra):
@@ -138,8 +142,17 @@ def parse_build_generated(job, exit_code, lines, extra):
     figures = dict(zip(("objects", "cache_hits", "cache_misses", "text_bytes", "seconds"),
                        map(float, total.groups()))) if total else {}
     symbols = undefined_symbols(extra.get("undefined_report"))
+    rep = Path(extra["undefined_report"]) if extra.get("undefined_report") else None
+    mtime = None
+    if rep is not None and rep.is_file():
+        st = rep.stat()
+        mtime = st.st_mtime
+        start_ts = extra.get("start_ts")
+        if start_ts is not None and st.st_mtime < start_ts:
+            return failure("stale-output", lines, expected=rep.name, mtime=st.st_mtime, start_ts=start_ts)
     return Outcome("pass", "ok", {**figures, "undefined_symbols": len(symbols),
-                                  "undefined_sample": symbols[:20], "matched": bool(total)})
+                                  "undefined_sample": symbols[:20], "matched": bool(total),
+                                  **({"mtime": mtime} if mtime is not None else {})})
 
 
 def undefined_symbols(path):

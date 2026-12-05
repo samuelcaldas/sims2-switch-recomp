@@ -49,12 +49,13 @@ def record_pid(context, identifier, pid):
         context.store.save_job(job)
 
 
-def classify(job, run, invocation, log_path):
+def classify(job, run, invocation, log_path, start_ts=None):
     if run.reason == "cancelled":
         return not_run("cancelled")
     if run.reason == "timeout":
         return Outcome("fail", "timeout", {"limit_seconds": tq_kinds.wall_limit(job["kind"], job["args"])})
-    return parse_outcome(job["kind"], job, run.exit_code, log_path, invocation.extra)
+    extra = {**invocation.extra, **({"start_ts": start_ts} if start_ts is not None else {})}
+    return parse_outcome(job["kind"], job, run.exit_code, log_path, extra)
 
 
 def append_emulator_log(context, job, invocation, log_path):
@@ -92,7 +93,7 @@ def execute(context, job, probe, load_wait_seconds=0.0):
     result["cache_key"] = tq_cache.cache_key(job["kind"], job["args"], git, inputs,
                                              tq_cache.load_versions(TOOLS_DIRECTORY))
     try:
-        outcome = run_checked(context, job, probe, result)
+        outcome = run_checked(context, job, probe, result, started_epoch)
     except NotRunnable as error:
         outcome = not_run(error.reason, str(error))
     if job["kind"] in ("build_nro", "build_generated", "build_runtime"):
@@ -100,7 +101,7 @@ def execute(context, job, probe, load_wait_seconds=0.0):
     return finish(result, outcome, started, inputs)
 
 
-def run_checked(context, job, probe, result):
+def run_checked(context, job, probe, result, start_ts=None):
     kind = tq_kinds.REGISTRY[job["kind"]]
     reason = probe() if kind.needs_docker else None
     if reason:
@@ -112,7 +113,7 @@ def run_checked(context, job, probe, result):
         run = run_invocation(context, job, invocation, cancel_flag)
         result["exit_code"] = run.exit_code
         append_emulator_log(context, job, invocation, log_path)
-        outcome = classify(job, run, invocation, log_path)
+        outcome = classify(job, run, invocation, log_path, start_ts=start_ts)
     finally:
         remove_temporaries(invocation)
     if run.truncated:

@@ -340,6 +340,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_tq_artifact_guard.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "test builds artifact mtimes relative to now to prove the stale-output guard"
+  },
   "check_zig_build.py": {
     "rules": [
       "os.environ"
