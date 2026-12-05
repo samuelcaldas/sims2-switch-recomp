@@ -95,3 +95,15 @@
 - **Capture (`python3 -I` on `build/audio.raw`):** `raw_bytes=1638588 total_samples=819294 nonzero_samples=286720 nonzero_pct=35.00%`.
 - **Conclusion:** Option 1 (`SDL2` + `pulseaudio` `module-null-sink` + `parec`) captures non-zero PCM from the probe in headless Ryujinx 1.3.31. Status is **Accepted** for "audio reaches a capturable sink".
 - **Reviewer analysis of the same `audio.raw` (EMULATOR-ONLY):** non-zero frames are exactly +/-8000, identical on both channels (the probe's square wave, not noise), spanning ~4 s of a ~9 s capture. Only 35% of the frames are non-zero, so delivery is bursty, and the **440 Hz frequency is NOT confirmed** (zero-crossing estimates of 300-330 Hz are distorted by the gaps). Audible quality, timing and mixer correctness remain UNVERIFIED, as does anything on hardware.
+
+### Reproducible End-to-End Verification (`tools/analyze_pcm.py`)
+Run the container as the host UID/GID (`--user $(id -u):$(id -g)`) so `/out/audio.raw` and `/out/probe_audio_valid.log` are not root-owned:
+```bash
+docker --context docker-dev run --rm --network none --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e SDL_AUDIODRIVER=pulseaudio -e PULSE_SINK=ryujinx_null \
+  -v "$PWD/build/switch/probe_audio.nro:/work/app.nro:ro" \
+  -v "<KEYS_DIR>:/keys:ro" -v "$PWD/build:/out" \
+  sims2-switch-emulator-audio-test:latest bash -c '...'
+python3 -I tools/analyze_pcm.py build/audio.raw --expect-freq 440 --tol 5
+```
+Host unit tests for `tools/analyze_pcm.py`: `python3 -I tools/check_analyze_pcm.py` (`3/3 OK`).
