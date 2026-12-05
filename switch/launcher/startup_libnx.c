@@ -9,6 +9,17 @@
 #include "svc_port.h"
 
 static struct file_log g_file_log;
+static Mutex g_file_log_mutex;
+
+static void lock_file_log(void *ctx)
+{
+    mutexLock((Mutex *)ctx);
+}
+
+static void unlock_file_log(void *ctx)
+{
+    mutexUnlock((Mutex *)ctx);
+}
 
 static void mirror_marker(const char *line)
 {
@@ -76,8 +87,11 @@ bool launcher_startup(struct launcher_config *config)
     bool ready = launcher_prepare(&files, LAUNCHER_GAME_ROOT, LAUNCHER_GAME_ARCHIVE,
                                  LAUNCHER_GAME_INDEX, &result);
     if (result.config.log) {
-        if (file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH) == 0)
+        if (file_log_open_posix(&g_file_log, SIMS2_FILE_LOG_DEFAULT_PATH) == 0) {
+            mutexInit(&g_file_log_mutex);
+            file_log_set_lock(&g_file_log, lock_file_log, unlock_file_log, &g_file_log_mutex);
             svc_port_set_marker_sink(mirror_marker);
+        }
     }
     report_configuration(&result);
     if (!ready) {
