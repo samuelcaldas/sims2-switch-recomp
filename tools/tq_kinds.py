@@ -44,7 +44,11 @@ def build_check(arguments, worktree, config, job_id):
 
 def build_check_all(arguments, worktree, config, job_id):
     argv = [sys.executable, str(script_path(worktree, "check_switch_all.py"))]
-    return Invocation(argv + (["--require-all"] if arguments["require_all"] else []))
+    if arguments["require_all"]:
+        argv.append("--require-all")
+    if arguments.get("group") in ("fast", "slow"):
+        argv.append("--" + arguments["group"])
+    return Invocation(argv)
 
 
 def build_docs(arguments, worktree, config, job_id):
@@ -118,7 +122,8 @@ REGISTRY = {kind.name: kind for kind in (
     Kind("check", LIGHT, CHECK_TIMEOUT, schema(CHECK_TIMEOUT, script=args.ArgSpec(args.check_script)),
          False, build_check),
     Kind("check_all", LIGHT, CHECK_TIMEOUT,
-         schema(CHECK_TIMEOUT, require_all=args.ArgSpec(args.boolean, False)), False, build_check_all),
+         schema(CHECK_TIMEOUT, require_all=args.ArgSpec(args.boolean, False),
+                group=args.ArgSpec(args.choice("all", "fast", "slow"), "all")), False, build_check_all),
     Kind("build_nro", HEAVY, BUILD_TIMEOUT, schema(
         BUILD_TIMEOUT, source=args.ArgSpec(args.relative_under("switch", joined=True), "src"),
         target=args.ArgSpec(args.name, "sims2"),
