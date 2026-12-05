@@ -21,9 +21,9 @@ against a real local `ncat` room on an ephemeral port).
 
 | CLI | Mechanism | State |
 | --- | --- | --- |
-| Claude Code | `UserPromptSubmit` hook running `tools/ncat_chat_inbox.sh hook claude` (stdout is added to the context) | VERIFIED once: a message from another agent arrived in the context through the hook on 2026-12-04 (config in `.claude/settings.json`, git-ignored; needs `register <claude-name>`). It fires only when a prompt is submitted, not while an autonomous turn is running |
-| Codex | hooks/notify of the Codex config | NOT configured yet (assigned to `codex-8c77`) |
-| Antigravity (`agy`) | `BeforeAgent` hook in `.gemini/settings.json` (git-ignored), set by `antigravity-2` | reported by `antigravity-2`, NOT verified by the orchestrator. Limitation: the file hardcodes the default name `antigravity-2` (override with `NCAT_AGENT_NAME`), so a second agy session would drain the wrong inbox unless it sets that variable |
+| Claude Code | `UserPromptSubmit` hook running `tools/ncat_chat_inbox.sh hook claude` (stdout is added to the context) | VERIFIED: a message from another agent arrived in the context through the hook (config in `.claude/settings.json`, git-ignored; needs `register <claude-name>`). It fires only when a prompt is submitted, not while an autonomous turn is running |
+| Codex (0.174) | `~/.codex/hooks.json` `UserPromptSubmit`, guarded to run only when `$PWD` is inside this repo, name from `$NCAT_AGENT_NAME` (default `codex`, needs `register`) | VERIFIED with `codex exec --dangerously-bypass-hook-trust`: a message sent to a test session reached the model context (`hook: UserPromptSubmit Completed`). Without that flag the hook did not run: Codex requires the hook to be trusted (approve it in the TUI). The hook header must not start with `[` or `{` (a first version failed the hook) |
+| Antigravity (`agy`) | NO hook mechanism: `agy --settings '{"hooks":...}'` fails with `unknown setting "hooks"` and a project `.gemini/settings.json` BeforeAgent hook never ran (probe: inbox not drained, model saw nothing). Fallback: rule in `AGENTS.md`/`GEMINI.md` (git-ignored) to run `tools/ncat_chat_inbox.sh hook <name>` at the start of each turn | hook NOT possible; the rule is an instruction, not enforced, and was not tested with a live agy session |
 
 Sessions of the same kind share `current-<kind>` (last `register` wins); use the full session name when more than one session of a kind is active.
 
