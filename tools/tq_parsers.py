@@ -112,8 +112,12 @@ def parse_build_nro(job, exit_code, lines, extra):
     nro = Path(extra["nro"])
     if not nro.is_file():
         return failure("missing-output", lines, expected=str(nro.name))
-    return Outcome("pass", "ok", {"nro": extra["nro_display"], "size": nro.stat().st_size,
-                                  "sha256": sha256_of(nro)})
+    st = nro.stat()
+    start_ts = extra.get("start_ts")
+    if start_ts is not None and st.st_mtime < start_ts:
+        return failure("stale-output", lines, expected=str(nro.name), mtime=st.st_mtime, start_ts=start_ts)
+    return Outcome("pass", "ok", {"nro": extra["nro_display"], "size": st.st_size,
+                                  "sha256": sha256_of(nro), "mtime": st.st_mtime})
 
 
 def parse_build_runtime(job, exit_code, lines, extra):
