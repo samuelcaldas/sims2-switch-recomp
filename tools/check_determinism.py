@@ -49,19 +49,21 @@ def scan_tools(tools_dir, allowlist):
     return violations
 
 
+def report_violations(violations):
+    for v in violations[:20]:
+        print(f"FAIL: {v}", file=sys.stderr)
+    if len(violations) > 20:
+        print(f"... and {len(violations) - 20} more", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tools-dir", type=Path, default=TOOLS)
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST_PATH)
     args = parser.parse_args(argv)
-
-    allowlist = load_allowlist(args.allowlist)
-    violations = scan_tools(args.tools_dir, allowlist)
+    violations = scan_tools(args.tools_dir, load_allowlist(args.allowlist))
     if violations:
-        for v in violations[:20]:
-            print(f"FAIL: {v}", file=sys.stderr)
-        if len(violations) > 20:
-            print(f"... and {len(violations) - 20} more", file=sys.stderr)
+        report_violations(violations)
         return 1
     print("determinism lint OK")
     return 0
