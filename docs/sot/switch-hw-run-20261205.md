@@ -37,3 +37,33 @@ SIMS2_CM_PROBE_64M size=0x4000000 result=0x0
 SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0x0
 SIMS2_CM_PROBE_DONE
 ```
+
+---
+
+## Rodada 2 (console, NRO e50a878e)
+
+Source: `tmp/switch-hw-logs/hw-run-20261205-104451/sims2-log.txt` (exact lines):
+
+```text
+SIMS2_SWITCH_ENV_SIGNAL serial=XAW*** len=14
+SIMS2_SWITCH_BUILD sha=500d059 dirty=1 built=2026-12-05T10:36:20-03:00 kind=m3
+SIMS2_SWITCH_ENV=emulator-or-blanked
+SIMS2_SWITCH_MEM total=3343908864 used=3339763712 limit=0 cur=0
+SIMS2_CM_PROBE_2M count=10 result=0xce01
+SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01
+SIMS2_CM_PROBE_20M size=0x1400000 result=0x0
+SIMS2_CM_PROBE_64M size=0x4000000 result=0x0
+SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0x0
+SIMS2_CM_PROBE_DONE
+```
+
+### Interpretacao MEDIDA
+- **Limite de 10 objetos `CodeMemory` vivos:** o kernel recusa o 11o objeto `CodeMemory` com `0xce01` (`KernelError_ResourceExhausted`) mesmo em create-only (`SIMS2_CM_PROBE_2M count=10 result=0xce01`) e tambem no fluxo com `MapOwner` (`SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01`). Hipotese (A) confirmada.
+- **Objetos unicos maiores criam:** `20 MiB` (`SIMS2_CM_PROBE_20M size=0x1400000 result=0x0`) e `64 MiB` (`SIMS2_CM_PROBE_64M size=0x4000000 result=0x0`) criaram com `result=0x0`.
+- **Chunk parcial `0xF000` cria/mapeia:** `SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0x0` teve sucesso.
+- **Memoria total reportada:** `SIMS2_SWITCH_MEM total=3343908864` B (`3.11 GiB`), `used=3339763712` B, `limit=0`, `cur=0`.
+
+### Nao medido nesta rodada
+- **`MapOwner` de objeto grande:** `SIMS2_CM_PROBE_20M` e `SIMS2_CM_PROBE_64M` testaram apenas criacao (`svcCreateCodeMemory`); `svcControlCodeMemory(MapOwner)` em objeto unico de `20 MiB` / `64 MiB` **nao esta medido**.
+- **Modo de lancamento:** nao foi registrado no log (Title Takeover vs Applet Mode segue sem registro no log).
+- **Serial `XAW*** len=14`:** classificado como `emulator-or-blanked` porque `switch/runtime/switch_build_id.c:27` trata `"XAW00000000000"` como `blank_prodinfo` (`SWITCH_ENV_EMULATOR`), mas o log mascara o restante (`XAW***`), entao nao da para distinguir pelo log se o serial e `XAW00000000000` ou um serial real `XAW...`.
