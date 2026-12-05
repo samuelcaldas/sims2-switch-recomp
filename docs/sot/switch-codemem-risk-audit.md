@@ -1,5 +1,7 @@
 # Auditoria de riscos: backing CodeMemory de 64 MiB
 
+> **Atualização (branch `mem-256`):** o backing passou para 8 objetos de 256 MiB (2048 MiB), deixando 2 dos 10 slots `KCodeMemory` do Atmosphère 1.12.2 livres (`SlabCountKCodeMemory=10`, ver `switch-codememory-options.md`). Os riscos abaixo valem com os números novos: `MapOwner` de 256 MiB não medido no console; alocação única alinhada de 2 GiB no boot; a janela de 4 GiB tem 16 blocos de 256 MiB e o padrão do jogo até o primeiro present toca 7 deles (teste host).
+
 Base: código da branch `codex-hw-risk-audit`, Switch em estágio spike, não jogável. Esta é uma auditoria de código e testes host; não demonstra que um risco ocorreu no console. O registro da Rodada 2 em `docs/sot/switch-hw-run-20261205.md:47` identifica build `500d059 dirty=1` e classifica o ambiente como `emulator-or-blanked`; o dono relatou que foi console, mas o serial mascarado não distingue o ambiente por si só. O código auditado é posterior ao build registrado.
 
 ## Riscos por prioridade

@@ -69,7 +69,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
     `compat_wrappers.c`) are host-tested with `cc`; only `compat_nx.c` touches libnx.
   - `switch/runtime`: `void_log` sink and milestone markers via `svcOutputDebugString`
     (`switch_milestone.c`), exception hook, platform and zip-mount stubs.
-  - `switch/m3/src`: the NRO entry; it binds the backend, starts a 64 MiB game thread and calls
+  - `switch/m3/src`: the NRO entry; it binds the backend (8 x 256 MiB code-memory chunks, 2048 MiB pool; `switch/platform/backing_config.h`), starts a 64 MiB game thread and calls
     `void_game_main` with `sdmc:/switch/sims2/...` paths. `android/` has only
     `VOID_PLATFORM_IS_SWITCH` guarded edits, covered by `tools/check_switch_m3_identity.py`.
   - Chunked backing: 2 MiB code-memory chunks, one kernel handle per chunk, a handle budget derived

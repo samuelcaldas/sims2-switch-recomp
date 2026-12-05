@@ -15,7 +15,7 @@
 #define PAGE_BYTES 4096u
 #define CHUNK_BYTES SWITCH_CHUNK_BYTES
 #define CHUNK_PAGES (CHUNK_BYTES / PAGE_BYTES)
-#define POOL_CHUNKS 16u
+#define POOL_CHUNKS SWITCH_CODEMEM_MAX_OBJECTS /* (POOL_CHUNKS + 1) chunks must fit the 4 GiB window */
 #define POOL_PAGES (POOL_CHUNKS * CHUNK_PAGES)
 #define IMAGE_PAGES 4556u
 #define EXE_IMAGE_BYTES 0x0120F000u
@@ -43,8 +43,8 @@ static int release_calls;
 static char log_lines[LOG_LINES][96];
 static size_t log_line_count;
 
-_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 10u, "console kernel cap from hw-run-20261205-104451");
-_Static_assert(SWITCH_CHUNK_BYTES == (64u << 20), "64 MiB chunks (option b)");
+_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 8u, "8 pool slots; Atmosphere 1.12.2 SlabCountKCodeMemory=10 leaves 2 spare");
+_Static_assert(SWITCH_CHUNK_BYTES == (256u << 20), "256 MiB chunks: fewer, larger objects");
 _Static_assert(SWITCH_HANDLE_BUDGET == SWITCH_CODEMEM_MAX_OBJECTS, "budget matches kernel object cap");
 _Static_assert(SWITCH_HANDLE_BUDGET * SWITCH_CHUNK_BYTES == SWITCH_BACKING_POOL_BYTES, "budget derives from the pool");
 
@@ -201,7 +201,7 @@ static void check_console_exe_commit_capacity(uint8_t *base)
     expect(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW) == 0,
            "console EXE range fits within the default backing and handle budgets");
     expect(call_count == 1 && stats().live_chunks == 1,
-           "0x0120F000 fits in 1 64 MiB code-memory chunk");
+           "0x0120F000 fits in 1 256 MiB code-memory chunk");
     expect(guest_mem_decommit(base, EXE_IMAGE_BYTES) == 0, "decommit console EXE range");
     expect(stats().live_chunks == 0, "console EXE decommit releases the chunk handle");
 }
@@ -216,7 +216,7 @@ static void check_console_exe_commit_preserves_port_error(uint8_t *base)
     maps_until_failure = NEVER;
     map_failure_result = -ENOMEM;
     expect(logged("SVC_FAIL map_pages errno="), "provider failure is logged with its errno");
-    expect(logged("live=0 budget=10"), "provider failure is logged with live chunks and budget");
+    expect(logged("live=0 budget=8"), "provider failure is logged with live chunks and budget");
     expect(logged("chunk=0x"), "provider failure is logged with the chunk address");
     expect(mapped_count == 0 && stats().live_chunks == 0,
            "failed console EXE commit rolls back earlier mapped chunks");
@@ -481,9 +481,9 @@ static void check_game_allocation_pattern_fits_budget(uint8_t *base)
     clear_log();
     for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
         expect(guest_mem_commit(base + regions[i].offset, regions[i].bytes, GUEST_MEM_RW) == 0,
-               "game allocation region commits within 10-object budget");
+               "game allocation region commits within 8-object budget");
     expect(stats().live_chunks <= SWITCH_CODEMEM_MAX_OBJECTS && stats().live_chunks == 7u && call_count == 7u,
-           "distinct 64 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (10)");
+           "distinct 256 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (8)");
     for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
         expect(guest_mem_decommit(base + regions[i].offset, regions[i].bytes) == 0,
                "decommit game allocation region");
