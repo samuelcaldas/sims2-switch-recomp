@@ -118,8 +118,8 @@ def main(argv=None):
     (base / "userdata").mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(args.nro, base / "sims2_m3.nro")
-    (base / "sims2.ini").write_text(default_ini_text(), encoding="utf-8")
-    (base / "README.txt").write_text(README_TEXT, encoding="utf-8")
+    atomic_write_text(base / "sims2.ini", default_ini_text())
+    atomic_write_text(base / "README.txt", README_TEXT)
 
     if args.game_zip is not None and args.include_private:
         print("WARNING: staging private game zip; DO NOT redistribute this staging tree", file=sys.stderr)
@@ -137,7 +137,7 @@ def main(argv=None):
         if item.is_file() and item.name not in ("MANIFEST.sha256", "game.zip"):
             rel = item.relative_to(base).as_posix()
             manifest_lines.append(f"{sha256_file(item)}  {rel}")
-    (base / "MANIFEST.sha256").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+    atomic_write_text(base / "MANIFEST.sha256", "\n".join(manifest_lines) + "\n")
     return 0
 
 

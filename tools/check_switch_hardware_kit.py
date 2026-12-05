@@ -163,3 +163,18 @@ class PackageSwitchSdcardTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AtomicWriteTest(unittest.TestCase):
+    def test_atomic_write_preserves_dest_on_failure(self):
+        import os
+        from unittest.mock import patch
+        sys.path.insert(0, str(TOOLS))
+        import package_switch_sdcard as pss
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "MANIFEST.sha256"
+            dest.write_text("ORIGINAL\n", encoding="utf-8")
+            with patch.object(os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    pss.atomic_write_text(dest, "PARTIAL\n")
+            self.assertEqual(dest.read_text(encoding="utf-8"), "ORIGINAL\n")
