@@ -93,6 +93,18 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_camera_pan.py": {
+    "rules": [
+      "non_atomic_write"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_camera_surface.py": {
+    "rules": [
+      "non_atomic_write"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
   "check_castaway_menu_touch.py": {
     "rules": [
       "os.environ"
@@ -164,6 +176,12 @@
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_ncat_inbox.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "test passes a derived environment (ephemeral port, temp inbox dir) to subprocesses"
   },
   "check_normalmap_differential.py": {
     "rules": [
@@ -465,18 +483,6 @@
   "zig_build.py": {
     "rules": [
       "os.environ"
-    ],
-    "reason": "legacy baseline allowlist (to be tightened per tool)"
-  },
-  "check_camera_pan.py": {
-    "rules": [
-      "non_atomic_write"
-    ],
-    "reason": "legacy baseline allowlist (to be tightened per tool)"
-  },
-  "check_camera_surface.py": {
-    "rules": [
-      "non_atomic_write"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   }
