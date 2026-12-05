@@ -176,6 +176,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_ncat_hooks.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "test copies the environment to run the hook adapter with NCAT_* overrides in a subprocess"
+  },
   "check_ncat_inbox.py": {
     "rules": [
       "os.environ"
@@ -404,6 +410,12 @@
       "time.time"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "ncat_model_hook.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "hook adapter reads its agent name, inbox script and inbox dir from the environment set by the CLI hook runner"
   },
   "probe_function.py": {
     "rules": [
