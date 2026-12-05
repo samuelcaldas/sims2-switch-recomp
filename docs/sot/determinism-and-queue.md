@@ -6,12 +6,17 @@
   `fail` (including `build-error`) and `not_run` are never cached.
 - **Stale-output guard (`start_ts`):** Build jobs verify output artifacts were
   written after `start_ts` so a no-op or skipped link cannot produce a false `pass`.
-- **Daemon staleness & auto-restart:** The daemon tracks loaded `tq_*.py` module
-  hashes (`daemon_stale`) and auto-restarts only when the queue is idle.
+- **Daemon staleness & auto-restart:** `daemon_stale` is true when `tools/tq.py` or
+  any `tools/tq*.py` has an mtime newer than the daemon pid file (mtimes, not hashes).
+  `ensure-daemon` restarts a stale daemon only when no job is running or queued;
+  with a busy queue it only prints a warning.
+- **Scope of the artifact guard:** `build_nro`, `build_generated` and `build_runtime`
+  (via the parsers in `tools/tq_parsers.py`); `link()` also deletes the previous NRO
+  and requires `exit 0` from the link command.
 
 ## 2. Build ID Determinism (`tools/build_switch_runtime.py`)
 
-- `SIMS2_BUILD_UTC` uses `SOURCE_DATE_EPOCH` / commit timestamp when available
+- The `-DSIMS2_BUILD_UTC` define uses `SOURCE_DATE_EPOCH` / commit timestamp when available
   so NRO builds from the same clean commit are reproducible.
 
 ## 3. Determinism Lint & Allowlist Ratchet
