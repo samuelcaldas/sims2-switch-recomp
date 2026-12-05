@@ -43,24 +43,29 @@ int main(void)
     }
 
     int offset = 0;
-    for (int i = 0; i < TOTAL_BUFFERS; i++) {
-        int idx = i & 1;
-        fill_sine(pcm[idx], BUFFER_FRAMES, offset);
+    for (int i = 0; i < 2; i++) {
+        fill_sine(pcm[i], BUFFER_FRAMES, offset);
         offset += BUFFER_FRAMES;
-        bufs[idx].next = NULL;
-        bufs[idx].buffer = pcm[idx];
-        bufs[idx].buffer_size = ALIGNED_BYTES;
-        bufs[idx].data_size = BUFFER_BYTES;
-        bufs[idx].data_offset = 0;
+        bufs[i].next = NULL;
+        bufs[i].buffer = pcm[i];
+        bufs[i].buffer_size = ALIGNED_BYTES;
+        bufs[i].data_size = BUFFER_BYTES;
+        bufs[i].data_offset = 0;
+        audoutAppendAudioOutBuffer(&bufs[i]);
+    }
+    for (int i = 2; i < TOTAL_BUFFERS; i++) {
         AudioOutBuffer *released = NULL;
-        Result prc = audoutPlayBuffer(&bufs[idx], &released);
-        if (i == 0 || R_FAILED(prc)) {
+        u32 released_count = 0;
+        Result prc = audoutWaitPlayFinish(&released, &released_count, UINT64_MAX);
+        if (i == 2 || R_FAILED(prc)) {
             snprintf(line, sizeof line, "SIMS2_SWITCH_AUDIO_WRITE idx=%d rc=0x%x", i, prc);
             emit(line);
         }
-        if (R_FAILED(prc))
+        if (R_FAILED(prc) || !released)
             break;
-        svcSleepThread(85000000);
+        fill_sine((int16_t *)released->buffer, BUFFER_FRAMES, offset);
+        offset += BUFFER_FRAMES;
+        audoutAppendAudioOutBuffer(released);
     }
 
     audoutStopAudioOut();
