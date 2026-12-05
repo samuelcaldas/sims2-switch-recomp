@@ -17,3 +17,7 @@ Generated reproducibly via `python3 tools/mem_budget.py` (parses `SWITCH_BACKING
 ## Known Switch Limits
 - **Applet Mode:** `sem fonte` (not measured on hardware in this repo).
 - **Title Takeover:** `sem fonte` (not measured on hardware in this repo).
+
+## Source Answer (`mallinfo().uordblks` vs `svcCreateCodeMemory`)
+- `android/host/iostat.c:98,110`: `host malloc %.0f MB` prints `(double)host.uordblks / mb` from `mallinfo()`.
+- `switch/platform/svc_port_libnx.c:228`: Switch backing pool uses `svcCreateCodeMemory(&handle, source, size)` (kernel code-memory SVC), not a direct `malloc()` tracked by `uordblks` (though if `source` itself comes from `memalign` in newlib heap, `uordblks` could overlap; exact `source` allocator is in `svc_port_libnx.c`).
