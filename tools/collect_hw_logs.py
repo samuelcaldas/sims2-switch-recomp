@@ -47,6 +47,22 @@ def main(argv: list[str] | None = None) -> int:
         (out_dir / "nro.sha256").write_text(f"{sha256_file(nro)}  sims2_m3.nro\n", encoding="utf-8")
 
     print(f"OK: collected {copied} log(s) into {out_dir}")
+    all_lines: list[str] = []
+    for name in LOG_NAMES:
+        p = out_dir / name
+        if p.is_file():
+            all_lines.extend(p.read_text(encoding="utf-8", errors="replace").splitlines())
+
+    def first_match(prefix: str) -> str:
+        return next((l for l in all_lines if prefix in l), f"{prefix}: (none)")
+
+    svc_fails = [l for l in all_lines if "SVC_FAIL" in l]
+    last_marker = next((l for l in reversed(all_lines) if "SIMS2_SWITCH_" in l or "mprotect" in l), "(none)")
+    print(f"BUILD:   {first_match('SIMS2_SWITCH_BUILD')}")
+    print(f"ENV:     {first_match('SIMS2_SWITCH_ENV')}")
+    print(f"MEM:     {first_match('SIMS2_SWITCH_MEM')}")
+    print(f"SVC_FAIL({len(svc_fails)}): {svc_fails[0] if svc_fails else '(none)'}")
+    print(f"LAST:    {last_marker}")
     return 0
 
 

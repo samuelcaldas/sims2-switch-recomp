@@ -20,7 +20,14 @@ class CollectHwLogsTest(unittest.TestCase):
             sd = tmp_path / "sd"
             sims2 = sd / "switch" / "sims2"
             sims2.mkdir(parents=True)
-            (sims2 / "sims2-log.txt").write_text("SIMS2_SWITCH_BUILD sha=abc\n", encoding="utf-8")
+            (sims2 / "sims2-log.txt").write_text(
+                "SIMS2_SWITCH_BUILD sha=abc dirty=0 built=2026-12-05T00:00:00Z kind=m3\n"
+                "SIMS2_SWITCH_ENV=console\n"
+                "SIMS2_SWITCH_MEM total=100 used=20 limit=200 cur=30\n"
+                "SVC_FAIL mprotect ENOMEM\n"
+                "SIMS2_SWITCH_STOP reason=guest-exit\n",
+                encoding="utf-8",
+            )
             (sims2 / "sims2-log.prev.txt").write_text("prev\n", encoding="utf-8")
             (sims2 / "sims2.log").write_text("log\n", encoding="utf-8")
             nro_bytes = b"NRO0_FAKE"
@@ -37,6 +44,11 @@ class CollectHwLogsTest(unittest.TestCase):
             self.assertTrue((out_dir / "sims2.log").is_file())
             sha_txt = (out_dir / "nro.sha256").read_text(encoding="utf-8")
             self.assertIn(hashlib.sha256(nro_bytes).hexdigest(), sha_txt)
+            self.assertIn("SIMS2_SWITCH_BUILD sha=abc", proc.stdout)
+            self.assertIn("SIMS2_SWITCH_ENV=console", proc.stdout)
+            self.assertIn("SIMS2_SWITCH_MEM total=100", proc.stdout)
+            self.assertIn("SVC_FAIL mprotect ENOMEM", proc.stdout)
+            self.assertIn("SIMS2_SWITCH_STOP reason=guest-exit", proc.stdout)
 
 
 if __name__ == "__main__":
