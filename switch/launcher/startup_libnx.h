@@ -11,6 +11,9 @@
 /* Validate before opening the renderer. Return false after publishing the
  * diagnostic and releasing the console, or return the validated config. */
 bool launcher_startup(struct launcher_config *config);
+void launcher_open_file_log(bool enabled);
+void launcher_log_line(const char *line);
+void launcher_close_file_log(void);
 void launcher_apply_initial_settings(const struct launcher_config *config);
 void launcher_start_modes(const struct launcher_config *config);
 

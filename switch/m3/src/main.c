@@ -26,8 +26,15 @@
 
 int void_game_main(const char *game, const char *data, const char *images, int selftest);
 
-/* Debug output only: no console, the renderer owns the default window. */
+/* Debug output: svcOutputDebugString plus launcher file_log when open. */
 static void emit_debug_line(const char *line)
+{
+    svcOutputDebugString(line, strlen(line));
+    launcher_log_line(line);
+}
+
+/* svc_port_libnx already mirrors to file_log via svc_port_emit_marker. */
+static void emit_svc_debug_only(const char *line)
 {
     svcOutputDebugString(line, strlen(line));
 }
@@ -270,6 +277,12 @@ int main(void)
 
     switch_milestone_bind(&sink);
     {
+        struct launcher_config early_cfg;
+        launcher_config_defaults(&early_cfg);
+        load_debug_ini(&early_cfg);
+        launcher_open_file_log(early_cfg.log);
+    }
+    {
         char build_line[160];
         char env_line[64];
         char sig_line[64];
@@ -307,12 +320,12 @@ int main(void)
     }
     switch_trace_bind(&sink);
     guest_mem_switch_set_observer(observe_guest_mem);
-    svc_port_libnx_set_log(emit_debug_line);
+    svc_port_libnx_set_log(emit_svc_debug_only);
     switch_install_exception_hook();
-    if (maybe_run_debug_tone())
+    if (maybe_run_debug_tone() || maybe_run_debug_cm_probe()) {
+        launcher_close_file_log();
         return 0;
-    if (maybe_run_debug_cm_probe())
-        return 0;
+    }
     struct launcher_config config;
     if (!launcher_startup(&config))
         return 1;
@@ -330,5 +343,6 @@ int main(void)
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
     switch_game_input_stop();
+    launcher_close_file_log();
     return 0;
 }
