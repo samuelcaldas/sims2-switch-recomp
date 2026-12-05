@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_KIT = ROOT / "build" / "switch-hw-kit"
 DEFAULT_REF_NRO = ROOT / "build" / "switch" / "m3" / "sims2_m3.nro"
+FIRMWARE_INPUT_PATHS = ("switch", "android/host", "tools/build_switch_runtime.py", "generated")
 
 
 def sha256_file(path: Path) -> str:
@@ -95,41 +96,62 @@ def check_ini(sims2_dir: Path) -> tuple[bool, str]:
     return True, "SIMS2_INI: OK ([debug] log=true, cm_probe=true)"
 
 
-def git_head_short() -> str:
-    """Return short HEAD SHA of ROOT."""
-    return subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
+def find_embedded_ancestor_sha(data: bytes, repo_root: Path) -> str | None:
+    """Return the newest ancestor short SHA of HEAD embedded as NUL-terminated ASCII in `data`."""
+    out = subprocess.check_output(["git", "-C", str(repo_root), "log", "--format=%h", "-n", "200", "HEAD"], text=True)
+    for sha in out.splitlines():
+        candidate = sha.strip()
+        if candidate and f"{candidate}\x00".encode("ascii") in data:
+            return candidate
+    return None
 
 
-def check_build_sha(sims2_dir: Path, expected_sha: str) -> tuple[bool, str]:
-    """Check SIMS2_SWITCH_BUILD marker and expected short git SHA inside sims2_m3.nro."""
+def firmware_inputs_changed(sha: str, repo_root: Path) -> bool:
+    """Return True if firmware inputs changed between `sha` and HEAD."""
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "diff", "--quiet", sha, "HEAD", "--", *FIRMWARE_INPUT_PATHS],
+        capture_output=True, text=True,
+    )
+    return proc.returncode != 0
+
+
+def check_build_sha(sims2_dir: Path, expected_sha: str | None = None, repo_root: Path = ROOT) -> tuple[bool, str]:
+    """Check SIMS2_SWITCH_BUILD marker and embedded git SHA inside sims2_m3.nro."""
     kit_nro = sims2_dir / "sims2_m3.nro"
     if not kit_nro.is_file():
         return False, "BUILD_SHA: FALHA (NRO ausente)"
     data = kit_nro.read_bytes()
     if b"SIMS2_SWITCH_BUILD" not in data:
         return False, "BUILD_SHA: FALHA (SIMS2_SWITCH_BUILD ausente no NRO)"
-    if f"{expected_sha}\x00".encode("ascii") not in data:
-        return False, f"BUILD_SHA: FALHA (SHA esperado {expected_sha} nao encontrado no NRO)"
-    return True, f"BUILD_SHA: OK ({expected_sha})"
+    if expected_sha is not None:
+        if f"{expected_sha}\x00".encode("ascii") not in data:
+            return False, f"BUILD_SHA: FALHA (SHA esperado {expected_sha} nao encontrado no NRO)"
+        return True, f"BUILD_SHA: OK ({expected_sha})"
+    sha = find_embedded_ancestor_sha(data, repo_root)
+    if sha is None:
+        return False, "BUILD_SHA: FALHA (SHA do build nao encontrado como ancestral de HEAD)"
+    if firmware_inputs_changed(sha, repo_root):
+        return False, f"BUILD_SHA: FALHA (NRO velho: rebuild; entradas mudaram desde {sha})"
+    return True, f"BUILD_SHA: OK ({sha}, entradas inalteradas)"
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", type=Path, default=DEFAULT_KIT, help="Staged kit directory")
     parser.add_argument("--ref-nro", type=Path, default=DEFAULT_REF_NRO, help="Reference NRO path")
-    parser.add_argument("--expected-sha", default=None, help="Expected short git SHA in NRO (default: HEAD)")
+    parser.add_argument("--expected-sha", default=None, help="Expected short git SHA in NRO (default: ancestor check)")
+    parser.add_argument("--repo-root", type=Path, default=ROOT, help="Git repository root for ancestor/diff checks")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     sims2_dir = resolve_sims2_dir(args.kit)
-    expected_sha = args.expected_sha or git_head_short()
     checks = (
         check_nro_sha256(sims2_dir, args.ref_nro),
         check_manifest(sims2_dir),
         check_ini(sims2_dir),
-        check_build_sha(sims2_dir, expected_sha),
+        check_build_sha(sims2_dir, args.expected_sha, args.repo_root),
     )
     for _, line in checks:
         print(line)

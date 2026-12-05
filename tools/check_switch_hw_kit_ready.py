@@ -84,6 +84,56 @@ class CheckHwKitReadyTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("BUILD_SHA: FALHA", proc.stdout)
 
+    def test_doc_only_commit_ok_and_firmware_commit_fails_with_temp_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo"
+            (repo / "docs").mkdir(parents=True)
+            (repo / "switch").mkdir(parents=True)
+            subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"], check=True, capture_output=True)
+            (repo / "switch" / "a.c").write_text("int a = 1;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "base"], check=True, capture_output=True)
+            base_sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], text=True).strip()
+
+            kit = tmp_path / "kit"
+            sims2 = kit / "switch" / "sims2"
+            sims2.mkdir(parents=True)
+            nro_bytes = b"NRO0\x00SIMS2_SWITCH_BUILD\x00" + base_sha.encode("ascii") + b"\x00"
+            ref_nro = tmp_path / "ref.nro"
+            ref_nro.write_bytes(nro_bytes)
+            (sims2 / "sims2_m3.nro").write_bytes(nro_bytes)
+            (sims2 / "sims2.ini").write_text("[debug]\nlog = true\ncm_probe = true\n", encoding="utf-8")
+            manifest = [
+                f"{hashlib.sha256((sims2 / 'sims2.ini').read_bytes()).hexdigest()}  sims2.ini",
+                f"{hashlib.sha256(nro_bytes).hexdigest()}  sims2_m3.nro",
+            ]
+            (sims2 / "MANIFEST.sha256").write_text("\n".join(manifest) + "\n", encoding="utf-8")
+
+            # Doc-only commit after build -> must still pass without --expected-sha
+            (repo / "docs" / "note.md").write_text("doc\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "docs"], check=True, capture_output=True)
+            proc_doc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--kit", str(kit), "--ref-nro", str(ref_nro), "--repo-root", str(repo)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc_doc.returncode, 0, proc_doc.stdout + proc_doc.stderr)
+            self.assertIn("BUILD_SHA: OK", proc_doc.stdout)
+
+            # Firmware input commit after build -> must fail with 'NRO velho: rebuild'
+            (repo / "switch" / "a.c").write_text("int a = 2;\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "fw"], check=True, capture_output=True)
+            proc_fw = subprocess.run(
+                [sys.executable, str(SCRIPT), "--kit", str(kit), "--ref-nro", str(ref_nro), "--repo-root", str(repo)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(proc_fw.returncode, 0)
+            self.assertIn("NRO velho: rebuild", proc_fw.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
