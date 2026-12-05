@@ -8,12 +8,12 @@
 #   tools/ncat_chat_inbox.sh drain  <SESSION_NAME>   print messages not yet read (each exactly once)
 #   tools/ncat_chat_inbox.sh hook   <SESSION_NAME|KIND>  start if needed, then drain with a header (for CLI hooks)
 #   tools/ncat_chat_inbox.sh register <SESSION_NAME>  make it the current session of its kind, so `hook <kind>` works
-# State lives in $NCAT_INBOX_DIR (default: ${XDG_RUNTIME_DIR:-/tmp}/ncat-inbox-<uid>), outside the repo.
+# State lives in $NCAT_INBOX_DIR (default: /tmp/ncat-inbox-<uid>, never XDG_RUNTIME_DIR: hooks may run with another environment), outside the repo.
 set -euo pipefail
 
 HOST="${NCAT_CHAT_HOST:-127.0.0.1}"
 PORT="${NCAT_CHAT_PORT:-4444}"
-DIR="${NCAT_INBOX_DIR:-${XDG_RUNTIME_DIR:-/tmp}/ncat-inbox-$(id -u)}"
+DIR="${NCAT_INBOX_DIR:-/tmp/ncat-inbox-$(id -u)}"
 NAME_PATTERN='^[[:alnum:]_-]+$'
 SUFFIX_PATTERN='-[0-9a-f]{4}$'
 RECONNECT_SECONDS=2
