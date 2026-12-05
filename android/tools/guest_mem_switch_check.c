@@ -436,6 +436,34 @@ static void check_rejections(uint8_t *base)
     expect(mapped_count == 0, "rejections change nothing");
 }
 
+/*
+ * Simulate the game allocation pattern up to SIMS2_SWITCH_FIRST_PRESENT
+ * (docs/adr/0004-switch-m3-host-runtime-facts.md:347-349, peak=19 2 MiB chunks;
+ * docs/sot/switch-codememory-options.md:4, registry + EXE 0x120F000 + DLL + pools).
+ */
+static void check_game_allocation_pattern_fits_budget(uint8_t *base)
+{
+    static const struct { size_t offset; size_t bytes; } regions[] = {
+        {0x00100000u, 2u << 20},        /* void_registry_init / low pseudo (1 x 2 MiB) */
+        {0x60000000u, 2u << 20},        /* ijl15.dll (1 x 2 MiB) */
+        {0xA0000000u, EXE_IMAGE_BYTES}, /* Sims2EP9.exe (10 x 2 MiB) */
+        {0x20000000u, 4u << 20},        /* guest heap/pool 1 (2 x 2 MiB) */
+        {0x40000000u, 4u << 20},        /* guest heap/pool 2 (2 x 2 MiB) */
+        {0x80000000u, 4u << 20},        /* guest heap/pool 3 (2 x 2 MiB) */
+        {0xC0000000u, 4u << 20},        /* guest heap/pool 4 (2 x 2 MiB) */
+    };
+    clear_log();
+    for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
+        expect(guest_mem_commit(base + regions[i].offset, regions[i].bytes, GUEST_MEM_RW) == 0,
+               "game allocation region commits within 10-object budget");
+    expect(stats().live_chunks <= SWITCH_CODEMEM_MAX_OBJECTS && stats().live_chunks == 7u && call_count == 7u,
+           "distinct 64 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (10)");
+    for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
+        expect(guest_mem_decommit(base + regions[i].offset, regions[i].bytes) == 0,
+               "decommit game allocation region");
+    expect(stats().live_chunks == 0, "all game allocation chunks released");
+}
+
 static void check_release(uint8_t *base)
 {
     expect(guest_mem_commit(base, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit before release");
@@ -468,6 +496,7 @@ int main(void)
     check_map_file(base);
     check_map_file_bounces(base);
     check_rejections(base);
+    check_game_allocation_pattern_fits_budget(base);
     check_release(base);
     puts("guest_mem_switch checks passed");
     return 0;
