@@ -72,6 +72,12 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   - Chunked backing: 2 MiB code-memory chunks, one kernel handle per chunk, a handle budget derived
     from the pool (768 MiB / 2 MiB = 384), contents kept on re-commit. Decommit and reset return
     memory only at chunk granularity (contract deviation; owner approval APPROVED 2026-12-04, ADR 0004).
+  - The physical-console run failed to commit the 18.99 MiB `Sims2EP9.exe` image. Host reproduction
+    showed that `guest_mem_switch` masked provider errors as `ENOMEM`; it now preserves the errno and
+    sends the raw libnx SVC result plus chunk/budget counters to the marker/file-log sink. The range
+    itself needs 10 chunks, below the configured 384-handle limit, but the old log has no live/free
+    counts; the actual hardware cause remains UNVERIFIED pending a current-NRO console rerun. See
+    [hardware gate results](switch-hardware-gate-results.md).
   - `generated` objects come from the same patched sources as Android (`build_android.override_source()`).
   - sdmc workflow: the owner supplies a directory laid out as `EP9/TSBin/Sims2EP9.exe` and `ijl15.dll`;
     the runner mounts it read-only with `--sdmc` (stat-only validation, never read or printed). The

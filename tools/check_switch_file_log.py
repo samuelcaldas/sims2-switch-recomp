@@ -7,6 +7,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "switch" / "launcher" / "file_log.c"
 INC = REPO / "switch" / "launcher"
+PORT = REPO / "switch" / "platform" / "svc_port_libnx.c"
+
+
+def check_svc_logs_are_mirrored():
+    source = PORT.read_text(encoding="utf-8")
+    start = source.index("static void log_message(")
+    end = source.index("\nstatic int fail_with_log", start)
+    if "svc_port_emit_marker(line);" not in source[start:end]:
+        raise SystemExit("svc_port log messages are not mirrored to the marker/file-log sink")
 
 TEST_HARNESS = r"""
 #include "file_log.h"
@@ -112,6 +121,7 @@ def main():
     if not SRC.is_file():
         print(f"FAIL: missing {SRC}", file=sys.stderr)
         return 1
+    check_svc_logs_are_mirrored()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         harness = tmp_path / "test_file_log.c"
