@@ -172,6 +172,55 @@ def check_log_tee():
     assert runner.is_allowed_log_path(Path("/tmp/switch-m2-x.log")), "log under /tmp rejected"
 
 
+def check_zip_preflight():
+    import switch_emulator_zip as zipcheck
+    import contextlib
+    import io
+    from unittest import mock
+    import run_switch_emulator as runner
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        ini = root / "sims2.ini"
+        ini.write_text("[game]\ndata=zip\n")
+        assert zipcheck.zip_required(root)
+        stderr = io.StringIO()
+        with mock.patch.object(runner, "validate_inputs"), mock.patch.object(runner, "run") as run:
+            with contextlib.redirect_stderr(stderr):
+                assert runner.main(["--nro", "fake", "--keys", "fake", "--timeout", "5", "--sdmc", str(root)]) == 2
+        run.assert_not_called()
+        assert "ZIP" in stderr.getvalue()
+        try:
+            zipcheck.validate_game_zip(root, None)
+        except ValueError as error:
+            assert "ZIP" in str(error)
+        else:
+            raise AssertionError("zip mode without ZIP must fail before the emulator starts")
+        ini.write_text("[game]\ndata=zip\n[debug]\ncm_probe=true\n")
+        assert not zipcheck.zip_required(root)
+        ini.write_text("[game]\ndata=folder\n")
+        assert not zipcheck.zip_required(root)
+        ini.write_text("[game]\ndata=zip\ndata=invalid\n[debug]\ntone=1\ntone=false\n")
+        assert zipcheck.zip_required(root), "invalid duplicates keep the last valid value"
+        ini.write_text("[game]\ndata=zip\n[debug]\ntone=true\n")
+        assert not zipcheck.zip_required(root), "tone probe bypasses ZIP"
+        archive = root / "game.zip"
+        archive.write_bytes(b"fixture")
+        zipcheck.validate_game_zip(root, archive, required=True)
+        archive.unlink()
+        try:
+            zipcheck.validate_game_zip(root, archive)
+        except ValueError as error:
+            assert "ZIP" in str(error)
+        else:
+            raise AssertionError("explicit missing ZIP must fail")
+        try:
+            zipcheck.validate_game_zip(root, None, required=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("explicit override must require ZIP")
+
+
 def make_sdmc(root, name="sdmc"):
     game = root / name / "EP9" / "TSBin"
     game.mkdir(parents=True)
@@ -286,6 +335,7 @@ def main():
     check_soak()
     check_hold_after_marker()
     check_log_tee()
+    check_zip_preflight()
     check_sdmc_command_and_script()
     check_zip_mount()
     check_runner_never_reads_files()

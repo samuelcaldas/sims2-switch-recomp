@@ -49,7 +49,7 @@ argv elements.
 | `build_nro` | `source`, `target`, `output` (under `build/`) | heavy | NRO path, size, sha256, build seconds |
 | `build_generated` | `mode` (`sample`/`all`/`patched`), `jobs` | heavy | object counts, cache hits, seconds, undefined symbols |
 | `build_runtime` | `target` | heavy | compile summary or linked NRO, depending on target |
-| `emulator` | `nro`, `marker`, `timeout`, `soak`, `hold_after_marker`, `sdmc` (alias), `zip` (alias), `log` | emulator | runner exit code, marker found, milestone digest (section 4), heartbeat count, checksum lines |
+| `emulator` | `nro`, `marker`, `timeout`, `soak`, `hold_after_marker`, `require_zip`, `sdmc` (alias), `zip` (alias), `log` | emulator | runner exit code, marker found, milestone digest (section 4), heartbeat count, checksum lines |
 | `docs_check` | none | light | `tools/check_switch_docs.py` result |
 
 Resource classes: `heavy` (default 1 at a time), `emulator` (default 1), `light` (default 4). A heavy job and an
@@ -280,3 +280,5 @@ python3 tools/prepare_worktree.py --main-root /path/to/main --worktree .
 Only `pass` verdicts are stored in the result cache (`tq_execute.is_cacheable`);
 `fail` (including `build-error`) and `not_run` results are never cached so
 environment fixes take effect immediately without `--no-cache`.
+
+ZIP preflight: `[game] data=zip` in the effective `sims2.ini` requires a readable ZIP alias; tone and CodeMemory debug probes are exempt. `require_zip=1` explicitly requires a ZIP. Missing ZIP returns `not_run`, `reason=zip-missing`, before emulator launch; a run that did not start is not a pass. The runner has the equivalent `--require-game-zip` override.

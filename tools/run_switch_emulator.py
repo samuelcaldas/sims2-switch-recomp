@@ -15,6 +15,7 @@ sdmc:/switch/sims2/game.zip and reads it through DIR/game.zmi (tools/build_switc
 game data is never extracted. Stat checks only, as for --sdmc.
 """
 import argparse
+from switch_emulator_zip import validate_game_zip
 import os
 import queue
 import re
@@ -330,6 +331,7 @@ def parse_arguments(argv):
                         help="seconds to capture output after the marker without requiring heartbeats")
     parser.add_argument("--sdmc", type=Path, help="directory with EP9/TSBin game files, mounted read-only")
     parser.add_argument("--zip", type=Path, help="stored game ZIP mounted read-only (needs --sdmc with game.zmi)")
+    parser.add_argument("--require-game-zip", action="store_true", help="require a readable game ZIP regardless of INI mode")
     parser.add_argument("--out", type=Path, help="output directory for run metadata JSON and filtered log")
     parser.add_argument("--input-script", type=Path, help="frame-indexed input.txt to copy into sdmc")
     parser.add_argument("--sdcard-dir", type=Path, default=REPO_ROOT / "build" / "emulator-sdcard",
@@ -354,6 +356,8 @@ def main(argv):
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
         validate_options(arguments.log, arguments.soak, arguments.hold_after_marker)
+        validate_game_zip(arguments.sdmc, arguments.zip, arguments.require_game_zip,
+                          arguments.sdcard_dir, arguments.fresh_sdcard)
         if arguments.sdmc is not None:
             validate_sdmc(arguments.sdmc, REPO_ROOT)
             if is_inside(arguments.sdmc, arguments.keys) or is_inside(arguments.keys, arguments.sdmc):
@@ -362,7 +366,7 @@ def main(argv):
             if arguments.sdmc is None:
                 raise ValueError("--zip needs --sdmc")
             validate_zip(arguments.zip, arguments.sdmc)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)

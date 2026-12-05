@@ -6,7 +6,7 @@ import tq_cache
 import tq_daemon_info
 import tq_kinds
 from tq_context import TOOLS_DIRECTORY
-from tq_errors import InvalidInput
+from tq_errors import InvalidInput, NotRunnable
 from tq_paths import resolve_worktree
 
 EXIT_BY_VERDICT = {"pass": 0, "fail": 1, "not_run": 3}
@@ -30,6 +30,11 @@ def cache_hit(context, kind, arguments, worktree):
     inputs = tq_kinds.cache_inputs(kind, arguments, worktree, context.config)
     versions = tq_cache.load_versions(TOOLS_DIRECTORY)
     key = tq_cache.cache_key(kind, arguments, git, inputs, versions)
+    if kind == "emulator":
+        try:
+            tq_kinds.build_invocation(kind, arguments, worktree, context.config, "cache-preflight")
+        except NotRunnable:
+            return key, None
     return key, (context.store.cache_lookup(key) if tq_kinds.is_cacheable(kind, arguments) else None)
 
 

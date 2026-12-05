@@ -1,8 +1,8 @@
 import os
 from support import TempCase, unittest
-from tq_errors import InvalidInput
+from tq_errors import InvalidInput, NotRunnable
 from tq_paths import resolve_worktree
-from tq_kinds import REGISTRY, normalize_args, build_invocation, wall_limit
+from tq_kinds import REGISTRY, normalize_args, build_invocation, wall_limit, cache_inputs
 from tq_config import Config
 
 
@@ -89,6 +89,33 @@ class KindTest(TempCase):
         (self.base / "evil.nro").write_bytes(b"x")
         with self.assertRaises(InvalidInput):
             normalize_args("emulator", {"nro": str(self.base / "evil.nro")}, self.main, self.config())
+
+    def test_zip_mode_rejected_before_launch_without_archive(self):
+        (self.main / "build").mkdir(exist_ok=True)
+        (self.main / "build" / "a.nro").write_bytes(b"nro")
+        (self.main / "tools" / "run_switch_emulator.py").write_text("--sdmc --zip")
+        (self.base / "sims2.ini").write_text("[game]\ndata=zip\n")
+        args = normalize_args("emulator", {"nro": "build/a.nro", "sdmc": "a"}, self.main, self.config())
+        zip_config = cache_inputs("emulator", args, self.main, self.config())["ini_sha256"]
+        with self.assertRaises(NotRunnable) as failure:
+            build_invocation("emulator", args, self.main, self.config(), "ctx")
+        self.assertEqual(failure.exception.reason, "zip-missing")
+        (self.base / "sims2.ini").write_text("[game]\ndata=zip\n[debug]\ncm_probe=true\n")
+        invocation = build_invocation("emulator", args, self.main, self.config(), "ctx")
+        self.assertNotIn("--zip", invocation.argv)
+        explicit = normalize_args("emulator", {"nro": "build/a.nro", "sdmc": "a", "require_zip": "1"},
+                                  self.main, self.config())
+        with self.assertRaises(NotRunnable) as failure:
+            build_invocation("emulator", explicit, self.main, self.config(), "ctx")
+        self.assertEqual(failure.exception.reason, "zip-missing")
+        (self.base / "sims2.ini").write_text("[game]\ndata=folder\n")
+        self.assertNotEqual(cache_inputs("emulator", args, self.main, self.config())["ini_sha256"], zip_config)
+        missing = normalize_args("emulator", {"nro": "build/a.nro", "sdmc": "a", "zip": "z"},
+                                 self.main, self.config())
+        self.assertEqual(cache_inputs("emulator", missing, self.main, self.config())["zip_stat"], "unavailable")
+        with self.assertRaises(NotRunnable) as failure:
+            build_invocation("emulator", missing, self.main, self.config(), "ctx")
+        self.assertEqual(failure.exception.reason, "zip-missing")
 
     def test_emulator_hold_is_forwarded_and_extends_wall_limit(self):
         (self.main / "build").mkdir(exist_ok=True)

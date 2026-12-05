@@ -1,10 +1,12 @@
 """Job-kind registry: allowlisted kinds, resource classes, schemas and fixed argv builders."""
 import sys
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import tq_kind_args as args
 from tq_errors import InvalidInput, NotRunnable
+from switch_emulator_zip import effective_ini, validate_game_zip, INI_LIMIT
 
 BOOT_MARKER = "SIMS2_SWITCH_BOOT_OK"
 RUNNER_GRACE_SECONDS = 120
@@ -103,6 +105,14 @@ def build_emulator(arguments, worktree, config, job_id):
         raise NotRunnable("nro-missing", "NRO not found: %s" % arguments["nro"])
     if not config.has("keys", arguments["keys"]):
         raise NotRunnable("keys-not-configured", "set keys.default in build/queue/config.json or TQ_KEYS_DIR")
+    sdmc = config.path("sdmc", arguments["sdmc"]) if arguments["sdmc"] else None
+    archive = config.path("zip", arguments["zip"]) if arguments["zip"] else None
+    try:
+        validate_game_zip(sdmc, archive, arguments["require_zip"], Path(worktree) / "build/emulator-sdcard")
+    except ValueError as error:
+        raise NotRunnable("zip-missing", str(error)) from error
+    except OSError as error:
+        raise NotRunnable("ini-unreadable", "não foi possível ler sims2.ini") from error
     log = TEMP_LOG % job_id
     argv = [sys.executable, str(runner), "--nro", str(nro), "--keys", str(config.path("keys", arguments["keys"])),
             "--timeout", str(arguments["timeout"]), "--marker", arguments["marker"], "--log", log]
@@ -110,6 +120,10 @@ def build_emulator(arguments, worktree, config, job_id):
         argv += ["--soak", str(arguments["soak"])]
     if arguments["hold_after_marker"]:
         argv += ["--hold-after-marker", str(arguments["hold_after_marker"])]
+    if arguments["require_zip"]:
+        if not supports(runner, "--require-game-zip"):
+            raise NotRunnable("runner-lacks-require-zip", "runner does not support --require-game-zip")
+        argv += ["--require-game-zip"]
     argv += emulator_options(arguments, config, runner)
     return Invocation(argv, {"emulator_log": log})
 
@@ -140,6 +154,7 @@ REGISTRY = {kind.name: kind for kind in (
         EMULATOR_TIMEOUT, nro=args.ArgSpec(args.relative_under("build")),
         marker=args.ArgSpec(args.name, BOOT_MARKER), soak=args.ArgSpec(args.integer(0, 3600), 0),
         hold_after_marker=args.ArgSpec(args.integer(0, 3600), 0),
+        require_zip=args.ArgSpec(args.boolean, False),
         keys=args.ArgSpec(args.alias("keys"), "default"), sdmc=args.optional(args.alias("sdmc")),
         zip=args.optional(args.alias("zip")), log=args.ArgSpec(args.boolean, True),
         cache=args.ArgSpec(args.boolean, False)), True, build_emulator),
@@ -174,7 +189,18 @@ def cache_inputs(kind_name, arguments, worktree, config):
         from tq_parsers import sha256_of
         inputs["nro_sha256"] = sha256_of(nro)
     if arguments.get("zip"):
-        inputs["zip_stat"] = args.file_stat_text(config.path("zip", arguments["zip"]))
+        try:
+            inputs["zip_stat"] = args.file_stat_text(config.path("zip", arguments["zip"]))
+        except OSError:
+            inputs["zip_stat"] = "unavailable"
+    if kind_name == "emulator" and arguments.get("sdmc"):
+        try:
+            ini = effective_ini(config.path("sdmc", arguments["sdmc"]), Path(worktree) / "build/emulator-sdcard")
+            if ini is not None and ini.is_file() and not ini.is_symlink():
+                with ini.open("rb") as stream:
+                    inputs["ini_sha256"] = hashlib.sha256(stream.read(INI_LIMIT + 1)).hexdigest()
+        except (OSError, ValueError):
+            inputs["ini_sha256"] = "unavailable"
     return inputs
 
 
