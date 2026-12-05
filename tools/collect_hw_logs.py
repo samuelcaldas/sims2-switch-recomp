@@ -53,11 +53,14 @@ def _read_log_lines(out_dir: Path) -> list[str]:
 def _print_summary(all_lines: list[str]) -> None:
     first_match = lambda prefix: next((l for l in all_lines if prefix in l), f"{prefix}: (none)")
     svc_fails = [l for l in all_lines if "SVC_FAIL" in l]
+    cm_probes = [l for l in all_lines if "SIMS2_CM_PROBE_" in l]
     last_marker = next((l for l in reversed(all_lines) if "SIMS2_SWITCH_" in l or "mprotect" in l), "(none)")
     print(f"BUILD:   {first_match('SIMS2_SWITCH_BUILD')}")
     print(f"ENV:     {first_match('SIMS2_SWITCH_ENV')}")
     print(f"MEM:     {first_match('SIMS2_SWITCH_MEM')}")
     print(f"SVC_FAIL({len(svc_fails)}): {svc_fails[0] if svc_fails else '(none)'}")
+    for line in cm_probes:
+        print(f"CM_PROBE: {line}")
     print(f"LAST:    {last_marker}")
 
 

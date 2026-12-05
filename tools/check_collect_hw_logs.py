@@ -50,6 +50,33 @@ class CollectHwLogsTest(unittest.TestCase):
             self.assertIn("SVC_FAIL mprotect ENOMEM", proc.stdout)
             self.assertIn("SIMS2_SWITCH_STOP reason=guest-exit", proc.stdout)
 
+    def test_prints_cm_probe_summary_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sd = tmp_path / "sd"
+            sims2 = sd / "switch" / "sims2"
+            sims2.mkdir(parents=True)
+            (sims2 / "sims2-log.txt").write_text(
+                "SIMS2_SWITCH_BUILD sha=abc dirty=0 built=2026-12-05T00:00:00Z kind=m3\n"
+                "SIMS2_CM_PROBE_2M count=10 result=0xce01\n"
+                "SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01\n"
+                "SIMS2_CM_PROBE_20M size=0x1400000 result=0x0\n"
+                "SIMS2_CM_PROBE_64M size=0x4000000 result=0x0\n"
+                "SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0xce01\n"
+                "SIMS2_CM_PROBE_DONE\n",
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "out" / "hw-run-cm"
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--sd", str(sd), "--out", str(out_dir)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("CM_PROBE:", proc.stdout)
+            self.assertIn("SIMS2_CM_PROBE_2M count=10 result=0xce01", proc.stdout)
+            self.assertIn("SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01", proc.stdout)
+            self.assertIn("SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0xce01", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

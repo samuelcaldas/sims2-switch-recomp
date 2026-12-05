@@ -71,6 +71,17 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
 3. **Expected:** ~2–4 s of a steady 440 Hz tone on speakers/headphones, then clean exit to hbmenu.
 4. **Record in `docs/sot/switch-hardware-gate-results.md`:** whether the tone was audible, approximate duration, any glitches/clicks, and `sims2-log.txt` (`SIMS2_SWITCH_BUILD` / `SIMS2_SWITCH_TONE_DONE`).
 
+## Optional CodeMemory Probe on Console (`[debug] cm_probe = true`)
+1. Edit `sdmc:/switch/sims2/sims2.ini` and ensure `[debug]` has `log = true` and `cm_probe = true` (set `cm_probe = false` afterwards to restore the normal boot path; no `game.zip` required).
+2. Launch `sims2_m3.nro` from hbmenu, record the launch mode (Title Takeover or Applet Mode), and wait for clean exit to hbmenu.
+3. **Where to read the output:** `sdmc:/switch/sims2/sims2-log.txt` (or run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`, which prints every `SIMS2_CM_PROBE_*` line under `CM_PROBE:`).
+4. **How to interpret each line (record raw values; do not infer conclusions before collecting):**
+   - `SIMS2_CM_PROBE_2M count=N result=0x...`: creates up to 32 consecutive 2 MiB `svcCreateCodeMemory` objects (without mapping) and closes them; shows whether a live-object count limit triggers on `svcCreateCodeMemory` alone.
+   - `SIMS2_CM_PROBE_MAP count=N op=<syscall> result=0x...`: creates and maps (`virtmemFindCodeMemory` + `svcControlCodeMemory(MapOwner, Perm_Rw)`) up to 32 consecutive 2 MiB chunks, then unmaps and closes them; `op` identifies which call failed (or `none` if all 32 succeeded).
+   - `SIMS2_CM_PROBE_20M size=0x1400000 result=0x...` and `SIMS2_CM_PROBE_64M size=0x4000000 result=0x...`: single-object `svcCreateCodeMemory` at 20 MiB and 64 MiB; shows whether a single larger object succeeds where multiple 2 MiB objects fail.
+   - `SIMS2_CM_PROBE_PARTIAL op=<syscall> size=0xf000 result=0x...`: single `0xF000`-byte `svcCreateCodeMemory` + `MapOwner` (unmapped and closed); shows whether a non-2 MiB partial chunk fails on its own.
+   - `SIMS2_CM_PROBE_DONE`: all probe phases finished.
+
 ## Collecting Logs After Console Run (`tools/collect_hw_logs.py`)
 After running on the console, mount the SD card and collect logs + NRO SHA-256 into `tmp/switch-hw-logs/hw-run-<timestamp>`:
 ```bash
@@ -98,3 +109,4 @@ Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt
 | `MEM` | `SIMS2_SWITCH_MEM`: process memory total/used and the memory resource limit/current (bytes) read at startup. |
 | `SVC_FAIL` | `SVC_FAIL ...` lines from the memory shim: failing call, errno or raw `result=0x...`, chunk address, live chunks, budget and free chunks. |
 | `TONE` | `SIMS2_SWITCH_TONE_DONE`, printed after the optional `[debug] tone = true` 440 Hz test finishes. |
+| `CM_PROBE` | `SIMS2_CM_PROBE_2M`, `SIMS2_CM_PROBE_MAP`, `SIMS2_CM_PROBE_20M`, `SIMS2_CM_PROBE_64M`, `SIMS2_CM_PROBE_PARTIAL`, `SIMS2_CM_PROBE_DONE` from `[debug] cm_probe = true`. |
