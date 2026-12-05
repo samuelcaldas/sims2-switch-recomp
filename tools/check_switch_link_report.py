@@ -57,17 +57,8 @@ class SwitchLinkReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             map_path = Path(tmp) / "test.map"
             map_path.write_text(FIXTURE_MAP, encoding="utf-8")
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    str(map_path),
-                    "--min-headroom-mib",
-                    "30.0",
-                ],
-                capture_output=True,
-                text=True,
-            )
+            cmd = [sys.executable, str(SCRIPT), str(map_path), "--min-headroom-mib", "30.0"]
+            proc = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
 
 
