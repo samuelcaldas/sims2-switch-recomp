@@ -101,7 +101,7 @@ def save_screenshot(fb_dir: Path, screenshot_path: Path) -> None:
     xwd = fb_dir / "Xvfb_screen0"
     if xwd.is_file():
         screenshot_path.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["convert", str(xwd), str(screenshot_path)], check=False)
+        subprocess.run(["convert", "xwd:" + str(xwd), str(screenshot_path)], check=False)
     shutil.rmtree(fb_dir, ignore_errors=True)
 
 
