@@ -24,7 +24,7 @@ REQUIRED_FLAGS = (
     "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -D__SWITCH__ -DVOID_GUEST_BASE_RUNTIME -O2 "
     "-std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -DRECOMP_TRACE -D_setjmp=setjmp "
     "-D_longjmp=longjmp -fno-strict-aliasing -fwrapv -fvisibility=hidden -ffp-contract=off -fno-math-errno "
-    "-ffunction-sections -Iswitch/compat/include -Iandroid/runtime -Iandroid/host "
+    "-ffunction-sections -Iswitch/compat/include -Iandroid/runtime -Iandroid/host -Iswitch/platform "
     "-I/opt/devkitpro/libnx/include -isystem /opt/devkitpro/portlibs/switch/include").split()
 
 
