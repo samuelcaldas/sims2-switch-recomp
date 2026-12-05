@@ -60,6 +60,7 @@ int main(void)
         }
         if (R_FAILED(prc))
             break;
+        svcSleepThread(85000000);
     }
 
     audoutStopAudioOut();

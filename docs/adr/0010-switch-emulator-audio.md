@@ -76,3 +76,9 @@
   - `00:00:00.170 |I| Configuration LogValueChange: AudioBackend set to: SDL2` (no fallback to `SoundIo`, `OpenAl`, or `Dummy`).
   - `raw_bytes=0 total_samples=0 nonzero_samples=0 nonzero_pct=0.00%`.
 - **Status:** Remains **Proposed** (Ryujinx stopped falling back to `Dummy`, but `parec` captured 0 bytes).
+
+### Diagnostic Run (`switch-emulator-audio-diag`, 3s `probe_audio.nro` `d0285a76...`)
+- **Log saved:** `build/probe_audio_opt1.log` (git-ignored).
+- **Hypothesis 1 (`pactl list short sources` + `parec` before Ryujinx):** Confirmed. Output: `1	ryujinx_null.monitor	module-null-sink.c	s16le 2ch 44100Hz	IDLE`; `parec` captured `raw_bytes=65832` (`total_samples=32916`).
+- **Hypothesis 2 (`pactl list short sink-inputs` during run):** Empty because `/opt/ryujinx/Ryujinx /nro/probe_audio.nro` exited with `Segmentation fault` (running bare `/opt/ryujinx/Ryujinx` without `xvfb-run` / `--root-data-dir` from `tools/run_switch_emulator.py`).
+- **Result:** `nonzero_samples=0 nonzero_pct=0.00%`. Status remains **Proposed**.
