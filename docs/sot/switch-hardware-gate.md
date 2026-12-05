@@ -5,9 +5,9 @@
 
 ## 1. Prerequisites
 
-- A homebrew-capable Nintendo Switch / Switch Lite running Atmosphere CFW (requirement stated in ADR 0001/0003; not independently re-checked).
-- **exFAT-formatted SD card** (the game data zip is ~13 GB; FAT32 caps a file at 4 GiB, a general filesystem fact; the project has not run on hardware).
-- **Title takeover** launch (hold `R` while launching a retail title to enter hbmenu in full application mode, ~3.2 GB RAM; **never** applet mode, which caps memory at ~442 MB) (INFERRED from homebrew practice; no libnx or Atmosphere document was read for this sheet).
+- A homebrew-capable Nintendo Switch / Switch Lite running Atmosphere CFW (requirement stated in ADR 0001/0003; `hipotese, nao medido` — not independently verified on hardware in this repo).
+- **exFAT-formatted SD card** (the game data zip is ~13 GB; FAT32 caps a file at 4 GiB, a general filesystem fact; hardware run `nao medido`).
+- **Launch mode (Title Takeover vs Applet Mode):** `hipotese, nao medido` — holding `R` on a retail title to enter hbmenu (~3.2 GB RAM) vs Applet Mode (~442 MB RAM) is an unverified homebrew-practice hypothesis (no libnx/Atmosphere doc or hardware RAM measurement exists in this repo). Record whichever launch mode is used.
 
 ## 2. SD Card Layout (`sdmc:/switch/sims2/`)
 
@@ -31,7 +31,7 @@ sdmc:/switch/sims2/
 1. Copy the staged `switch/sims2/` folder to `sdmc:/switch/sims2/` on your exFAT SD card.
 2. Copy your private game zip to `sdmc:/switch/sims2/game.zip` and its index to `sdmc:/switch/sims2/game/game.zmi`; place `Sims2EP9.exe` and `ijl15.dll` as `docs/sot/switch.md` (INI startup gate) says.
 3. Review `sdmc:/switch/sims2/sims2.ini` (`edition`, `language`, `data`, per-mode profiles). Unknown sections or keys are ignored and reported once.
-4. Boot Atmosphere, launch hbmenu via **title takeover** (hold `R` on a game), and run `sims2_m3.nro`.
+4. Boot Atmosphere, launch hbmenu (recording whether Title Takeover or Applet Mode was used; memory difference is `hipotese, nao medido`), and run `sims2_m3.nro`.
 5. Read `sdmc:/switch/sims2/sims2-status.txt` (startup validation result). The `SIMS2_SWITCH_*` markers (e.g. `SIMS2_SWITCH_FIRST_PRESENT`) go through `svcOutputDebugString`: on hardware, how to read them is UNVERIFIED (no log directory is verified yet).
 6. Exit cleanly and record the results in `docs/sot/switch-hardware-gate-results.md`.
 
@@ -39,8 +39,8 @@ sdmc:/switch/sims2/
 
 | Symptom | Likely Cause | Action |
 | --- | --- | --- |
-| Immediate OOM / allocation failure | Launched in Applet Mode (~442 MB RAM) | Re-launch via Title Takeover (~3.2 GB RAM; application-mode RAM was observed in the emulator only, ADR 0004). |
-| `svcCreateCodeMemory` failure | Kernel/CFW memory reservation or firmware mismatch | Record firmware + Atmosphere version in results template (INFERRED). |
+| Immediate OOM / allocation failure | Possible insufficient memory (e.g. Applet Mode ~442 MB RAM vs Title Takeover ~3.2 GB RAM: `hipotese, nao medido`; application-mode RAM was observed in emulator only, ADR 0004) | Record launch mode and `SIMS2_SWITCH_MEM`; if launched via Applet Mode, test Title Takeover and compare logs |
+| `svcCreateCodeMemory` failure | Kernel/CFW memory reservation or firmware mismatch (`hipotese, nao medido`) | Record `SVC_FAIL` `result=0x...`, firmware + Atmosphere version in results template |
 | Handle limit / file open error | Missing `game.zmi` or wrong path in `sims2.ini` | Check `game.zip`, `game/game.zmi` and `data = zip` in `sims2.ini`, then `sims2-status.txt` (INFERRED). |
 
 ## 5. Safety & Rollback
@@ -67,7 +67,7 @@ Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `
 
 ## Optional 440 Hz Tone Test on Console (`[debug] tone = true`)
 1. Edit `sdmc:/switch/sims2/sims2.ini` and set `tone = true` under `[debug]` (remember to set it back to `false` afterwards).
-2. Launch `sims2_m3.nro` via Title Takeover (no `game.zip` required for this check).
+2. Launch `sims2_m3.nro` from hbmenu and record the launch mode (Title Takeover or Applet Mode; no `game.zip` required for this check).
 3. **Expected:** ~2–4 s of a steady 440 Hz tone on speakers/headphones, then clean exit to hbmenu.
 4. **Record in `docs/sot/switch-hardware-gate-results.md`:** whether the tone was audible, approximate duration, any glitches/clicks, and `sims2-log.txt` (`SIMS2_SWITCH_BUILD` / `SIMS2_SWITCH_TONE_DONE`).
 

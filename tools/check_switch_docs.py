@@ -78,6 +78,24 @@ def check_doc(path, required, label, check_links=True, forbidden=()):
         assert_links_resolve(path, text)
 
 
+UNVERIFIED_PRESCRIPTION_RE = re.compile(
+    r"(must\s+not\s+be\s+applet|title[- ]takeover(?:\s*\([^)]*\))?\s+only)",
+    re.IGNORECASE,
+)
+
+
+def assert_no_unsourced_mode_prescriptions():
+    sot_dir = ROOT / "docs" / "sot"
+    for md_path in sorted(sot_dir.glob("*.md")):
+        for lineno, line in enumerate(md_path.read_text(encoding="utf-8").splitlines(), 1):
+            if UNVERIFIED_PRESCRIPTION_RE.search(line):
+                lower = line.lower()
+                assert "hipotese" in lower or "hypothesis" in lower, (
+                    "%s:%d prescribes unverified launch/memory mode without 'hipotese'/'hypothesis': %s"
+                    % (md_path.relative_to(ROOT), lineno, line.strip())
+                )
+
+
 def main():
     specs = (
         (README, README_REQUIRED, "README.md", True, ()),
@@ -88,6 +106,7 @@ def main():
     )
     for path, required, label, check_links, forbidden in specs:
         check_doc(path, required, label, check_links, forbidden)
+    assert_no_unsourced_mode_prescriptions()
     print("switch docs OK")
 
 
