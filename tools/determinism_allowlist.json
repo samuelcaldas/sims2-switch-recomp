@@ -76,7 +76,8 @@
   },
   "check_apk_profile.py": {
     "rules": [
-      "os.environ"
+      "os.environ",
+      "non_atomic_write"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
@@ -464,6 +465,18 @@
   "zig_build.py": {
     "rules": [
       "os.environ"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_camera_pan.py": {
+    "rules": [
+      "non_atomic_write"
+    ],
+    "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_camera_surface.py": {
+    "rules": [
+      "non_atomic_write"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   }

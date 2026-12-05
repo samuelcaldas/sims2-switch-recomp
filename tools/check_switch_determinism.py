@@ -22,6 +22,20 @@ class DeterminismLintTest(unittest.TestCase):
                                   capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
 
+    def test_non_atomic_write_in_build_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp) / "tools"
+            tdir.mkdir()
+            (tdir / "writer.py").write_text(
+                'from pathlib import Path\nPath("build/out.txt").write_text("hi")\n',
+                encoding="utf-8",
+            )
+            al = Path(tmp) / "al.json"
+            al.write_text("{}", encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(LINT), "--tools-dir", str(tdir), "--allowlist", str(al)],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+
             al.write_text(json.dumps({"foo.py": {"rules": ["time.time"], "reason": "test"}}), encoding="utf-8")
             proc2 = subprocess.run([sys.executable, str(LINT), "--tools-dir", str(tdir), "--allowlist", str(al)],
                                    capture_output=True, text=True)
@@ -34,6 +48,20 @@ class DeterminismLintTest(unittest.TestCase):
             (tdir / "clean.py").write_text("x = 1\n", encoding="utf-8")
             al = Path(tmp) / "al.json"
             al.write_text(json.dumps({"clean.py": {"rules": ["time.time"], "reason": "stale"}}), encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(LINT), "--tools-dir", str(tdir), "--allowlist", str(al)],
+                                  capture_output=True, text=True)
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_non_atomic_write_in_build_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp) / "tools"
+            tdir.mkdir()
+            (tdir / "writer.py").write_text(
+                'from pathlib import Path\nPath("build/out.txt").write_text("hi")\n',
+                encoding="utf-8",
+            )
+            al = Path(tmp) / "al.json"
+            al.write_text("{}", encoding="utf-8")
             proc = subprocess.run([sys.executable, str(LINT), "--tools-dir", str(tdir), "--allowlist", str(al)],
                                   capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
