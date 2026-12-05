@@ -13,6 +13,7 @@ FROM_RE = re.compile(r"^\s*FROM\s+([^\s]+)", re.IGNORECASE)
 COMPOSE_FILES = (
     REPO / "docker" / "switch" / "emulator" / "compose.yml",
     REPO / "docker" / "switch" / "toolchain" / "compose.yml",
+    REPO / "docker" / "android-verify" / "compose.yml",
 )
 
 
@@ -30,6 +31,13 @@ def main():
             continue
         if "America/Sao_Paulo" not in compose.read_text(encoding="utf-8"):
             errors.append(f"{compose}: missing TZ=America/Sao_Paulo")
+    raw_docker_run = re.compile(r'"docker"[^\n]*"run"')
+    for p in sorted((REPO / "tools").glob("*.py")):
+        if p.name == "check_docker_config.py":
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        if raw_docker_run.search(text) and "compose" not in text:
+            errors.append(f"{p}: uses raw docker run outside compose")
     if errors:
         for e in errors:
             print(f"FAIL: {e}", file=sys.stderr)
