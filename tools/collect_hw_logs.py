@@ -56,7 +56,6 @@ def _print_summary(all_lines: list[str]) -> None:
     cm_probes = [l for l in all_lines if "SIMS2_CM_PROBE_" in l]
     last_marker = next((l for l in reversed(all_lines) if "SIMS2_SWITCH_" in l or "mprotect" in l), "(none)")
     print(f"BUILD:   {first_match('SIMS2_SWITCH_BUILD')}")
-    print(f"ENV:     {first_match('SIMS2_SWITCH_ENV')}")
     print(f"MEM:     {first_match('SIMS2_SWITCH_MEM')}")
     print(f"SVC_FAIL({len(svc_fails)}): {svc_fails[0] if svc_fails else '(none)'}")
     for line in cm_probes:

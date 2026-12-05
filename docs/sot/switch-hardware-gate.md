@@ -123,7 +123,6 @@ Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt
 | Marker | Meaning |
 | --- | --- |
 | `BUILD` | `SIMS2_SWITCH_BUILD`: build SHA, dirty flag, build time (commit date) and kind. |
-| `ENV` | `SIMS2_SWITCH_ENV`: `console`, `emulator-or-blanked` or `unknown` (a heuristic from the console serial prefix, see switch-env-detect.md). |
 | `MEM` | `SIMS2_SWITCH_MEM`: process memory total/used and the memory resource limit/current (bytes) read at startup. |
 | `SVC_FAIL` | `SVC_FAIL ...` lines from the memory shim: failing call, errno or raw `result=0x...`, chunk address, live chunks, budget and free chunks. |
 | `TONE` | `SIMS2_SWITCH_TONE_DONE`, printed after the optional `[debug] tone = true` 440 Hz test finishes. |
