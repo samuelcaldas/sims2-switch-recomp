@@ -249,7 +249,7 @@ def run_link(prefix, image):
     )
     command = prefix + ["-w", "/src/switch", image, "make", "OUTPUT_DIR=/out", "SOURCE_DIR=m3/src",
                         "TARGET=" + LINK_TARGET, "M3_LINK=1", "RUNTIME_OBJECT_DIR=/runtime_obj",
-                        f"APP_CFLAGS={build_defs}",
+                        f"BUILD_ID_CFLAGS={build_defs}",
                         "GEN_OBJECT_DIR=/gen_obj"]
     done = subprocess.run(command, capture_output=True, text=True)
     return "exit %d\n%s%s" % (done.returncode, done.stdout, done.stderr)
