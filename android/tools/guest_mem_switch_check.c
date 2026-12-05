@@ -44,7 +44,7 @@ static char log_lines[LOG_LINES][96];
 static size_t log_line_count;
 
 _Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 8u, "8 pool slots; Atmosphere 1.12.2 SlabCountKCodeMemory=10 leaves 2 spare");
-_Static_assert(SWITCH_CHUNK_BYTES == (256u << 20), "256 MiB chunks: fewer, larger objects");
+_Static_assert(SWITCH_CHUNK_BYTES == (128u << 20), "128 MiB chunks: fewer, larger objects");
 _Static_assert(SWITCH_HANDLE_BUDGET == SWITCH_CODEMEM_MAX_OBJECTS, "budget matches kernel object cap");
 _Static_assert(SWITCH_HANDLE_BUDGET * SWITCH_CHUNK_BYTES == SWITCH_BACKING_POOL_BYTES, "budget derives from the pool");
 
@@ -201,7 +201,7 @@ static void check_console_exe_commit_capacity(uint8_t *base)
     expect(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW) == 0,
            "console EXE range fits within the default backing and handle budgets");
     expect(call_count == 1 && stats().live_chunks == 1,
-           "0x0120F000 fits in 1 256 MiB code-memory chunk");
+           "0x0120F000 fits in 1 128 MiB code-memory chunk");
     expect(guest_mem_decommit(base, EXE_IMAGE_BYTES) == 0, "decommit console EXE range");
     expect(stats().live_chunks == 0, "console EXE decommit releases the chunk handle");
 }
@@ -483,7 +483,7 @@ static void check_game_allocation_pattern_fits_budget(uint8_t *base)
         expect(guest_mem_commit(base + regions[i].offset, regions[i].bytes, GUEST_MEM_RW) == 0,
                "game allocation region commits within 8-object budget");
     expect(stats().live_chunks <= SWITCH_CODEMEM_MAX_OBJECTS && stats().live_chunks == 7u && call_count == 7u,
-           "distinct 256 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (8)");
+           "distinct 128 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (8)");
     for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
         expect(guest_mem_decommit(base + regions[i].offset, regions[i].bytes) == 0,
                "decommit game allocation region");
