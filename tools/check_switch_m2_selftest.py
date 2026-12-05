@@ -25,7 +25,7 @@ def find_compiler():
     sys.exit('no C compiler (cc/clang/gcc) found')
 
 
-def run_test(compiler, test, extra_sources, success_text, directory):
+def compile_test(compiler, test, extra_sources, directory):
     missing = [str(path) for path in (test, SELFTEST, *extra_sources) if not path.is_file()]
     if missing:
         sys.exit('missing files: ' + ', '.join(missing))
@@ -36,6 +36,11 @@ def run_test(compiler, test, extra_sources, success_text, directory):
     built = subprocess.run(command, capture_output=True, text=True)
     if built.returncode != 0:
         sys.exit('compile failed for %s:\n%s' % (test.name, built.stderr.strip()))
+    return binary
+
+
+def run_test(compiler, test, extra_sources, success_text, directory):
+    binary = compile_test(compiler, test, extra_sources, directory)
     ran = subprocess.run([str(binary)], capture_output=True, text=True)
     sys.stdout.write(ran.stdout)
     sys.stderr.write(ran.stderr)
