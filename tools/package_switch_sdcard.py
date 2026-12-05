@@ -133,6 +133,7 @@ def main(argv=None):
             rel = item.relative_to(base).as_posix()
             manifest_lines.append(f"{sha256_file(item)}  {rel}")
     atomic_write_text(base / "MANIFEST.sha256", "\n".join(manifest_lines) + "\n")
+    print(f"rode: python3 tools/check_hw_kit_ready.py --kit {base}")
     return 0
 
 
