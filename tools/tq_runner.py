@@ -96,6 +96,18 @@ def stop_reason(spec, deadline):
     return "timeout" if time.monotonic() > deadline else None
 
 
+def _await_process_exit(process, spec):
+    deadline, reason = time.monotonic() + spec.wall_seconds, ""
+    while process.poll() is None and not reason:
+        reason = stop_reason(spec, deadline) or ""
+        time.sleep(POLL_SECONDS)
+    if reason:
+        terminate_group(process)
+    process.wait()
+    signal_group(process.pid, signal.SIGKILL)  # children that outlived the leader
+    return reason
+
+
 def run_process(spec, on_start):
     """Run `spec`; `on_start(pid)` records the process group id. Reason is '' on a normal exit."""
     sink = LogSink(spec.log_path, spec.max_log_bytes, spec.redactions)
@@ -105,14 +117,7 @@ def run_process(spec, on_start):
     on_start(process.pid)
     reader = threading.Thread(target=pump, args=(process.stdout, sink), daemon=True)
     reader.start()
-    deadline, reason = time.monotonic() + spec.wall_seconds, ""
-    while process.poll() is None and not reason:
-        reason = stop_reason(spec, deadline) or ""
-        time.sleep(POLL_SECONDS)
-    if reason:
-        terminate_group(process)
-    process.wait()
-    signal_group(process.pid, signal.SIGKILL)  # children that outlived the leader
+    reason = _await_process_exit(process, spec)
     reader.join(5)
     process.stdout.close()
     sink.close()
