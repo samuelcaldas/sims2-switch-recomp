@@ -18,6 +18,12 @@ Generated reproducibly via `python3 tools/mem_budget.py` (parses `SWITCH_BACKING
 - **Applet Mode:** `sem fonte` (not measured on hardware in this repo).
 - **Title Takeover:** `sem fonte` (not measured on hardware in this repo).
 
-## Source Answer (`mallinfo().uordblks` vs `svcCreateCodeMemory`)
-- `android/host/iostat.c:98,110`: `host malloc %.0f MB` prints `(double)host.uordblks / mb` from `mallinfo()`.
-- `switch/platform/svc_port_libnx.c:228`: Switch backing pool uses `svcCreateCodeMemory(&handle, source, size)` (kernel code-memory SVC), not a direct `malloc()` tracked by `uordblks` (though if `source` itself comes from `memalign` in newlib heap, `uordblks` could overlap; exact `source` allocator is in `svc_port_libnx.c`).
+## Source Answer (`mallinfo().uordblks` vs the backing pool)
+- `android/host/iostat.c:98,110`: `host malloc N MB` prints `mallinfo().uordblks` (bytes currently allocated through malloc).
+- `switch/platform/svc_port_libnx.c:77`: the Switch backing pool is `backing.block = aligned_alloc(SWITCH_CHUNK_BYTES, chunks * SWITCH_CHUNK_BYTES)`,
+  i.e. a malloc allocation of the whole pool (768 MiB). `svcCreateCodeMemory` (line ~228) then maps 2 MiB slices of that block.
+- Consequence for the reading above: the pool IS part of `uordblks`, so the "already included" reading (910.03 MiB) is the
+  consistent one for the 839 MB seen in `hw-run-20261204-223421`: 839 - 768 leaves about 71 MB for everything else on the host heap.
+  This is derived from the code, not measured separately on hardware (that log was taken with the older NRO).
+- In that console log `guest committed 0`: the very first commit failed, so the failure is not an exhausted pool; `svcCreateCodeMemory` /
+  `svcControlCodeMemory` on the first chunk is the first suspect. The `SVC_FAIL` line of the new NRO is what will show the raw `Result`.
