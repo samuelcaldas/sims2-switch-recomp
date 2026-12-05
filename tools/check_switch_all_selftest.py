@@ -93,6 +93,22 @@ def check_discovery():
     assert nro[0].needs_docker
 
 
+def check_unprepared_worktree_abort(directory):
+    """Unprepared worktree (missing build/ or empty reference/*) must abort early with one message."""
+    raw = directory / "raw_wt"
+    raw.mkdir()
+    reason = aggregate.unprepared_worktree_reason(raw)
+    assert reason and "worktree nao preparado: rode prepare_worktree.py" in reason, reason
+
+    ready = directory / "ready_wt"
+    (ready / "build").mkdir(parents=True)
+    for sub in ("reference/libnx", "reference/dlmalloc", "reference/mojoshader"):
+        d = ready / sub
+        d.mkdir(parents=True)
+        (d / "marker").write_text("ok")
+    assert aggregate.unprepared_worktree_reason(ready) is None
+
+
 def main():
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
@@ -101,6 +117,7 @@ def main():
         check_all_pass(directory)
         check_child_note_surfaced(directory)
         check_guards_without_base(directory)
+        check_unprepared_worktree_abort(directory)
     check_guards_with_base()
     check_discovery()
     print("switch aggregate self-test OK")

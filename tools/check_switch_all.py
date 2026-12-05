@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
+REPO_ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 import switch_toolchain  # noqa: E402
@@ -33,6 +34,22 @@ NO_BASE_NOTE = "identity checks NOT run; not verified (no git merge-base with ma
 SKIP_MARKER = "SKIPPED"
 PASS, FAIL, SKIPPED = "PASS", "FAIL", "SKIPPED"
 TAIL_LINES = 5
+WORKTREE_SUBMODULES = ("reference/libnx", "reference/dlmalloc", "reference/mojoshader")
+UNPREPARED_MSG = "worktree nao preparado: rode prepare_worktree.py"
+
+
+def unprepared_worktree_reason(repo_root=REPO_ROOT):
+    """Return an error message if required worktree dirs/submodules are missing, else None."""
+    missing = []
+    if not (repo_root / "build").is_dir():
+        missing.append("build/")
+    for sub in WORKTREE_SUBMODULES:
+        path = repo_root / sub
+        if not path.is_dir() or not any(path.iterdir()):
+            missing.append(sub)
+    if not missing:
+        return None
+    return "%s (faltando: %s)" % (UNPREPARED_MSG, ", ".join(missing))
 
 
 @dataclass(frozen=True)
@@ -158,6 +175,10 @@ def main(argv):
     group.add_argument("--fast", action="store_true", help="run only fast (non-Docker) checks")
     group.add_argument("--slow", action="store_true", help="run only slow (Docker) checks")
     arguments = parser.parse_args(argv)
+    unprepared = unprepared_worktree_reason()
+    if unprepared:
+        print(unprepared)
+        return 1
     checks = discover_checks(merge_base())
     if arguments.fast:
         checks = filter_checks(checks, "fast")
