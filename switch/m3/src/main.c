@@ -146,23 +146,13 @@ static void probe_single_code_memory(const char *tag, uint8_t *buf, size_t bytes
         svcCloseHandle(handle);
 }
 
-static int maybe_run_debug_cm_probe(void)
+static void probe_two_mib_create_only(uint8_t *buf, size_t max_chunks)
 {
-    struct launcher_config cfg;
-    if (!load_debug_ini(&cfg) || !cfg.cm_probe)
-        return 0;
-    enum { CHUNK_2M = 2u * 1024u * 1024u, MAX_2M_CHUNKS = 32,
-           SIZE_20M = 20u * 1024u * 1024u, SIZE_64M = 64u * 1024u * 1024u };
-    uint8_t *buf = aligned_alloc(0x1000, SIZE_64M);
-    if (!buf) {
-        emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000");
-        return 1;
-    }
-    memset(buf, 0, SIZE_64M);
-    Handle handles[MAX_2M_CHUNKS];
+    enum { CHUNK_2M = 2u * 1024u * 1024u };
+    Handle handles[32];
     size_t created = 0;
     Result last_rc = 0;
-    for (size_t i = 0; i < MAX_2M_CHUNKS; i++) {
+    for (size_t i = 0; i < max_chunks; i++) {
         last_rc = svcCreateCodeMemory(&handles[i], buf + i * CHUNK_2M, CHUNK_2M);
         if (R_FAILED(last_rc))
             break;
@@ -174,8 +164,91 @@ static int maybe_run_debug_cm_probe(void)
     emit_debug_line(line);
     for (size_t i = 0; i < created; i++)
         svcCloseHandle(handles[i]);
+}
+
+static void probe_two_mib_create_and_map(uint8_t *buf, size_t max_chunks)
+{
+    enum { CHUNK_2M = 2u * 1024u * 1024u };
+    Handle handles[32];
+    void *dsts[32];
+    size_t mapped = 0;
+    const char *fail_op = "none";
+    Result last_rc = 0;
+    for (size_t i = 0; i < max_chunks; i++) {
+        last_rc = svcCreateCodeMemory(&handles[i], buf + i * CHUNK_2M, CHUNK_2M);
+        if (R_FAILED(last_rc)) {
+            fail_op = "svcCreateCodeMemory";
+            break;
+        }
+        virtmemLock();
+        dsts[i] = virtmemFindCodeMemory(CHUNK_2M, 0x1000);
+        if (!dsts[i]) {
+            virtmemUnlock();
+            svcCloseHandle(handles[i]);
+            fail_op = "virtmemFindCodeMemory";
+            break;
+        }
+        last_rc = svcControlCodeMemory(handles[i], CodeMapOperation_MapOwner, dsts[i], CHUNK_2M, Perm_Rw);
+        virtmemUnlock();
+        if (R_FAILED(last_rc)) {
+            svcCloseHandle(handles[i]);
+            fail_op = "svcControlCodeMemory";
+            break;
+        }
+        mapped++;
+    }
+    char line[128];
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_MAP count=%zu op=%s result=0x%x",
+             mapped, fail_op, (unsigned)R_VALUE(last_rc));
+    emit_debug_line(line);
+    for (size_t i = 0; i < mapped; i++) {
+        svcControlCodeMemory(handles[i], CodeMapOperation_UnmapOwner, dsts[i], CHUNK_2M, 0);
+        svcCloseHandle(handles[i]);
+    }
+}
+
+static void probe_partial_chunk(uint8_t *buf, size_t bytes)
+{
+    Handle handle = INVALID_HANDLE;
+    Result rc = svcCreateCodeMemory(&handle, buf, bytes);
+    char line[128];
+    if (R_FAILED(rc)) {
+        snprintf(line, sizeof line, "SIMS2_CM_PROBE_PARTIAL op=svcCreateCodeMemory size=0x%zx result=0x%x",
+                 bytes, (unsigned)R_VALUE(rc));
+        emit_debug_line(line);
+        return;
+    }
+    virtmemLock();
+    void *dst = virtmemFindCodeMemory(bytes, 0x1000);
+    Result map_rc = dst ? svcControlCodeMemory(handle, CodeMapOperation_MapOwner, dst, bytes, Perm_Rw) : 0;
+    virtmemUnlock();
+    const char *op = dst ? "svcControlCodeMemory" : "virtmemFindCodeMemory";
+    snprintf(line, sizeof line, "SIMS2_CM_PROBE_PARTIAL op=%s size=0x%zx result=0x%x",
+             op, bytes, (unsigned)R_VALUE(map_rc));
+    emit_debug_line(line);
+    if (dst && R_SUCCEEDED(map_rc))
+        svcControlCodeMemory(handle, CodeMapOperation_UnmapOwner, dst, bytes, 0);
+    svcCloseHandle(handle);
+}
+
+static int maybe_run_debug_cm_probe(void)
+{
+    struct launcher_config cfg;
+    if (!load_debug_ini(&cfg) || !cfg.cm_probe)
+        return 0;
+    enum { MAX_2M_CHUNKS = 32, SIZE_20M = 20u * 1024u * 1024u,
+           SIZE_64M = 64u * 1024u * 1024u, SIZE_PARTIAL = 0xf000u };
+    uint8_t *buf = aligned_alloc(0x1000, SIZE_64M);
+    if (!buf) {
+        emit_debug_line("SIMS2_CM_PROBE alloc_failed size=0x4000000");
+        return 1;
+    }
+    memset(buf, 0, SIZE_64M);
+    probe_two_mib_create_only(buf, MAX_2M_CHUNKS);
+    probe_two_mib_create_and_map(buf, MAX_2M_CHUNKS);
     probe_single_code_memory("SIMS2_CM_PROBE_20M", buf, SIZE_20M);
     probe_single_code_memory("SIMS2_CM_PROBE_64M", buf, SIZE_64M);
+    probe_partial_chunk(buf, SIZE_PARTIAL);
     free(buf);
     emit_debug_line("SIMS2_CM_PROBE_DONE");
     return 1;
