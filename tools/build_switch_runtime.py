@@ -263,7 +263,7 @@ def read_link_map():
 def link(jobs_context, image):
     """Link build/switch/m3/sims2_m3.nro from the existing objects; abort before docker when any is missing."""
 def refresh_stale_objects(jobs_context, image):
-    """Recompile any runtime object whose source+flags+headers hash changed."""
+    """Call sweep() to refresh runtime objects via ObjectBuilder's cache before linking."""
     sweep(os.cpu_count() or 1, jobs_context, image)
 
 
