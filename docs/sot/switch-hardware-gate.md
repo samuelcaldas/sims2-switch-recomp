@@ -107,8 +107,8 @@ Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt
 
 ## 6. Owner Checklist for Next Console Run
 
-0. Verify the staged kit before copying to the SD card: `python3 tools/check_hw_kit_ready.py --kit build/switch-hw-kit/switch/sims2`.
-1. Stage the current kit with `python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out <staging>`.
+0. Verify the staged kit before copying to the SD card: `python3 tools/check_hw_kit_ready.py --kit build/switch-hw-kit/switch/sims2` (validates against the kit's own `MANIFEST.sha256` by default; `build/switch/m3/` is shared across worktree/agent builds and is NOT a reliable reference—pass `--nro <path>` only to compare against an explicit NRO).
+1. Stage the current kit with `python3 tools/package_switch_sdcard.py --nro <explicit_nro_path> --out <staging>`.
 2. Copy `sims2_m3.nro` and `MANIFEST.sha256` from `<staging>/switch/sims2/` to `sdmc:/switch/sims2/` on the exFAT SD card.
 3. Verify the `sims2_m3.nro` SHA-256 on the SD card matches `MANIFEST.sha256`.
 4. Confirm `sdmc:/switch/sims2/sims2.ini` has `[debug] log = true`.

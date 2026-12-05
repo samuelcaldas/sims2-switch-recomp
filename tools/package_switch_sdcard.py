@@ -90,7 +90,8 @@ def stage_game_zip(src, dst, move_zip):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--nro", required=True, type=Path, help="Path to built .nro")
+    parser.add_argument("--nro", required=True, type=Path,
+                        help="Explicit path to built .nro (build/switch/m3/ is shared and may be overwritten)")
     parser.add_argument("--out", required=True, type=Path, help="Staging output directory")
     parser.add_argument("--game-zip", type=Path, default=None, help="Optional private game zip")
     parser.add_argument("--include-private", action="store_true",
