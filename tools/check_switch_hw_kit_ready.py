@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Host unit tests for tools/check_hw_kit_ready.py (TDD)."""
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "tools" / "check_hw_kit_ready.py"
+TEST_SHA = "deadbeef"
+
+
+def _write_valid_kit(tmp_path: Path, ini_body: str = "[debug]\nlog = true\ncm_probe = true\n") -> tuple[Path, Path]:
+    kit = tmp_path / "kit"
+    sims2 = kit / "switch" / "sims2"
+    sims2.mkdir(parents=True)
+    nro_bytes = b"NRO0_STUB\x00SIMS2_SWITCH_BUILD sha=%s\x00" + TEST_SHA.encode("ascii") + b"\x00"
+    ref_nro = tmp_path / "ref_sims2_m3.nro"
+    ref_nro.write_bytes(nro_bytes)
+    (sims2 / "sims2_m3.nro").write_bytes(nro_bytes)
+    (sims2 / "sims2.ini").write_text(ini_body, encoding="utf-8")
+    manifest_lines = ["# game.zip excluded"]
+    for name in ("sims2.ini", "sims2_m3.nro"):
+        digest = hashlib.sha256((sims2 / name).read_bytes()).hexdigest()
+        manifest_lines.append(f"{digest}  {name}")
+    (sims2 / "MANIFEST.sha256").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+    return kit, ref_nro
+
+
+def _run_check(kit: Path, ref_nro: Path, sha: str = TEST_SHA) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--kit", str(kit), "--ref-nro", str(ref_nro), "--expected-sha", sha],
+        capture_output=True, text=True,
+    )
+
+
+class CheckHwKitReadyTest(unittest.TestCase):
+    def test_valid_kit_passes_all_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, ref_nro = _write_valid_kit(Path(tmp))
+            proc = _run_check(kit, ref_nro)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            lines = [line for line in proc.stdout.splitlines() if line.strip()]
+            self.assertEqual(len(lines), 4, proc.stdout)
+            self.assertTrue(all("OK" in line for line in lines), proc.stdout)
+
+    def test_tampered_nro_fails_sha256_and_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, ref_nro = _write_valid_kit(Path(tmp))
+            (kit / "switch" / "sims2" / "sims2_m3.nro").write_bytes(b"TAMPERED")
+            proc = _run_check(kit, ref_nro)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("NRO_SHA256: FALHA", proc.stdout)
+            self.assertIn("MANIFEST: FALHA", proc.stdout)
+
+    def test_tampered_manifest_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, ref_nro = _write_valid_kit(Path(tmp))
+            (kit / "switch" / "sims2" / "MANIFEST.sha256").write_text("0" * 64 + "  sims2.ini\n", encoding="utf-8")
+            proc = _run_check(kit, ref_nro)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("MANIFEST: FALHA", proc.stdout)
+
+    def test_ini_missing_cm_probe_warns_and_missing_log_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, ref_nro = _write_valid_kit(Path(tmp), "[debug]\nlog = true\ncm_probe = false\n")
+            proc = _run_check(kit, ref_nro)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("SIMS2_INI: AVISO", proc.stdout)
+
+            kit2, ref_nro2 = _write_valid_kit(Path(tmp) / "b", "[debug]\nlog = false\n")
+            proc2 = _run_check(kit2, ref_nro2)
+            self.assertNotEqual(proc2.returncode, 0)
+            self.assertIn("SIMS2_INI: FALHA", proc2.stdout)
+
+    def test_wrong_build_sha_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            kit, ref_nro = _write_valid_kit(Path(tmp))
+            proc = _run_check(kit, ref_nro, sha="cafebabe")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("BUILD_SHA: FALHA", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
