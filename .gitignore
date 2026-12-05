@@ -41,6 +41,7 @@
 !/tools/**/*.cpp
 !/tools/**/*.json
 !/tools/*.sh
+!/tools/*.ps1
 # Test queue agent templates (tools/**/*.md is otherwise not published).
 !/tools/tq_templates/*.md
 # Non-markdown test queue templates (Codex agent TOML, Codex skill YAML).
