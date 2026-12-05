@@ -10,7 +10,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_KIT = ROOT / "build" / "switch-hw-kit"
-DEFAULT_REF_NRO = ROOT / "build" / "switch" / "m3" / "sims2_m3.nro"
 FIRMWARE_INPUT_PATHS = ("switch", "android/host", "tools/build_switch_runtime.py", "generated")
 
 
@@ -29,18 +28,40 @@ def resolve_sims2_dir(kit: Path) -> Path:
     return nested if nested.is_dir() else kit
 
 
-def check_nro_sha256(sims2_dir: Path, ref_nro: Path) -> tuple[bool, str]:
-    """Check that staged sims2_m3.nro matches reference NRO SHA-256."""
+def manifest_nro_sha256(sims2_dir: Path) -> str | None:
+    """Return the SHA-256 recorded for sims2_m3.nro in MANIFEST.sha256, or None."""
+    manifest = sims2_dir / "MANIFEST.sha256"
+    if not manifest.is_file():
+        return None
+    for raw in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].strip() == "sims2_m3.nro":
+            return parts[0]
+    return None
+
+
+def check_nro_sha256(sims2_dir: Path, ref_nro: Path | None = None) -> tuple[bool, str]:
+    """Check staged sims2_m3.nro against explicit --nro, or against MANIFEST.sha256 by default."""
     kit_nro = sims2_dir / "sims2_m3.nro"
     if not kit_nro.is_file():
         return False, f"NRO_SHA256: FALHA (ausente: {kit_nro})"
-    if not ref_nro.is_file():
-        return False, f"NRO_SHA256: FALHA (referencia ausente: {ref_nro})"
     kit_sha = sha256_file(kit_nro)
-    ref_sha = sha256_file(ref_nro)
-    if kit_sha != ref_sha:
-        return False, f"NRO_SHA256: FALHA (kit={kit_sha[:12]} != ref={ref_sha[:12]})"
-    return True, f"NRO_SHA256: OK ({kit_sha[:12]})"
+    if ref_nro is not None:
+        if not ref_nro.is_file():
+            return False, f"NRO_SHA256: FALHA (referencia ausente: {ref_nro})"
+        ref_sha = sha256_file(ref_nro)
+        if kit_sha != ref_sha:
+            return False, f"NRO_SHA256: FALHA (kit={kit_sha[:12]} != ref={ref_sha[:12]})"
+        return True, f"NRO_SHA256: OK ({kit_sha[:12]})"
+    manifest_sha = manifest_nro_sha256(sims2_dir)
+    if manifest_sha is None:
+        return False, "NRO_SHA256: FALHA (sims2_m3.nro ausente no MANIFEST.sha256)"
+    if kit_sha != manifest_sha:
+        return False, f"NRO_SHA256: FALHA (kit={kit_sha[:12]} != manifest={manifest_sha[:12]})"
+    return True, f"NRO_SHA256: OK (manifest {kit_sha[:12]})"
 
 
 def check_manifest(sims2_dir: Path) -> tuple[bool, str]:
@@ -150,7 +171,8 @@ def check_build_sha(sims2_dir: Path, expected_sha: str | None = None, repo_root:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", type=Path, default=DEFAULT_KIT, help="Staged kit directory")
-    parser.add_argument("--ref-nro", type=Path, default=DEFAULT_REF_NRO, help="Reference NRO path")
+    parser.add_argument("--nro", "--ref-nro", dest="ref_nro", type=Path, default=None,
+                        help="Optional explicit NRO to compare against (do not rely on shared build/switch/m3)")
     parser.add_argument("--expected-sha", default=None, help="Expected short git SHA in NRO (default: ancestor check)")
     parser.add_argument("--repo-root", type=Path, default=ROOT, help="Git repository root for ancestor/diff checks")
     return parser.parse_args(argv)

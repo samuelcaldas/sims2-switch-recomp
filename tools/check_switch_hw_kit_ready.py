@@ -138,6 +138,28 @@ class CheckHwKitReadyTest(unittest.TestCase):
             self.assertIn("KIT_DRIFT: 2 commit(s) desde", proc_fw.stdout)
             self.assertIn("switch/a.c", proc_fw.stdout)
 
+    def test_default_checks_against_manifest_ignoring_shared_build_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            kit, _ = _write_valid_kit(tmp_path)
+            # Without --nro / --ref-nro, must validate against kit's own MANIFEST.sha256 (even if no build/ exists)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--kit", str(kit), "--expected-sha", TEST_SHA],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("NRO_SHA256: OK", proc.stdout)
+
+            # With explicit --nro pointing to a different binary, must fail NRO_SHA256
+            other_nro = tmp_path / "other.nro"
+            other_nro.write_bytes(b"OTHER_BUILD")
+            proc_bad = subprocess.run(
+                [sys.executable, str(SCRIPT), "--kit", str(kit), "--nro", str(other_nro), "--expected-sha", TEST_SHA],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(proc_bad.returncode, 0)
+            self.assertIn("NRO_SHA256: FALHA", proc_bad.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
