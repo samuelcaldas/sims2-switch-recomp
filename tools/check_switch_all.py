@@ -16,11 +16,16 @@ sys.path.insert(0, str(TOOLS))
 
 import switch_toolchain  # noqa: E402
 
-PATTERNS = ("check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py",
-            "check_tq.py")
+PATTERNS = (
+    "check_switch_*.py", "check_platform_*.py", "check_guest_mem*.py", "check_page_pool.py",
+    "check_tq*.py", "check_determinism.py", "check_docker_config.py", "check_audio_compose.py",
+    "check_m3_tone.py", "check_analyze_pcm.py", "check_ncat_inbox.py",
+    "check_android_verify.py", "check_run_android_verify.py", "check_prepare_worktree.py",
+)
 SELF_NAME = "check_switch_all.py"
 DOCKER_CHECKS = frozenset({
     "check_switch_gles_compile.py", "check_switch_nro.py", "check_switch_swkbd_compile.py",
+    "check_docker_config.py", "check_android_verify.py", "check_audio_compose.py",
 })
 GUARDS_SCRIPT = "check_platform_guards.py"
 BASE_BRANCH = "main"
