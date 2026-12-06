@@ -46,7 +46,7 @@ ZIP_INDEX = "game.zmi"
 SDMC_CONFIG = ("sims2.ini", "input.txt")
 SCRIPT_ZIP = "ln -sfn %s %s/game.zip; " % (ZIP_MOUNT, SDCARD_SIMS2)
 SCRIPT_HEAD = (
-    "set -eu; mkdir -p /tmp/ryu/system; "
+    "set -eu; mkdir -p /tmp/ryu/system; cd /tmp/ryu; "  # Ryujinx logs to the relative path Ryujinx/Logs
     "ln -sfn /keys/prod.keys /tmp/ryu/system/prod.keys; "
     "cp /work/app.nro /tmp/app.nro; "  # Ryujinx opens the NRO read-write
 )
