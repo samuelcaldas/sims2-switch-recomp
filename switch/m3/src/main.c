@@ -428,15 +428,6 @@ static int maybe_run_debug_cm_probe(void)
 }
 
 
-/* The input pump is the only thread switch_game_input_start makes: [debug] thread_profile calls it "input". */
-static bool start_input_thread(const struct launcher_config *config)
-{
-    switch_thread_profile_name_next("input");
-    bool started = switch_game_input_start(config);
-    switch_thread_profile_name_next(NULL);
-    return started;
-}
-
 int main(void)
 {
     static const struct milestone_sink sink = {emit_debug_line};
@@ -497,7 +488,10 @@ int main(void)
     }
     switch_zip_env_prepare(archive, M3_GAME_ZIP_INDEX, emit_debug_line);
     emit_debug_line("SIMS2_SWITCH_LAUNCHER_OK");
-    if (!start_input_thread(&config))
+    switch_thread_profile_name_next("input");   /* the pump is the only thread this call makes */
+    bool input_started = switch_game_input_start(&config);
+    switch_thread_profile_name_next(NULL);
+    if (!input_started)
         return 1;
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);
