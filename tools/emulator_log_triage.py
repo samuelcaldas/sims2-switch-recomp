@@ -24,6 +24,7 @@ KNOWN = (
     ("ENV-TIMEZONE", re.compile(r"TimeZoneBinary system title not found")),
     ("ENV-SDL-AUDIO-INFO", re.compile(r"SDL_GetDefaultAudioInfo failed")),
     ("ENV-STUB", re.compile(r"\bStubbed\.")),
+    ("ENV-HID", re.compile(r"Hid Remap: No matching controllers found")),     # the container has no controller
     ("E3", re.compile(r"shader library .*is missing")),
     ("E4", re.compile(r"0 background program linkers|linker .*failed|need EGL_KHR_surfaceless_context")),
     ("E5", re.compile(r"JIT Cache Region \d+ exhausted")),

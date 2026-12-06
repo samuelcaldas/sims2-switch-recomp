@@ -21,6 +21,7 @@ class ClassifyTest(unittest.TestCase):
             "ENV-TIMEZONE": line("E", "ServiceTime InitializeLocationNameCache:", "TimeZoneBinary system title not found! x"),
             "ENV-SDL-AUDIO-INFO": line("E", "Application .ctor:", 'SDL_GetDefaultAudioInfo failed with error "That operation is not supported"'),
             "ENV-STUB": line("S", "HLE.OsThread.47 ServiceAm", "GetAppletResourceUserId: Stubbed. {a: 1}"),
+            "ENV-HID": line("W", "GUI.WindowThread Hid", "Remap: No matching controllers found. Application requests 'ProController' on 'Player1, Handheld'"),
         }
         for expected, text in cases.items():
             self.assertEqual(triage.classify(text).identifier, expected)
