@@ -25,7 +25,7 @@ KNOWN = (
     ("ENV-SDL-AUDIO-INFO", re.compile(r"SDL_GetDefaultAudioInfo failed")),
     ("ENV-STUB", re.compile(r"\bStubbed\.")),
     ("E3", re.compile(r"shader library .*is missing")),
-    ("E4", re.compile(r"0 background program linkers")),
+    ("E4", re.compile(r"0 background program linkers|linker .*failed|need EGL_KHR_surfaceless_context")),
     ("E5", re.compile(r"JIT Cache Region \d+ exhausted")),
     ("E6", re.compile(r"LoadLibrary\(.*\): no such module")),
     ("E7", re.compile(r"GetInfo\(value: 0x0+\) = InvalidHandle")),

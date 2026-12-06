@@ -76,6 +76,14 @@ static void test_misc(void)
 {
     char value[8] = "junk";
     CHECK(__system_property_get("ro.x", value) == 0 && value[0] == '\0');
+    /* E4: background GL program linkers are off unless the launcher exported S2_ASYNC_LINK=1 */
+    unsetenv("S2_ASYNC_LINK");
+    CHECK(__system_property_get("debug.s2.asynclink", value) == 1 && !strcmp(value, "0"));
+    setenv("S2_ASYNC_LINK", "0", 1);
+    CHECK(__system_property_get("debug.s2.asynclink", value) == 1 && !strcmp(value, "0"));
+    setenv("S2_ASYNC_LINK", "1", 1);
+    CHECK(__system_property_get("debug.s2.asynclink", value) == 0 && value[0] == '\0');   /* unset: the renderer tries */
+    unsetenv("S2_ASYNC_LINK");
     CHECK(prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, 0ul, 0ul, 0ul) == 0);
     ANativeWindow_acquire(NULL);
     ANativeWindow_release(NULL);

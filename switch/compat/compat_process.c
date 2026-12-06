@@ -5,6 +5,8 @@
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
 #include "compat_seams.h"
 #include <dlfcn.h>
 #include <sys/prctl.h>
@@ -85,12 +87,21 @@ long compat_syscall(long number, ...)
     return result;
 }
 
+/* debug.s2.asynclink: the renderer tries background program linkers unless the property says "0". They need a
+ * second EGL context, which no console run has shown to be safe, so Switch keeps them off until the launcher
+ * exports S2_ASYNC_LINK=1 ([debug] async_link = true). Every other property is unset. */
 int __system_property_get(const char *name, char *value)
 {
-    (void)name;
-    if (value)
-        value[0] = '\0';
-    return 0;
+    if (!value)
+        return 0;
+    value[0] = '\0';
+    if (strcmp(name, "debug.s2.asynclink"))
+        return 0;
+    const char *enabled = getenv("S2_ASYNC_LINK");
+    if (enabled && !strcmp(enabled, "1"))
+        return 0;
+    strcpy(value, "0");
+    return 1;
 }
 
 void ANativeWindow_acquire(ANativeWindow *window) { (void)window; }

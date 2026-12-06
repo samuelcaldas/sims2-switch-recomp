@@ -1282,7 +1282,12 @@ static void *linker_main(void *arg)
     char name[16];
     snprintf(name, sizeof name, "s2-link%d", i);
     pthread_setname_np(pthread_self(), name);
+#if VOID_PLATFORM_IS_SWITCH
+    if (!eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]))
+        LOGGL("linker %d: eglMakeCurrent failed (EGL error 0x%04X): its programs will fail", i, eglGetError());
+#else
     eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]);
+#endif
     for (;;) {
         pthread_mutex_lock(&L.lock);
         while (!L.head && !L.stop) pthread_cond_wait(&L.wake, &L.lock);
@@ -1347,14 +1352,31 @@ static int linkers_ready(void)
     long cpus = sysconf(_SC_NPROCESSORS_ONLN);
     int want = cpus >= 8 ? 3 : cpus >= 4 ? 2 : 1;
     const EGLint ctx[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, G.gles_minor, EGL_NONE };
+#if VOID_PLATFORM_IS_SWITCH
+    /* switch-mesa's config is window-only (no pbuffer): the linkers use surfaceless contexts. */
+    const char *egl_extensions = eglQueryString(G.display, EGL_EXTENSIONS);
+    if (!egl_extensions || !strstr(egl_extensions, "EGL_KHR_surfaceless_context")) {
+        LOGGL("background program linkers need EGL_KHR_surfaceless_context, which this EGL lacks: programs link on the render thread");
+        return 0;
+    }
+#else
     const EGLint pb[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
+#endif
     for (int i = 0; i < want && i < LINKERS_MAX; ++i) {
         EGLContext c = eglCreateContext(G.display, G.config, G.context, ctx);
+#if VOID_PLATFORM_IS_SWITCH
+        EGLSurface s = EGL_NO_SURFACE;
+        if (c == EGL_NO_CONTEXT) {
+            LOGGL("linker context %d failed (EGL error 0x%04X)", i, eglGetError());
+            break;
+        }
+#else
         EGLSurface s = c != EGL_NO_CONTEXT ? eglCreatePbufferSurface(G.display, G.config, pb) : EGL_NO_SURFACE;
         if (c == EGL_NO_CONTEXT || s == EGL_NO_SURFACE) {
             if (c != EGL_NO_CONTEXT) eglDestroyContext(G.display, c);
             break;
         }
+#endif
         L.context[i] = c;
         L.surface[i] = s;
         if (pthread_create(&L.thread[i], NULL, linker_main, (void *)(intptr_t)i)) {
