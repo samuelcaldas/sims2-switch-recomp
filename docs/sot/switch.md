@@ -12,6 +12,10 @@ OWNER**. Nothing here claims gameplay, performance or compatibility. Design inte
 in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 
 ## Architecture summary
+- **Cores and threads (requirement)**: the console gives an application 3 cores; the guest runs one thread
+  at a time under the machine lock, so every other duty (render, file write-back, input, linking) must run
+  on host threads, and no host thread may wait on the guest thread from the guest thread. Using every core
+  efficiently is a standing owner requirement: [switch-cpu-cores.md](switch-cpu-cores.md), ADR 0011.
 - **Platform macros** (`android/host/platform.h`): exactly one of `__ANDROID__`, `__SWITCH__`,
   `VOID_DESKTOP_TEST` must be defined (none or several is a compile error). It exposes
   `VOID_PLATFORM_IS_ANDROID`, `VOID_PLATFORM_IS_SWITCH`, `VOID_PLATFORM_IS_DESKTOP`; `host.h`
@@ -319,7 +323,12 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   `android/` files M3 touched; Android NDK identity: NOT RUN (no NDK here), never a pass.
 - M3 spike, not playable: in the emulator the game presents its first frame through the Switch GLES
   renderer (three runs, EMULATOR-ONLY); frame content, audio, input, gameplay, performance and
-  compatibility are not claimed, and nothing is claimed for hardware.
+  compatibility are not claimed. On the console the owner's 2026-12-06 runs reached the neighbourhood
+  selection screen without an Atmosphere fatal screen, but no control worked there and nothing past
+  that screen is known ([switch-hw-run-20261206.md](switch-hw-run-20261206.md)); the hardware verdict is the owner's.
+- Input on the console: the touch recogniser ran inside `d3d_present` on the game thread and waited for
+  itself (`[touch-query] zero ... ms=500 done=0`); the fix (input pump thread, pad pointer in handheld)
+  is merged in `main` (`a240372`), UNVERIFIED on the console; USB mouse and keyboard are not done yet.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
@@ -349,8 +358,7 @@ The Switch PCM mixer passes the host check. The audout probe returned 4,096 fram
 
 ## Runtime input spike
 
-The input session reads one libnx HID snapshot from the guest game thread on every
-present, selects the active handheld/docked profile, and routes events through the
+The input session reads one libnx HID snapshot on every tick (see the input pump thread below), selects the active handheld/docked profile, and routes events through the
 JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
 = true`, `input.txt` replays frame-indexed input through the same session; bounded
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
@@ -361,6 +369,12 @@ input reaching the real game remains subject to the emulator gate below.
 The real-game emulator gate is **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md).
 The keyboard probe uses scripted text from `input.txt` to finish headlessly. Real
 swkbd applet completion on real hardware remains UNVERIFIED (`nao medido`). [Input integration and fixture format](switch-java-port-map.md#runtime-input-probe-and-replay).
+
+### USB mouse and keyboard
+
+The pump thread also reads a USB mouse and keyboard on every live tick (not while a scripted replay is still playing; live input starts after `SIMS2_SWITCH_INPUT_SCRIPT done`), in handheld and docked mode: `switch/app/desktop_input.{h,c}` ports `android/app/src/org/sims2/port/DesktopInput.java` as a pure module, `hid_libnx.c` reads `hidGetMouseStates` and `hidGetKeyboardStates` (initialised on the first read), `hid_snapshot.c` turns the raw read into one frame, and `input_bridge_desktop.c` sends it to the runtime with the guards of `nativeMouseMove` (relative), `nativeMouseButton`, `nativeMouseWheel` and `nativeKey`. Buttons are left, right, middle; a press first releases a finger gesture that owns the cursor. Keys map USB HID usage ids to the Windows virtual keys of `DesktopInput.virtualKey()` (letters, digits, F1 to F12, editing and arrow keys, punctuation, the side-specific Shift, Ctrl and Alt); typed characters come from the runtime. The first use of each device writes `SIMS2_SWITCH_INPUT first=mouse` or `first=keyboard` to the file log.
+
+Evidence: host-tested only (`python3 tools/check_switch_host_layer.py`: `desktop_input`, `hid_snapshot`, `desktop_session` probes with synthetic frames) and compile-checked in the queue (`build_runtime` link). **NOT RUN** in the emulator or on a console and no USB device was available: whether `hidInitializeMouse` and `hidInitializeKeyboard` succeed on a console (libnx aborts the program if they fail), whether a real mouse sets the `IsConnected` attribute, and every item below are UNVERIFIED. INFERRED, not documented in the pinned libnx: mouse deltas are `+x` right and `+y` down; the vertical wheel is `wheel_delta_y` (`wheel_delta_x` is ignored) and one wheel unit is one detent (sent as 120 units, positive away from the user); samples carry consecutive sampling numbers, so the deltas of every sample since the previous tick are summed and a sample read twice counts once; a readable keyboard state means a keyboard is connected (`HidKeyboardState` has no connected bit); a modifier that is in the modifier mask but missing from the key set is sent as its left key; sensitivity is `DESKTOP_MOUSE_SENSITIVITY` (1.0, tunable). Known interaction: the pad keeps its own pointer, so a stick push or an A/X click moves the cursor to the pad's last position, not to where the mouse left it. Not ported from the Java: absolute pointer positions and hover, the pen, and the implicit-left-click and castaway world-tap paths of `DesktopInput.pointer`.
 
 ## INI startup gate
 

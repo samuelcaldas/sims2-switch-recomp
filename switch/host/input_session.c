@@ -13,6 +13,7 @@ void input_session_init(struct input_session *session, const struct runtime_inpu
     touch_recognizer_init(&session->recognizer, &config, world, input_bridge_touch_sink(&session->bridge));
     pad_mapper_init(&session->mapper, input_bridge_pad_sink(&session->bridge));
     input_bridge_attach_recognizer(&session->bridge, &session->recognizer);
+    desktop_input_init(&session->desktop, input_bridge_desktop_sink(&session->bridge), DESKTOP_MOUSE_SENSITIVITY);
 }
 
 static void apply_mode(struct input_session *session, enum input_mode mode)
@@ -38,4 +39,14 @@ enum input_frame_status input_session_update(struct input_session *session, cons
     else
         touch_recognizer_tick(&session->recognizer, frame->timestamp_ms);
     return pad_mapper_update(&session->mapper, frame);
+}
+
+unsigned input_session_update_desktop(struct input_session *session, const struct desktop_frame *frame)
+{
+    return desktop_input_update(&session->desktop, frame);
+}
+
+unsigned input_session_release_desktop(struct input_session *session)
+{
+    return desktop_input_release(&session->desktop);
 }

@@ -11,6 +11,7 @@ import switch_host_check as host  # noqa: E402
 FORBIDDEN_IN_PURE = ("libnx.h", "switch.h", "jni.h", "android/")
 PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
                 "platform_posix.c", "hid_snapshot.c", "view_fit.c", "input_bridge.c", "input_pump.c",
+                "input_bridge_desktop.c", "desktop_feed.c", "input_session.c",
                 "thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                 "thread_profile_format.c")
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
@@ -25,11 +26,16 @@ def main():
                     "neighborhood_resolve.c"],
                    ["sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
                     "platform_posix.c"])
+    host.run_probe("desktop_input", "desktop_input_check.c", ["desktop_input.c", "desktop_keys.c"])
     host.run_probe("hid_snapshot", "hid_snapshot_check.c", ["input_frame.c"], ["hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_bridge", "input_bridge_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"])
     host.run_probe("app_layer_scenarios", "app_layer_scenarios_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"], ["switch/app_probe/src/scenarios.c"])
+    host.run_probe("desktop_session", "desktop_session_check.c",
+                   ["desktop_input.c", "desktop_keys.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
+                   ["input_session.c", "input_bridge.c", "input_bridge_desktop.c", "desktop_feed.c",
+                    "hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])
     host.run_probe("thread_profile", "thread_profile_check.c", [],
                    ["thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
@@ -49,11 +55,29 @@ def syntax_check_runtime_binding():
         sys.exit("runtime_input_port_host.c does not match the runtime headers:\n" + result.stderr)
 
 
+DESKTOP_WIRING = (
+    ("switch/Makefile", ("host/desktop_feed.c", "host/input_bridge_desktop.c")),
+    ("switch/host/hid_libnx.c", ("hidInitializeMouse", "hidInitializeKeyboard", "hidGetMouseStates",
+                                 "hidGetKeyboardStates", "hid_libnx_read_desktop")),
+    ("switch/host/game_input.c", ("hid_libnx_read_desktop", "desktop_feed_tick(", "input_session_release_desktop(")),
+)
+
+
+def require_desktop_wiring():
+    """The USB mouse and keyboard path is libnx-only code the host probes cannot run: pin its wiring."""
+    for relative, words in DESKTOP_WIRING:
+        text = (host.ROOT / relative).read_text(encoding="utf-8")
+        absent = [word for word in words if word not in text]
+        if absent:
+            sys.exit("%s lacks the desktop input wiring: %s" % (relative, ", ".join(absent)))
+
+
 def require_build_wiring():
     makefile = (host.ROOT / "switch/Makefile").read_text()
     app_mk = (host.ROOT / "switch/app.mk").read_text()
     if "include app.mk" not in makefile or "$(wildcard app/*.c)" not in app_mk:
         sys.exit("switch/Makefile must include app.mk, which must build switch/app")
+    require_desktop_wiring()
 
 
 if __name__ == "__main__":
