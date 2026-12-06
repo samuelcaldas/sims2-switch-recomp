@@ -339,8 +339,7 @@ The Switch PCM mixer passes the host check. The audout probe returned 4,096 fram
 
 ## Runtime input spike
 
-The input session reads one libnx HID snapshot from the guest game thread on every
-present, selects the active handheld/docked profile, and routes events through the
+The input session reads one libnx HID snapshot on every tick (see the input pump thread below), selects the active handheld/docked profile, and routes events through the
 JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
 = true`, `input.txt` replays frame-indexed input through the same session; bounded
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
