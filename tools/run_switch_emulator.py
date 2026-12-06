@@ -78,10 +78,39 @@ GIT_IGNORED = 0
 GIT_NOT_IGNORED = 1
 
 
-def emulator_script(with_sdmc: bool, with_zip: bool = False, with_sdcard_dir: bool = False) -> str:
+def emulator_script(with_sdmc: bool, with_zip: bool = False, with_sdcard_dir: bool = False, fbdir: str | None = None) -> str:
     """Shell script run in the container; with sdmc it prepares the emulated SD card folders first."""
     sd_link = "mkdir -p /tmp/ryu; ln -sfn /sdcard-host /tmp/ryu/sdcard; " if with_sdcard_dir else ""
-    return SCRIPT_HEAD + sd_link + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + SCRIPT_TAIL
+    fb_setup = ("mkdir -p %s; " % fbdir) if fbdir else ""
+    xvfb = "Xvfb :99 -screen 0 1280x720x24%s >/dev/null 2>&1 & sleep 1; " % ((" -fbdir " + fbdir) if fbdir else "")
+    ryu = "DISPLAY=:99 Ryujinx --root-data-dir /tmp/ryu --memory-manager-mode SoftwarePageTable --graphics-backend OpenGl /tmp/app.nro"
+    return SCRIPT_HEAD + sd_link + ((SCRIPT_SDMC + SCRIPT_CONFIG) if with_sdmc else "") + (SCRIPT_ZIP if with_zip else "") + fb_setup + xvfb + ryu
+
+
+def validate_screenshot(path: Path, repo_root: Path) -> None:
+    """Raise ValueError unless screenshot path resolves inside repo_root/.playwright-mcp."""
+    allowed = (repo_root / ".playwright-mcp").resolve()
+    resolved = path.resolve()
+    if allowed not in resolved.parents:
+        raise ValueError("--screenshot must be inside %s: %s" % (allowed, path))
+
+
+def convert_screenshot(fb_dir: Path, screenshot_path: Path) -> bool:
+    """Convert Xvfb_screen0 (XWD) to PNG at screenshot_path if present; return True if converted."""
+    xwd = fb_dir / "Xvfb_screen0"
+    if not xwd.is_file():
+        return False
+    screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["convert", "xwd:" + str(xwd), str(screenshot_path)], check=False)
+    return True
+
+
+def save_screenshot(fb_dir: Path, screenshot_path: Path, capture: bool = True) -> None:
+    """Optionally convert Xvfb_screen0 (XWD) to PNG at screenshot_path, then clean fb_dir."""
+    import shutil
+    if capture:
+        convert_screenshot(fb_dir, screenshot_path)
+    shutil.rmtree(fb_dir, ignore_errors=True)
 
 
 def is_git_ignored(path: Path, repo_root: Path) -> bool:
@@ -198,19 +227,22 @@ class ThreadLineSource:
         self.thread.join(JOIN_SECONDS)
 
 
-def wait_for_marker(source, timeout, marker, clock):
+def wait_for_marker(source, timeout, marker, clock, on_line=None):
     """Return None once the marker line is read, else EXIT_NO_MARKER or EXIT_TIMEOUT."""
     deadline = clock() + timeout
     while clock() < deadline:
         line = source.next_line(min(POLL_SECONDS, deadline - clock()))
         if line is EOF:
             return EXIT_NO_MARKER
-        if line is not TIMEOUT and marker in line:
-            return None
+        if line is not TIMEOUT:
+            if on_line is not None:
+                on_line(line)
+            if marker in line:
+                return None
     return EXIT_TIMEOUT
 
 
-def soak_lines(source, soak, clock):
+def soak_lines(source, soak, clock, on_line=None):
     """Collect lines for soak seconds; return None when the stream ended early."""
     deadline = clock() + soak
     collected = []
@@ -219,12 +251,14 @@ def soak_lines(source, soak, clock):
         if line is EOF:
             return None
         if line is not TIMEOUT:
+            if on_line is not None:
+                on_line(line)
             collected.append(line)
     return collected
 
 
-def judge_soak(source, soak, clock):
-    collected = soak_lines(source, soak, clock)
+def judge_soak(source, soak, clock, on_line=None):
+    collected = soak_lines(source, soak, clock, on_line=on_line)
     if collected is None:
         return EXIT_NO_MARKER
     if count_heartbeats(collected) < int(SOAK_PASS_RATIO * soak):
@@ -232,29 +266,31 @@ def judge_soak(source, soak, clock):
     return EXIT_OK
 
 
-def hold_lines(source, seconds, clock):
+def hold_lines(source, seconds, clock, on_line=None):
     deadline = clock() + seconds
     while clock() < deadline:
         line = source.next_line(min(POLL_SECONDS, deadline - clock()))
         if line is EOF:
             return EXIT_NO_MARKER
         if line is not TIMEOUT:
+            if on_line is not None:
+                on_line(line)
             print(line, end="", flush=True)
     return EXIT_OK
 
 
-def watch(source, timeout, marker, clock=time.monotonic, soak=0, hold_after_marker=0):
+def watch(source, timeout, marker, clock=time.monotonic, soak=0, hold_after_marker=0, on_line=None):
     """Return the exit code: marker (then optional soak), emulator exit, or timeout."""
-    failure = wait_for_marker(source, timeout, marker, clock)
+    failure = wait_for_marker(source, timeout, marker, clock, on_line=on_line)
     if failure is not None:
         return failure
     if hold_after_marker:
-        failure = hold_lines(source, hold_after_marker, clock)
+        failure = hold_lines(source, hold_after_marker, clock, on_line=on_line)
         if failure != EXIT_OK:
             return failure
     if soak <= 0:
         return EXIT_OK
-    return judge_soak(source, soak, clock)
+    return judge_soak(source, soak, clock, on_line=on_line)
 
 
 def dump_sdmc_from_host(sdcard_dir, log=None):
@@ -291,7 +327,7 @@ def clear_stale_sdcard_artifacts(sims2_dir: Path) -> None:
             target.unlink()
 
 
-def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0):
+def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0, screenshot=None, screenshot_frame=0):
     if not Path(nro).is_file():
         raise ValueError("NRO must be an existing regular file: %s" % nro)
     if sdcard_dir is not None:
@@ -309,21 +345,34 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]
     cmd = docker_command(context, image, name, nro, keys, sdmc, archive)
+    fbdir = "/sdcard-host/.fb" if (screenshot is not None and sdcard_dir is not None) else None
     if sdcard_dir is not None:
         idx = cmd.index("--rm") + 1
         cmd[idx:idx] = ["-v", f"{sdcard_dir.resolve()}:/sdcard-host:rw"]
-        cmd[-1] = emulator_script(sdmc is not None, archive is not None, with_sdcard_dir=True)
+        cmd[-1] = emulator_script(sdmc is not None, archive is not None, with_sdcard_dir=True, fbdir=fbdir)
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = open(log_path, "w") if log_path else None
     source = ThreadLineSource(process.stdout, log)
+    captured = [False]
+    on_line = None
+    if screenshot is not None and sdcard_dir is not None and screenshot_frame > 0:
+        target = "SIMS2_SWITCH_FIRST_PRESENT frame=1" if screenshot_frame == 1 else f"SIMS2_SWITCH_PRESENT frame={screenshot_frame}"
+
+        def on_line(line):
+            if not captured[0] and target in line:
+                if convert_screenshot(sdcard_dir / ".fb", Path(screenshot)):
+                    captured[0] = True
+
     try:
-        return watch(source, timeout, marker, soak=soak, hold_after_marker=hold_after_marker)
+        return watch(source, timeout, marker, soak=soak, hold_after_marker=hold_after_marker, on_line=on_line)
     finally:
         subprocess.run(["docker", "--context", context, "kill", name], capture_output=True)
         process.wait()
         source.close()
         if sdcard_dir is not None:
             dump_sdmc_from_host(sdcard_dir, log=log)
+        if screenshot is not None and sdcard_dir is not None:
+            save_screenshot(sdcard_dir / ".fb", Path(screenshot), capture=(screenshot_frame == 0 and not captured[0]))
         if log is not None:
             log.close()
 
@@ -349,15 +398,21 @@ def parse_arguments(argv):
                         help="git-ignored host directory mounted rw at /tmp/ryu/sdcard")
     parser.add_argument("--fresh-sdcard", action="store_true",
                         help="wipe --sdcard-dir before starting")
+    parser.add_argument("--screenshot", type=Path,
+                        help="save Xvfb framebuffer PNG under .playwright-mcp/")
+    parser.add_argument("--screenshot-frame", type=int, default=0,
+                        help="capture screenshot once when SIMS2_SWITCH_PRESENT frame=N is seen (0 = at exit)")
     return parser.parse_args(argv)
 
 
-def validate_options(log, soak, hold_after_marker=0):
-    """Raise ValueError for a log outside /tmp or a negative soak."""
+def validate_options(log, soak, hold_after_marker=0, screenshot_frame=0):
+    """Raise ValueError for a log outside /tmp or a negative soak/hold/screenshot_frame."""
     if soak < 0:
         raise ValueError("soak must not be negative, got %d" % soak)
     if hold_after_marker < 0:
         raise ValueError("hold-after-marker must not be negative, got %d" % hold_after_marker)
+    if screenshot_frame < 0:
+        raise ValueError("screenshot-frame must not be negative, got %d" % screenshot_frame)
     if log is not None and not is_allowed_log_path(log):
         raise ValueError("log must be under %s: %s" % (LOG_ROOT, log))
 
@@ -366,7 +421,7 @@ def main(argv):
     arguments = parse_arguments(argv)
     try:
         validate_inputs(arguments.nro, arguments.keys, arguments.timeout)
-        validate_options(arguments.log, arguments.soak, arguments.hold_after_marker)
+        validate_options(arguments.log, arguments.soak, arguments.hold_after_marker, arguments.screenshot_frame)
         validate_game_zip(arguments.sdmc, arguments.zip, arguments.require_game_zip,
                           arguments.sdcard_dir, arguments.fresh_sdcard)
         if arguments.sdmc is not None:
@@ -377,14 +432,18 @@ def main(argv):
             if arguments.sdmc is None:
                 raise ValueError("--zip needs --sdmc")
             validate_zip(arguments.zip, arguments.sdmc)
+        if arguments.screenshot is not None:
+            validate_screenshot(arguments.screenshot, REPO_ROOT)
     except (ValueError, OSError) as error:
         print("invalid input: %s" % error, file=sys.stderr)
         return EXIT_INVALID_INPUT
     context = os.environ.get("SIMS2_DOCKER_CONTEXT", DEFAULT_CONTEXT)
+    need_sdcard = arguments.sdmc is not None or arguments.screenshot is not None
     code = run(context, arguments.image, arguments.nro, arguments.keys, arguments.timeout,
                arguments.marker, arguments.log, arguments.soak, arguments.sdmc, arguments.zip,
-               sdcard_dir=arguments.sdcard_dir if arguments.sdmc is not None else None,
-               fresh_sdcard=arguments.fresh_sdcard, hold_after_marker=arguments.hold_after_marker)
+               sdcard_dir=arguments.sdcard_dir if need_sdcard else None,
+               fresh_sdcard=arguments.fresh_sdcard, hold_after_marker=arguments.hold_after_marker,
+               screenshot=arguments.screenshot, screenshot_frame=arguments.screenshot_frame)
     print({EXIT_OK: "marker found", EXIT_TIMEOUT: "timeout",
            EXIT_NO_MARKER: "emulator exited without marker or soak failed"}[code])
     return code

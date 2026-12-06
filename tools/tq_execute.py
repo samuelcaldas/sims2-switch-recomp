@@ -113,6 +113,12 @@ def _execute_invocation(context, job, invocation, result, start_ts):
         remove_temporaries(invocation)
     if run.truncated:
         outcome.summary["log_truncated"] = True
+    shot = invocation.extra.get("screenshot")
+    if shot:
+        shot_path = Path(shot)
+        if shot_path.is_file():
+            outcome.summary["screenshot"] = str(shot_path)
+            outcome.summary["screenshot_bytes"] = shot_path.stat().st_size
     return outcome
 
 

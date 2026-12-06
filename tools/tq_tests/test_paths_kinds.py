@@ -130,6 +130,21 @@ class KindTest(TempCase):
         self.assertEqual(invocation.argv[invocation.argv.index("--hold-after-marker") + 1], "30")
         self.assertEqual(wall_limit("emulator", args), wall_limit("emulator", normal) + 30)
 
+    def test_emulator_screenshot_and_screenshot_frame_forwarded(self):
+        (self.main / "build").mkdir(exist_ok=True)
+        (self.main / "build" / "a.nro").write_bytes(b"nro")
+        tools = self.main / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / "run_switch_emulator.py").write_text("--screenshot --screenshot-frame")
+        args = normalize_args("emulator", {
+            "nro": "build/a.nro", "screenshot": "1", "screenshot_frame": "600",
+        }, self.main, self.config())
+        invocation = build_invocation("emulator", args, self.main, self.config(), "job1")
+        self.assertIn("--screenshot", invocation.argv)
+        self.assertIn("--screenshot-frame", invocation.argv)
+        self.assertIn("600", invocation.argv)
+        self.assertIn("screenshot", invocation.extra)
+
     def test_bad_integer_and_bool(self):
         with self.assertRaises(InvalidInput):
             normalize_args("build_generated", {"jobs": "zero"}, self.main, self.config())
