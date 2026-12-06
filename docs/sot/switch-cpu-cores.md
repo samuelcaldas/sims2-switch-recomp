@@ -92,6 +92,11 @@ call the runtime the way the Android Java UI thread does, never from the guest t
   and it does not print `svcGetCurrentProcessorNumber` (the per-core tick counts over a window replace that one-instant
   sample); a thread made straight with `threadCreate` (other than `game`) is a blind spot; a routine that ends with
   `pthread_exit` keeps its slot until its handle is closed. The tick unit being the 19.2 MHz system tick is INFERRED.
+  **The core split is probably empty on the console:** Ryujinx returns 0 for a core sub id (job `20261206-154722-ea0656`,
+  EMULATOR-ONLY: every thread showed `other` only), and mesosphere's `KThread::GetCpuTime(core)` returns 0 because only debug
+  kernels track per-core ticks (VERIFIED-SRC in the Atmosphere sources under `tmp/atmosphere-research`; the retail kernel
+  matching it is INFERRED). So on the console R1 is expected to give each thread's CPU share (`other N%`, from
+  `TickCountInfo_Total`) and **not** the core it ran on; R1 therefore does not answer open question 1 by itself.
   See `docs/sot/switch.md` (`[debug] thread_profile`), `switch/host/thread_profile.h` and
   `python3 tools/check_switch_thread_profile.py`. The run that answers open question 1 is still to be made.
 - **R2, baseline.** One console run of at least 60 s on the neighbourhood screen and one in a lot, with R1 on, recorded
@@ -116,7 +121,9 @@ call the runtime the way the Android Java UI thread does, never from the guest t
 
 ## Open questions
 
-1. Do threads created on core `-2` migrate between cores 0 to 2, or does each stay on one? (R1)
+1. Do threads created on core `-2` migrate between cores 0 to 2, or does each stay on one? (R1's per-core counters are
+   expected to read 0 on the retail kernel, see R1; `svcGetCurrentProcessorNumber()` answers only for the thread that
+   calls it, so a thread has to sample its own core at its own wake-ups. Not done.)
 2. What fraction of the game thread's time is the machine lock rather than guest code? (`machine wait` fields exist in
    `[s2r-frame]`; they need the same console baseline.)
 3. Does running the render thread on a core other than the game thread's change the frame time? (A/B with

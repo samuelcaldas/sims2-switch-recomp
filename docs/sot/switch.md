@@ -131,8 +131,12 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   are many) with each thread's name, the cores it ran on and its share of one core, for example
   `[thread-profile] 2.0 s | game: core0 61% core1 3% | t+0x1234#3: core1 38% | idle 5`; threads under 1% are only
   counted. It reads `svcGetInfo(InfoType_ThreadTickCount)` (firmware 13.0.0+, the deprecated id before that) for every
-  thread, per core and in total, against `armGetSystemTick`; `other 12%` is what the total counted beyond the cores
-  (a platform that cannot split by core shows only `other`, which is what the Ryujinx emulator is expected to do). The first `[thread-profile] start | ...` line gives the thread count, the info id
+  thread, per core and in total, against `armGetSystemTick`; `other 12%` is what the total counted beyond the cores.
+  A kernel that does not count ticks per core shows only `other`: the Ryujinx emulator does (job
+  `20261206-154722-ea0656`, EMULATOR-ONLY), and Atmosphere's mesosphere returns 0 from `KThread::GetCpuTime(core)` with
+  the note that only debug kernels track per-core ticks (VERIFIED-SRC, `libmesosphere/include/mesosphere/kern_k_thread.hpp`),
+  so the retail console is expected to do the same (INFERRED): there the per-thread total is the measure and the core split
+  probably will not appear. The first `[thread-profile] start | ...` line gives the thread count, the info id
   that worked, the firmware and the offset of one known function, to check the `t+0x...` names against
   `sims2_m3.map`; if the first read fails the log says `[thread-profile] unavailable (rc=0x...)` once and the profile
   stops. Threads are found by `-Wl,--wrap=pthread_create` in the M3 link (a direct call of the real function while the
