@@ -5,8 +5,12 @@ const char launcher_default_ini[] =
     "; The Sims 2 Legacy - Switch\n"
     "; Game data lives in game/ or in the stored game.zip with game/game.zmi.\n"
     "[game]\nedition = EP9\nlanguage = system\ndata = folder\n\n"
-    "[handheld]\ntouch = true\nui_scale = 100\nfps_limit = 30\n\n"
-    "[docked]\npointer = sticks\npointer_accel = 1.0\nui_scale = 100\nfps_limit = 60\n\n"
+    "; render_width x render_height is the game's screen; render_scale (25..200) sizes the 3D image,\n"
+    "; upscaler = 1 restores it with FSR 1, ui_fsr = 1 passes the interface through FSR 1.\n"
+    "[handheld]\ntouch = true\nrender_width = 1280\nrender_height = 720\nrender_scale = 100\nupscaler = 0\n"
+    "ui_scale = 100\nfps_limit = 30\n\n"
+    "[docked]\npointer = sticks\npointer_accel = 1.0\nrender_width = 1920\nrender_height = 1080\n"
+    "render_scale = 100\nupscaler = 0\nui_scale = 100\nfps_limit = 60\n\n"
     "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n";
 
 void launcher_config_defaults(struct launcher_config *config)

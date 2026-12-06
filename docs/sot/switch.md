@@ -253,7 +253,7 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
 
 ## Audio spike
 
-The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. The M3 integration now logs the first 16 `void_audio_*` calls as `SIMS2_SWITCH_AUDIO_CALL`, including the guest rate interval, selected 48 kHz stereo signed-16 output, requested/reserved region frames and committed frames. The backend reports its first successful audout buffer or null-sink fallback frame count. Real-game emulator results are **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md). Audible output, latency and hardware output remain UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
+The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. The M3 integration now logs the first 16 `void_audio_*` calls as `SIMS2_SWITCH_AUDIO_CALL`, including the guest rate interval, selected 48 kHz stereo signed-16 output, requested/reserved region frames and committed frames. The backend reports its first successful audout buffer or null-sink fallback frame count. The null sink keeps the game's audio clock running as on Android; a stalled audout that never releases a buffer is a known gap (see [Switch parity with Android](switch-android-parity.md#audio)). Real-game emulator results are **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md). Audible output, latency and hardware output remain UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
 
 ## Runtime input spike
 
@@ -281,7 +281,10 @@ the same English and pt-BR diagnostics briefly on the console, and
 returns before starting the guest thread.
 
 `[handheld]` and `[docked]` have separate settings. Startup applies the
-current mode's UI scale, frame cap, render scale, AA, MSAA and upscaler.
+current mode's screen size (`render_width` x `render_height`, 1280x720 handheld and 1920x1080
+docked by default), UI scale, frame cap, render scale, AA, MSAA, upscaler (FSR 1), `ui_fsr`,
+`adaptive_ui` and `minimal_graphics`, the same options the Android launcher passes; see
+[Switch parity with Android](switch-android-parity.md).
 The applet event updates the first three on the game owner thread. Live
 dock/undock, renderer surface recreation, and clock changes remain
 UNVERIFIED. The game input session consumes `[handheld] touch`, `[docked]
