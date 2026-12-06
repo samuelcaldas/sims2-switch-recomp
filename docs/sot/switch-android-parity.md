@@ -98,5 +98,14 @@ does (brief: `tmp/agent-prompts/codex-loading-stall.md`).
   4:3 pillarbox from `s2r_fit`. The second requests 0x0 and gets the full 1920x1080. The pillarboxed frame
   comes from the first device: the EA intro's streak frame, not a scaled-up UI texture. FRAME_STATS reports
   w=1920 h=1080 with the same hash at frames 30, 120 and 600, so the intro does not advance (see Audio).
+- **Desktop comparison NOT RUN** (2026-12-05). The plan was to check whether the Linux desktop test build
+  (`-DVOID_DESKTOP_TEST`) gets past the EA intro with the same data. It cannot run here yet:
+  - `tools/build_desktop.py` needs `libgles2-mesa-dev` and `libegl1-mesa-dev`, which are not installed and
+    need root.
+  - `tools/run_desktop.py --game` takes a loose game folder, while the data is the 13 GB `tmp/game.zip`, and
+    an extracted copy is not allowed.
+  - Desktop builds have no audio device and always use the null sink, so their audio clock never stalls. A
+    desktop run that passes the intro would not separate the audio-clock hypothesis from other causes. The
+    Switch-side null-sink fallback test is the direct check.
 - **Memory:** console code memory is capped at 10 live objects (Atmosphère `SlabCountKCodeMemory=10`), so
   the pool is 8 x 128 MiB.
