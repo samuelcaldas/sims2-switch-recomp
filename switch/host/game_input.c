@@ -5,6 +5,8 @@
 #include <string.h>
 #include <switch.h>
 
+#include "desktop_feed.h"
+#include "hid_snapshot.h"
 #include "input.h"
 #include "input_applet.h"
 #include "input_pump.h"
@@ -23,6 +25,7 @@ struct game_input_state {
     struct input_session session;
     struct input_script script;
     struct input_world_context world_context;
+    struct desktop_feed desktop;
     FILE *script_file;
     unsigned logged_events;
     bool script_done, script_failed;
@@ -140,6 +143,15 @@ static void report_new_touch_calls(unsigned before)
     ++game_input.logged_events;
 }
 
+/* USB mouse and keyboard, live only: a scripted replay is driven by the script alone. */
+static void read_desktop(void)
+{
+    struct hid_desktop_snapshot snapshot;
+    if (game_input.script_file) return;
+    hid_libnx_read_desktop(&snapshot);
+    desktop_feed_run(&game_input.desktop, &snapshot, &game_input.session, emit);
+}
+
 /* One input sample, on the pump thread (never the game thread: see input_pump.h). */
 static void input_tick(void *user)
 {
@@ -160,6 +172,7 @@ static void input_tick(void *user)
         return;
     }
     report_new_touch_calls(before);
+    read_desktop(); /* after the report: its pointer-intent calls are not touch events */
 }
 
 static bool start_pump(const struct launcher_config *config)
@@ -185,6 +198,7 @@ void switch_game_input_stop(void)
 {
     atomic_store(&pump_running, false);
     input_pump_stop(&input_pump);
+    input_session_release_desktop(&game_input.session);
     if (game_input.script_file) fclose(game_input.script_file);
     input_applet_stop(&game_input.applet);
     game_input = (struct game_input_state){0};

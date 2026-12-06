@@ -50,11 +50,29 @@ def syntax_check_runtime_binding():
         sys.exit("runtime_input_port_host.c does not match the runtime headers:\n" + result.stderr)
 
 
+DESKTOP_WIRING = (
+    ("switch/Makefile", ("host/desktop_feed.c", "host/input_bridge_desktop.c")),
+    ("switch/host/hid_libnx.c", ("hidInitializeMouse", "hidInitializeKeyboard", "hidGetMouseStates",
+                                 "hidGetKeyboardStates", "hid_libnx_read_desktop")),
+    ("switch/host/game_input.c", ("hid_libnx_read_desktop(", "desktop_feed_run(", "input_session_release_desktop(")),
+)
+
+
+def require_desktop_wiring():
+    """The USB mouse and keyboard path is libnx-only code the host probes cannot run: pin its wiring."""
+    for relative, words in DESKTOP_WIRING:
+        text = (host.ROOT / relative).read_text(encoding="utf-8")
+        absent = [word for word in words if word not in text]
+        if absent:
+            sys.exit("%s lacks the desktop input wiring: %s" % (relative, ", ".join(absent)))
+
+
 def require_build_wiring():
     makefile = (host.ROOT / "switch/Makefile").read_text()
     app_mk = (host.ROOT / "switch/app.mk").read_text()
     if "include app.mk" not in makefile or "$(wildcard app/*.c)" not in app_mk:
         sys.exit("switch/Makefile must include app.mk, which must build switch/app")
+    require_desktop_wiring()
 
 
 if __name__ == "__main__":
