@@ -5,6 +5,7 @@
 #include <string.h>
 #include <switch.h>
 
+#include "desktop_feed.h"
 #include "input.h"
 #include "input_applet.h"
 #include "input_pump.h"
@@ -23,6 +24,7 @@ struct game_input_state {
     struct input_session session;
     struct input_script script;
     struct input_world_context world_context;
+    struct desktop_feed desktop;
     FILE *script_file;
     unsigned logged_events;
     bool script_done, script_failed;
@@ -160,6 +162,8 @@ static void input_tick(void *user)
         return;
     }
     report_new_touch_calls(before);
+    /* USB mouse and keyboard: live input only, after the report (its pointer-intent calls are not touch events) */
+    if (!game_input.script_file) desktop_feed_tick(&game_input.desktop, hid_libnx_read_desktop, &game_input.session, emit);
 }
 
 static bool start_pump(const struct launcher_config *config)
@@ -185,6 +189,7 @@ void switch_game_input_stop(void)
 {
     atomic_store(&pump_running, false);
     input_pump_stop(&input_pump);
+    input_session_release_desktop(&game_input.session);
     if (game_input.script_file) fclose(game_input.script_file);
     input_applet_stop(&game_input.applet);
     game_input = (struct game_input_state){0};

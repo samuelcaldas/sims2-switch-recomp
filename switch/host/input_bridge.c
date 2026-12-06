@@ -4,9 +4,6 @@
 #include <math.h>
 #include <stddef.h>
 
-#define MAX_VIRTUAL_KEY 255
-#define MAX_MOUSE_BUTTON 7
-
 static void refresh_fit(struct input_bridge *bridge)
 {
     bridge->port.screen_size(bridge->port.user, &bridge->fit.game_width, &bridge->fit.game_height);
@@ -48,7 +45,7 @@ static void warp_to(struct input_bridge *bridge, float x, float y)
 
 static void press_button(struct input_bridge *bridge, const struct touch_event *event)
 {
-    if (event->down && event->button <= MAX_MOUSE_BUTTON)
+    if (event->down && event->button <= INPUT_BRIDGE_MAX_MOUSE_BUTTON)
         bridge->port.pointer_intent(bridge->port.user);
     bridge->port.mouse_button(bridge->port.user, (int)event->button, event->down);
 }
@@ -62,7 +59,7 @@ static void turn_wheel(struct input_bridge *bridge, const struct touch_event *ev
 
 static void press_key(struct input_bridge *bridge, const struct touch_event *event)
 {
-    if (event->vk > 0 && event->vk <= MAX_VIRTUAL_KEY)
+    if (event->vk > 0 && event->vk <= INPUT_BRIDGE_MAX_VIRTUAL_KEY)
         bridge->port.key(bridge->port.user, event->vk, event->down);
 }
 

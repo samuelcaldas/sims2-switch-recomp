@@ -6,6 +6,12 @@
 #include "hid_snapshot.h"
 #include "view_fit.h"
 
+/* libnx HidMouseButton and HidKeyboardModifier bit positions, spelled out here because the host test
+ * cannot include libnx (hid_libnx.c asserts them against the real header at compile time). */
+#define HID_MOUSE_LEFT_BIT 1u
+#define HID_MOUSE_RIGHT_BIT 2u
+#define HID_MODIFIER_CONTROL_BIT 1ull
+
 static struct hid_snapshot empty_snapshot(void)
 {
     struct hid_snapshot snapshot;
@@ -119,6 +125,195 @@ static void check_view_fit_invalid_input(void)
     CHECK_EQ(gx, -1);
 }
 
+/* ---- desktop devices: hid_desktop_to_frame ---- */
+
+static struct hid_raw_mouse mouse_sample(uint64_t sampling, int dx, int dy, int wheel, uint32_t buttons)
+{
+    return (struct hid_raw_mouse){sampling, dx, dy, wheel, buttons, HID_MOUSE_ATTRIBUTE_CONNECTED};
+}
+
+static struct hid_desktop_snapshot mouse_snapshot(uint32_t count, const struct hid_raw_mouse *newest_first)
+{
+    struct hid_desktop_snapshot snapshot;
+    memset(&snapshot, 0, sizeof snapshot);
+    snapshot.mouse_count = count;
+    for (uint32_t index = 0; index < count && index < HID_MOUSE_MAX_SAMPLES; ++index)
+        snapshot.mouse[index] = newest_first[index];
+    return snapshot;
+}
+
+static void check_nothing_connected_gives_an_empty_frame(void)
+{
+    struct hid_desktop_snapshot snapshot;
+    struct hid_desktop_tracker tracker = {0};
+    struct desktop_frame frame;
+    memset(&snapshot, 0, sizeof snapshot);
+    memset(&frame, 0xAB, sizeof frame);
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(!frame.mouse_connected);
+    CHECK(!frame.keyboard_connected);
+    CHECK_EQ(frame.mouse_dx, 0);
+    CHECK_EQ(frame.mouse_dy, 0);
+    CHECK_NEAR(frame.wheel_detents, 0.0, 0.0);
+    CHECK_EQ(frame.mouse_buttons, 0);
+    CHECK_EQ(frame.modifiers, 0);
+    for (int word = 0; word < DESKTOP_KEY_WORDS; ++word)
+        CHECK_EQ(frame.key_bits[word], 0);
+}
+
+static void check_keyboard_state_is_copied_and_modifiers_are_reduced(void)
+{
+    struct hid_desktop_snapshot snapshot;
+    struct hid_desktop_tracker tracker = {0};
+    struct desktop_frame frame;
+    memset(&snapshot, 0, sizeof snapshot);
+    snapshot.keyboard_present = true;
+    snapshot.keyboard.modifiers = HID_MODIFIER_CONTROL_BIT | (1ull << 8) | (1ull << 40); /* Control, CapsLock, junk */
+    snapshot.keyboard.keys[0] = 1ull << 4;
+    snapshot.keyboard.keys[1] = 1ull << 63;
+    snapshot.keyboard.keys[2] = 0x8000000000000001ull;
+    snapshot.keyboard.keys[3] = 1ull << 63;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(frame.keyboard_connected);
+    CHECK_EQ(frame.modifiers, DESKTOP_MODIFIER_CONTROL);
+    CHECK_EQ(frame.key_bits[0], 1ull << 4);
+    CHECK(frame.key_bits[1] == 1ull << 63);
+    CHECK(frame.key_bits[2] == 0x8000000000000001ull);
+    CHECK(frame.key_bits[3] == 1ull << 63); /* usage 255 */
+}
+
+static void check_keyboard_bits_without_a_readable_state_are_ignored(void)
+{
+    struct hid_desktop_snapshot snapshot;
+    struct hid_desktop_tracker tracker = {0};
+    struct desktop_frame frame;
+    memset(&snapshot, 0, sizeof snapshot);
+    snapshot.keyboard.keys[0] = 0xFF;
+    snapshot.keyboard.modifiers = 0xF;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(!frame.keyboard_connected);
+    CHECK_EQ(frame.key_bits[0], 0);
+    CHECK_EQ(frame.modifiers, 0);
+}
+
+static void check_first_mouse_read_is_a_baseline_without_motion(void)
+{
+    struct hid_raw_mouse samples[] = {mouse_sample(100, 7, 8, 2, HID_MOUSE_LEFT_BIT)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(1, samples);
+    struct hid_desktop_tracker tracker = {0};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(frame.mouse_connected);
+    CHECK_EQ(frame.mouse_buttons, DESKTOP_MOUSE_LEFT);
+    CHECK_EQ(frame.mouse_dx, 0);
+    CHECK_EQ(frame.mouse_dy, 0);
+    CHECK_NEAR(frame.wheel_detents, 0.0, 0.0);
+    CHECK(tracker.primed);
+    CHECK_EQ(tracker.last_sampling_number, 100);
+}
+
+static void check_a_newer_sample_counts_once_and_a_repeated_read_counts_not_at_all(void)
+{
+    struct hid_raw_mouse first[] = {mouse_sample(100, 0, 0, 0, 0)};
+    struct hid_raw_mouse next[] = {mouse_sample(101, 5, -6, -1, 0), mouse_sample(100, 0, 0, 0, 0)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(1, first);
+    struct hid_desktop_tracker tracker = {0};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    snapshot = mouse_snapshot(2, next);
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_dx, 5);
+    CHECK_EQ(frame.mouse_dy, -6);
+    CHECK_NEAR(frame.wheel_detents, -1.0, 0.0);
+    hid_desktop_to_frame(&tracker, &snapshot, &frame); /* the same samples again */
+    CHECK_EQ(frame.mouse_dx, 0);
+    CHECK_EQ(frame.mouse_dy, 0);
+    CHECK_NEAR(frame.wheel_detents, 0.0, 0.0);
+    CHECK(frame.mouse_connected);
+}
+
+static void check_every_sample_since_the_last_tick_is_summed(void)
+{
+    struct hid_raw_mouse samples[] = {mouse_sample(12, 3, 1, 1, 0), mouse_sample(11, 4, 2, 0, 0),
+                                      mouse_sample(10, 5, 3, 2, 0), mouse_sample(9, 100, 100, 100, 0)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(4, samples);
+    struct hid_desktop_tracker tracker = {true, 9}; /* sample 9 was used by the previous tick */
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_dx, 12);
+    CHECK_EQ(frame.mouse_dy, 6);
+    CHECK_NEAR(frame.wheel_detents, 3.0, 0.0);
+    CHECK_EQ(tracker.last_sampling_number, 12);
+    tracker = (struct hid_desktop_tracker){true, 10};
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_dx, 7); /* only 11 and 12 are newer than 10 */
+}
+
+static void check_buttons_come_from_the_newest_sample_and_extra_buttons_are_dropped(void)
+{
+    struct hid_raw_mouse samples[] = {mouse_sample(5, 0, 0, 0, HID_MOUSE_RIGHT_BIT | (1u << 3) | (1u << 4)),
+                                      mouse_sample(4, 0, 0, 0, HID_MOUSE_LEFT_BIT)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(2, samples);
+    struct hid_desktop_tracker tracker = {true, 4};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_buttons, DESKTOP_MOUSE_RIGHT);
+}
+
+static void check_a_disconnected_newest_sample_resets_the_baseline(void)
+{
+    struct hid_raw_mouse gone[] = {{50, 9, 9, 9, HID_MOUSE_LEFT_BIT, 0}};
+    struct hid_raw_mouse back[] = {mouse_sample(60, 4, 4, 4, 0), mouse_sample(59, 4, 4, 4, 0)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(1, gone);
+    struct hid_desktop_tracker tracker = {true, 49};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(!frame.mouse_connected);
+    CHECK_EQ(frame.mouse_dx, 0);
+    CHECK(!tracker.primed);
+    snapshot = mouse_snapshot(2, back);
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(frame.mouse_connected);
+    CHECK_EQ(frame.mouse_dx, 0); /* baseline again, not 8 pixels of old motion */
+    CHECK(tracker.primed);
+}
+
+static void check_no_mouse_samples_means_not_connected(void)
+{
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(0, NULL);
+    struct hid_desktop_tracker tracker = {true, 5};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK(!frame.mouse_connected);
+    CHECK(!tracker.primed);
+}
+
+static void check_a_sampling_number_that_moves_backwards_is_a_new_baseline(void)
+{
+    struct hid_raw_mouse samples[] = {mouse_sample(3, 20, 20, 5, 0), mouse_sample(2, 20, 20, 5, 0)};
+    struct hid_desktop_snapshot snapshot = mouse_snapshot(2, samples);
+    struct hid_desktop_tracker tracker = {true, 5000};
+    struct desktop_frame frame;
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_dx, 0);
+    CHECK_NEAR(frame.wheel_detents, 0.0, 0.0);
+    CHECK_EQ(tracker.last_sampling_number, 3);
+}
+
+static void check_mouse_count_beyond_the_array_is_clamped_and_sums_saturate(void)
+{
+    struct hid_desktop_snapshot snapshot;
+    struct hid_desktop_tracker tracker = {true, 0};
+    struct desktop_frame frame;
+    memset(&snapshot, 0, sizeof snapshot);
+    snapshot.mouse_count = 99; /* must not read past mouse[] */
+    for (uint32_t index = 0; index < HID_MOUSE_MAX_SAMPLES; ++index)
+        snapshot.mouse[index] = mouse_sample(100 - index, INT32_MAX, INT32_MIN, 0, 0);
+    hid_desktop_to_frame(&tracker, &snapshot, &frame);
+    CHECK_EQ(frame.mouse_dx, INT32_MAX);
+    CHECK_EQ(frame.mouse_dy, INT32_MIN);
+}
+
 int main(void)
 {
     check_buttons_pass_through_low_bits();
@@ -129,5 +324,16 @@ int main(void)
     check_view_fit_same_aspect();
     check_view_fit_letterbox();
     check_view_fit_invalid_input();
+    check_nothing_connected_gives_an_empty_frame();
+    check_keyboard_state_is_copied_and_modifiers_are_reduced();
+    check_keyboard_bits_without_a_readable_state_are_ignored();
+    check_first_mouse_read_is_a_baseline_without_motion();
+    check_a_newer_sample_counts_once_and_a_repeated_read_counts_not_at_all();
+    check_every_sample_since_the_last_tick_is_summed();
+    check_buttons_come_from_the_newest_sample_and_extra_buttons_are_dropped();
+    check_a_disconnected_newest_sample_resets_the_baseline();
+    check_no_mouse_samples_means_not_connected();
+    check_a_sampling_number_that_moves_backwards_is_a_new_baseline();
+    check_mouse_count_beyond_the_array_is_clamped_and_sums_saturate();
     return check_finish("hid_snapshot");
 }
