@@ -528,14 +528,20 @@ the machine.
 
 ## Nintendo Switch (work in progress)
 
-Status: **M0/M1 scaffolding, NOT playable.** The Switch `.nro` built today only prints the
-boot marker `SIMS2_SWITCH_BOOT_OK`; there is no game, renderer, audio or input on Switch yet.
-No claims are made about gameplay, performance or compatibility.
+Status: **M3 host-runtime spike, NOT playable.** `sims2_m3.nro` runs the static recompile of the game on the
+console's homebrew environment: INI startup gate, loose or stored-ZIP game data, a native OpenGL ES renderer, the
+touch/pad/keyboard input layer, an audio mixer and an IPC buffer guard added against the Atmosphere `ams.mitm` abort.
+On the owner's console runs of 2026-12-06 it reached the neighbourhood selection screen with no fatal screen; no
+control worked in that run (the fix is in branch `input-thread`) and nothing past that screen is known
+([run record](docs/sot/switch-hw-run-20261206.md)). Using every core and thread of the console efficiently is a standing
+requirement ([cores and threads](docs/sot/switch-cpu-cores.md), [ADR 0011](docs/adr/0011-switch-use-all-cores.md)).
+No claims are made about gameplay, performance or compatibility; emulator results are EMULATOR-ONLY and console
+results are the owner's to judge ([roadmap](docs/sot/switch-roadmap.md), [claims matrix](docs/sot/switch-claims-matrix.md)).
 No game data, keys or firmware are shipped; anything the tools need is user-supplied,
 mounted read-only and never committed.
 
 ```bash
-python3 tools/build_switch.py        # hello-world NRO in build/switch/ (Docker context docker-dev)
+python3 tools/build_switch.py        # hello-world NRO in build/switch/ (Docker context docker-dev); the game NRO is built and run through the test queue (docs/sot/test-queue.md)
 python3 tools/run_switch_emulator.py --nro build/switch/sims2.nro --keys <DIR> --timeout 120
 python3 tools/check_switch_all.py    # all Switch, platform, guest_mem and page_pool checks
 ```
