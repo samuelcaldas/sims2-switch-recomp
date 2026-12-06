@@ -64,8 +64,8 @@ same launch title keeps IPC buffers in heap, stack or `.bss`.
   damage to the server). X (pointer) descriptors are copied by the kernel and stay allowed.
 - Window = `[g_void_guest_base, g_void_guest_base + VOID_GUEST_SPAN)`; an unset base disables the guard.
 - `switch/Makefile`: the three `--wrap` flags next to `--wrap=fatalThrow` (M3 link only).
-- `switch/m3/src/main.c`: one more heartbeat line, `SIMS2_SWITCH_IPC_GUARD bounced=N bytes=B refused=R
-  first_cmd=.. first_addr=.. first_size=..`.
+- `switch/m3/src/main.c`: one more heartbeat line, `SIMS2_SWITCH_IPC_GUARD tick=T bounced=N bytes=B refused=R
+  first_cmd=.. first_addr=.. first_size=..` (`tick` = `armGetSystemTick()`).
 
 ## Verification
 
@@ -73,9 +73,18 @@ same launch title keeps IPC buffers in heap, stack or `.bss`.
 2. `python3 tools/check_switch_all.py` and the test-queue `build_nro` job.
 3. Emulator proxy (EMULATOR-ONLY): the same run that logged 506 018 `InvalidCurrentMemory` must log 0 and a
    `bounced>0` guard line.
-4. Console (owner): run from the same title, collect `sims2-log.txt` and `atmosphere/fatal_errors`; look for
-   `SIMS2_SWITCH_IPC_GUARD ... refused=0` and no ams.mitm fatal past the old death point (~13 s).
-   If `bounced=0 refused=0` and the fatal persists, the hypothesis is refuted and a staged bisect kit is next.
+4. Console (owner): move the old fatal reports and logs aside, run from the same title, collect `sims2-log.txt` and
+   the new report. With the guard in place a window request never reaches fs_mitm, so any fatal means window I/O
+   is not the (only) trigger, whatever else the log says:
+
+   | last `bounced` | ams.mitm fatal | meaning |
+   |---|---|---|
+   | > 0 | none | supports the cause: the guard ran and nothing aborted |
+   | > 0 | yes | refuted as the (only) trigger: the guard ran and the abort remains; next is the staged bisect |
+   | 0 | yes | refuted for that run: the process died before any window I/O |
+   | 0 | none | inconclusive: no window I/O happened yet |
+
+   The report file name is the system tick at the abort; the guard line carries `tick=` from the same counter.
 
 ## Risks
 

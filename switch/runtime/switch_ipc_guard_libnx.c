@@ -136,5 +136,5 @@ Result __wrap_svcSendSyncRequest(Handle session)
 
 size_t switch_ipc_guard_format(char *out, size_t capacity)
 {
-    return ipc_guard_format(out, capacity, &guard_stats);
+    return ipc_guard_format(out, capacity, &guard_stats, armGetSystemTick());
 }

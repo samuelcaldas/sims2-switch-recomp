@@ -6,8 +6,8 @@
 /* The guard itself is installed by the link: switch/Makefile passes --wrap=fsFileRead, --wrap=fsFileWrite and
  * --wrap=svcSendSyncRequest (M3 link only), and switch_ipc_guard_libnx.c defines the __wrap_ functions. */
 
-/* "SIMS2_SWITCH_IPC_GUARD bounced=N bytes=B refused=R first_cmd=.. first_addr=.. first_size=.." for the
- * heartbeat. Returns the characters written (NUL excluded). */
+/* "SIMS2_SWITCH_IPC_GUARD tick=T bounced=N bytes=B refused=R first_cmd=.. first_addr=.. first_size=.." for the
+ * heartbeat (T = armGetSystemTick(), see ipc_guard_format). Returns the characters written (NUL excluded). */
 size_t switch_ipc_guard_format(char *out, size_t capacity);
 
 #endif

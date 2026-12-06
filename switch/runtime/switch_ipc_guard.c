@@ -104,14 +104,14 @@ static unsigned long long counter(const uint64_t *value)
     return (unsigned long long)__atomic_load_n(value, __ATOMIC_RELAXED);
 }
 
-size_t ipc_guard_format(char *out, size_t capacity, const struct ipc_guard_stats *stats)
+size_t ipc_guard_format(char *out, size_t capacity, const struct ipc_guard_stats *stats, uint64_t tick)
 {
     if (out == NULL || capacity == 0)
         return 0;
     int written = snprintf(out, capacity,
-                           "SIMS2_SWITCH_IPC_GUARD bounced=%llu bytes=%llu refused=%llu "
+                           "SIMS2_SWITCH_IPC_GUARD tick=%llu bounced=%llu bytes=%llu refused=%llu "
                            "first_cmd=0x%llx first_addr=0x%llx first_size=0x%llx",
-                           counter(&stats->bounced_calls), counter(&stats->bounced_bytes),
+                           (unsigned long long)tick, counter(&stats->bounced_calls), counter(&stats->bounced_bytes),
                            counter(&stats->refused_calls), counter(&stats->first_refused_command),
                            counter(&stats->first_refused_address), counter(&stats->first_refused_size));
     if (written < 0)

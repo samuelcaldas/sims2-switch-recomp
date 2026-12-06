@@ -63,8 +63,10 @@ struct ipc_guard_stats {
 void ipc_guard_note_bounced(struct ipc_guard_stats *stats, uint64_t bytes);
 void ipc_guard_note_refused(struct ipc_guard_stats *stats, uint32_t command, uint64_t address, uint64_t size);
 
-/* "SIMS2_SWITCH_IPC_GUARD bounced=N bytes=B refused=R first_cmd=0x.. first_addr=0x.. first_size=0x..".
+/* "SIMS2_SWITCH_IPC_GUARD tick=T bounced=N bytes=B refused=R first_cmd=0x.. first_addr=0x.. first_size=0x..".
+ * tick is the caller's system tick (19.2 MHz): the Atmosphere fatal report identifier, which is also the report
+ * file name, is the same counter, so the last logged tick dates the abort relative to this line.
  * Returns the characters written (NUL excluded, truncated to capacity - 1); 0 for NULL or capacity 0. */
-size_t ipc_guard_format(char *out, size_t capacity, const struct ipc_guard_stats *stats);
+size_t ipc_guard_format(char *out, size_t capacity, const struct ipc_guard_stats *stats, uint64_t tick);
 
 #endif

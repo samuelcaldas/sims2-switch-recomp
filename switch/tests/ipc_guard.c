@@ -216,20 +216,21 @@ static void test_counters_are_thread_safe(void)
 
 static void test_format_reports_counters_and_first_refusal(void)
 {
-    const char *zero = "SIMS2_SWITCH_IPC_GUARD bounced=0 bytes=0 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0";
-    const char *expected = "SIMS2_SWITCH_IPC_GUARD bounced=2 bytes=128 refused=2 "
+    const char *zero = "SIMS2_SWITCH_IPC_GUARD tick=0 bounced=0 bytes=0 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0";
+    const char *expected = "SIMS2_SWITCH_IPC_GUARD tick=7939000000 bounced=2 bytes=128 refused=2 "
                            "first_cmd=0x1234 first_addr=0xabcd0000 first_size=0x10";
     struct ipc_guard_stats stats = {0};
     char text[200];
-    assert(ipc_guard_format(text, sizeof text, &stats) == strlen(zero) && strcmp(text, zero) == 0);
+    assert(ipc_guard_format(text, sizeof text, &stats, 0) == strlen(zero) && strcmp(text, zero) == 0);
     ipc_guard_note_bounced(&stats, 100);
     ipc_guard_note_bounced(&stats, 28);
     ipc_guard_note_refused(&stats, 0x1234, 0xABCD0000ull, 0x10);
     ipc_guard_note_refused(&stats, 0x99, 1, 2);
-    assert(ipc_guard_format(text, sizeof text, &stats) == strlen(expected) && strcmp(text, expected) == 0);
+    assert(ipc_guard_format(text, sizeof text, &stats, 7939000000ull) == strlen(expected) && strcmp(text, expected) == 0);
     char tiny[16];
-    assert(ipc_guard_format(tiny, sizeof tiny, &stats) == 15 && tiny[15] == '\0' && strncmp(tiny, expected, 15) == 0);
-    assert(ipc_guard_format(NULL, 0, &stats) == 0);
+    assert(ipc_guard_format(tiny, sizeof tiny, &stats, 7939000000ull) == 15 && tiny[15] == '\0'
+           && strncmp(tiny, expected, 15) == 0);
+    assert(ipc_guard_format(NULL, 0, &stats, 0) == 0);
 }
 
 int main(void)

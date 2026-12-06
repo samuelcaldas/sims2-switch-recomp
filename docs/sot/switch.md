@@ -239,15 +239,29 @@ failed receive makes the request vanish, and a pending cancel flag turns the nex
   -Wl,--wrap=svcSendSyncRequest` (M3 link only) data that touches the window goes through one 64 KiB bounce, and any
   other request that names the window in an A/B/W buffer is answered `0xD401` without being sent. Shared Android
   host code is untouched.
-- Heartbeat line `SIMS2_SWITCH_IPC_GUARD bounced=N bytes=B refused=R first_cmd=0x.. first_addr=0x.. first_size=0x..`:
+- Heartbeat line `SIMS2_SWITCH_IPC_GUARD tick=T bounced=N bytes=B refused=R first_cmd=0x.. first_addr=0x.. first_size=0x..`:
   `bounced>0` shows the file path ran; `refused>0` means another request still named the window (`first_cmd` is its
-  CMIF command id).
+  CMIF command id); `tick` is `armGetSystemTick()` (19.2 MHz).
 - Emulator proxy (EMULATOR-ONLY): the `SendSyncRequest() = InvalidCurrentMemory` lines of the Ryujinx log must drop
   to 0 for the same run that logged 506 018 of them.
-- The console verdict is the owner's: run from the usual title, collect `sims2-log.txt` and
-  `atmosphere/fatal_errors` (`python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`). No ams.mitm fatal past the old
-  death point (about 13 s after the process starts) with `refused=0` supports the cause; the fatal with
-  `bounced=0 refused=0` refutes it.
+- Console round (the verdict is the owner's): (1) move the old `atmosphere/fatal_errors/*` and `atmosphere/logs/*` aside so
+  an old report cannot pass for a new one; (2) launch the kit NRO as before (title replacement, R held); (3) afterwards
+  collect `sims2-log.txt` and the new report with `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`. Read the
+  last `SIMS2_SWITCH_IPC_GUARD` line and whether ams.mitm still died:
+
+  | last `bounced` | ams.mitm fatal | meaning |
+  |---|---|---|
+  | > 0 | none | supports the cause: the guard ran and nothing aborted |
+  | > 0 | yes | refuted as the (only) trigger: the guard ran and the abort remains; next is the staged bisect |
+  | 0 | yes | refuted for that run: the process died before any window I/O |
+  | 0 | none | inconclusive: no window I/O happened yet |
+
+  `refused>0` means another service still named the window: record `first_cmd`. The fatal report file name
+  `report_<hex>.bin` is the system tick at the abort (same 19.2 MHz counter as `tick`): `(report tick - last logged
+  tick) / 19200000` is the number of seconds between our last guard line and the abort.
+- Timeline check (INFERRED, event order, not timestamps): in the emulator baseline the first window failure comes
+  right after `SIMS2_SWITCH_HEARTBEAT 2` and 655 of them precede the line where the console log of run `005609`
+  ends (`0 background program linkers`), so the console had already done window I/O before it died.
 
 ## Test queue
 Slow jobs (Docker builds, emulator runs, check suites) are meant to go through the test queue
