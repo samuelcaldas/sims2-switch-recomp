@@ -50,6 +50,8 @@ struct hid_snapshot {
     int32_t left_x, left_y, right_x, right_y;
     uint32_t touch_count;
     struct hid_raw_touch touches[HID_SNAPSHOT_MAX_TOUCHES];
+    /* What libnx knows about the pad itself (padGetStyleSet, padGetAttributes); only pad_trace reads them. */
+    uint32_t pad_style_set, pad_attributes;
 };
 
 enum input_frame_status hid_snapshot_to_frame(const struct hid_snapshot *snapshot, uint64_t now_ms,

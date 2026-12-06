@@ -117,6 +117,7 @@ bool switch_game_input_start(const struct launcher_config *config)
     game_input.config = *config;
     session_start(config);
     input_applet_start(&game_input.applet);
+    input_applet_log_to(&game_input.applet, emit);
     if (config->input_script) {
         game_input.script_file = fopen("sdmc:/switch/sims2/input.txt", "r");
         if (!game_input.script_file) {
