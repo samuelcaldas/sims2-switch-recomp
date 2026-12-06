@@ -308,8 +308,8 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   selection screen without an Atmosphere fatal screen, but no control worked there and nothing past
   that screen is known ([switch-hw-run-20261206.md](switch-hw-run-20261206.md)); the hardware verdict is the owner's.
 - Input on the console: the touch recogniser ran inside `d3d_present` on the game thread and waited for
-  itself (`[touch-query] zero ... ms=500 done=0`); the fix (input pump thread, pad pointer in handheld,
-  mouse and keyboard) is in branch `input-thread`, UNVERIFIED on the console.
+  itself (`[touch-query] zero ... ms=500 done=0`); the fix (input pump thread, pad pointer in handheld)
+  is merged in `main` (`a240372`), UNVERIFIED on the console; USB mouse and keyboard are not done yet.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
@@ -326,6 +326,13 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
 - No game data, keys or firmware are shipped or referenced: they are user-supplied, mounted
   read-only and never committed.
 
+## CPU cores and threads (requirement)
+
+Owner requirement (2026-12-06): the port must use all the cores and threads the console gives an application,
+efficiently. The requirement, the thread inventory, the constraints (three application cores, one guest thread owns the
+machine at a time), the console evidence so far and the acceptance steps are in [switch-cpu-cores.md](switch-cpu-cores.md).
+Nothing is measured on hardware yet (**NOT RUN**).
+
 ## Audio spike
 
 The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. The M3 integration now logs the first 16 `void_audio_*` calls as `SIMS2_SWITCH_AUDIO_CALL`, including the guest rate interval, selected 48 kHz stereo signed-16 output, requested/reserved region frames and committed frames. The backend reports its first successful audout buffer or null-sink fallback frame count. The null sink keeps the game's audio clock running as on Android; a stalled audout that holds its buffer for 200 ms falls back to it too, and `[debug] audio = false` forces it (see [Switch parity with Android](switch-android-parity.md#audio)). Real-game emulator results are **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md). Audible output, latency and hardware output remain UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
@@ -337,6 +344,7 @@ present, selects the active handheld/docked profile, and routes events through t
 JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
 = true`, `input.txt` replays frame-indexed input through the same session; bounded
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
+The input tick does not run on the guest game thread: `switch/host/input_pump.{h,c}` runs it on its own thread every 8 ms (replay mode ticks once per present), because the recogniser's "what is under this point" query waits for the game thread to dispatch a marker and called from `d3d_present` it waited for itself until its 500 ms timeout (console log `[touch-query] zero ... ms=500 done=0`, `docs/sot/emulator-errors-todo.md` E11; hardware effect UNVERIFIED). In both modes the left stick moves the pointer and A/X click; in handheld the touch screen is a second pointer.
 The M3 runtime sweep defines `VOID_SWITCH_M3_GAME_INPUT` when compiling the game present path,
 so the input frame hook is included in that Switch object. This is a build-level result; scripted
 input reaching the real game remains subject to the emulator gate below.
