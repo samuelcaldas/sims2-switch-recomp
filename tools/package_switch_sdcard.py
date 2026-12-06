@@ -40,6 +40,41 @@ def default_ini_text():
     return text.replace("data = folder", "data = zip")
 
 
+class IniSettingError(ValueError):
+    """A --ini-set argument the default ini cannot take."""
+
+
+INI_ASSIGNMENT = re.compile(r"^([a-z_]+)\.([a-z_]+)=([A-Za-z0-9._-]+)$")
+
+
+def apply_ini_settings(text, assignments):
+    """Return the ini text with each SECTION.KEY=VALUE applied to a key the default ini already lists.
+
+    Raises IniSettingError (main exits 2 before anything is staged) on a malformed assignment, a section or
+    key the default ini does not have, or a value with anything but letters, digits, '.', '_' or '-'.
+    """
+    lines = text.split("\n")
+    for assignment in assignments:
+        match = INI_ASSIGNMENT.match(assignment)
+        if not match:
+            raise IniSettingError(f"ERROR: --ini-set {assignment!r}: expected SECTION.KEY=VALUE (letters, digits, . _ -)")
+        section, key, value = match.groups()
+        lines = set_ini_value(lines, section, key, value, assignment)
+    return "\n".join(lines)
+
+
+def set_ini_value(lines, section, key, value, assignment):
+    current = None
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            current = stripped.strip("[]")
+        elif current == section and stripped.split("=")[0].strip() == key and "=" in stripped:
+            lines[index] = f"{key} = {value}"
+            return lines
+    raise IniSettingError(f"ERROR: --ini-set {assignment!r}: the default ini has no [{section}] {key}")
+
+
 def load_expected_hashes(override_path):
     """Load expected SHA-256 hashes from override JSON or switch/launcher/files_check.c."""
     if override_path is not None:
@@ -98,6 +133,8 @@ def main(argv=None):
                         help="Explicitly allow staging private game files")
     parser.add_argument("--move-zip", action="store_true",
                         help="Move (rename on same filesystem) --game-zip instead of copying")
+    parser.add_argument("--ini-set", action="append", default=[], metavar="SECTION.KEY=VALUE",
+                        help="Set a key the default ini lists (repeatable), e.g. debug.audio=false")
     parser.add_argument("--expected-hashes", type=Path, default=None,
                         help="Optional JSON mapping relative paths to expected SHA-256 digests")
     args = parser.parse_args(argv)
@@ -109,12 +146,17 @@ def main(argv=None):
         print(f"ERROR: NRO not found: {args.nro}", file=sys.stderr)
         return 2
 
+    try:
+        ini_text = apply_ini_settings(default_ini_text(), args.ini_set)
+    except IniSettingError as error:
+        print(error, file=sys.stderr)
+        return 2
     base = args.out / "switch" / "sims2"
     (base / "game").mkdir(parents=True, exist_ok=True)
     (base / "userdata").mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(args.nro, base / "sims2_m3.nro")
-    atomic_write_text(base / "sims2.ini", default_ini_text())
+    atomic_write_text(base / "sims2.ini", ini_text)
     atomic_write_text(base / "README.txt", README_TEXT)
 
     if args.game_zip is not None and args.include_private:
