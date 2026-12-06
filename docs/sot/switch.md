@@ -12,6 +12,10 @@ OWNER**. Nothing here claims gameplay, performance or compatibility. Design inte
 in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 
 ## Architecture summary
+- **Cores and threads (requirement)**: the console gives an application 3 cores; the guest runs one thread
+  at a time under the machine lock, so every other duty (render, file write-back, input, linking) must run
+  on host threads, and no host thread may wait on the guest thread from the guest thread. Using every core
+  efficiently is a standing owner requirement: [switch-cpu-cores.md](switch-cpu-cores.md), ADR 0011.
 - **Platform macros** (`android/host/platform.h`): exactly one of `__ANDROID__`, `__SWITCH__`,
   `VOID_DESKTOP_TEST` must be defined (none or several is a compile error). It exposes
   `VOID_PLATFORM_IS_ANDROID`, `VOID_PLATFORM_IS_SWITCH`, `VOID_PLATFORM_IS_DESKTOP`; `host.h`
@@ -300,7 +304,12 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   `android/` files M3 touched; Android NDK identity: NOT RUN (no NDK here), never a pass.
 - M3 spike, not playable: in the emulator the game presents its first frame through the Switch GLES
   renderer (three runs, EMULATOR-ONLY); frame content, audio, input, gameplay, performance and
-  compatibility are not claimed, and nothing is claimed for hardware.
+  compatibility are not claimed. On the console the owner's 2026-12-06 runs reached the neighbourhood
+  selection screen without an Atmosphere fatal screen, but no control worked there and nothing past
+  that screen is known ([switch-hw-run-20261206.md](switch-hw-run-20261206.md)); the hardware verdict is the owner's.
+- Input on the console: the touch recogniser ran inside `d3d_present` on the game thread and waited for
+  itself (`[touch-query] zero ... ms=500 done=0`); the fix (input pump thread, pad pointer in handheld)
+  is merged in `main` (`a240372`), UNVERIFIED on the console; USB mouse and keyboard are not done yet.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);

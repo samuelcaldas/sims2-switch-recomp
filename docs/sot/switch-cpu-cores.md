@@ -21,7 +21,7 @@ guard, audio timing or save integrity; those win.
 
 - Applications get **three cores (0 to 2)**: `APPLICATION_CORES = 3` in `switch/compat/compat_wrappers.c`
   (VERIFIED-SRC). `sched_getaffinity` reports exactly those three; `sched_setaffinity` refuses a mask that names core 3
-  (`EINVAL`) and otherwise calls `svcSetThreadCoreMask` with the current preferred core kept
+  (`EINVAL`) and otherwise calls `svcSetThreadCoreMask` **for the calling thread only** (the `pid` argument is ignored), with the current preferred core kept
   (`switch/compat/compat_nx.c`). Core 3 stays unused (it is the system's). Whether core 3 could ever be used by a title
   takeover is UNVERIFIED and not a goal.
 - libnx's `pthread_create` makes threads with priority `0x3B` and core `-2` ("the default core for the current
@@ -35,7 +35,7 @@ guard, audio timing or save integrity; those win.
   (`#if !VOID_PLATFORM_IS_SWITCH` in `android/host/d3d9_thread.c`; the console log has no `[rt] render thread on ...
   cores` line), and `pin_guest_thread` (`android/host/threads.c`) leaves the scheduler alone when it finds no CPU
   capacity data (INFERRED for the console: it reads `/sys/devices/system/cpu`). The cores are hardware ARM Cortex-A57 (the Makefile tunes for it;
-  INFERRED for the console).
+  INFERRED for the console), homogeneous: there is no `cpu_capacity` or `cpuinfo_max_freq` under sysfs.
 
 ## The constraint that shapes everything: one guest thread owns the machine
 
@@ -55,7 +55,7 @@ call the runtime the way the Android Java UI thread does, never from the guest t
 | Thread | Where | Purpose | Notes |
 |---|---|---|---|
 | libnx main | `switch/m3/src/main.c` | Boot, then the heartbeat loop | idle most of the time |
-| Game (guest main) | `switch/m3/src/main.c` `start_game_thread` | Runs the lifted game | prio `0x2C`, core `-2`; the bottleneck |
+| Game (guest main) | `switch/m3/src/main.c` `start_game_thread` | Runs the lifted game | prio `0x2C`, core `-2`; the one that owns the machine (the render thread limits the frame on the neighbourhood screen) |
 | Other guest threads | `android/host/threads.c` `thread_main` | Game `CreateThread` threads | serialised by the machine lock |
 | Render | `android/host/d3d9_thread.c` `render_main` | GL/D3D9 command ring (32 MB), present | no core policy on Switch |
 | Audio mix | `android/host/sims2_audio.c`, `audio.c` | The game's SND service thread mixes when the output asks and takes the machine as "urgent" | timing-critical |
@@ -68,15 +68,21 @@ call the runtime the way the Android Java UI thread does, never from the guest t
 ## What the console log says so far (CONSOLE-LOG, build `13d875c`, hw-run-20261206-1345; not gameplay evidence)
 
 - Neighbourhood screen: `[gl] frame 13574: 27.2 fps; per frame 36.8 ms wall, 36.8 ms cpu, 36.8 ms render (28.7 ms
-  waited ...), 0.0 ms machine wait, 51 draws`. The render thread waits 78% of the frame, so the **guest/game side is
-  the bottleneck, not the renderer**. More cores help only if guest-side work leaves the machine (or the machine
-  hand-offs get cheaper).
-- First run: ~88 s of single-threaded `CopyFile` of the first-run `userdata`, then 140+ s of ~4.4 KB uncached writes
-  until E10 (`hw-run-20261206-125022`). Both are file work a helper thread or a larger block could hide.
-- `[iostat] main cpu` reads 2.00 to 2.04 per 2.0 s window in every window of both runs; it never dips, although the
-  game also waits for the machine and for files. Whether libnx's per-thread CPU clock is real CPU time is
-  **UNVERIFIED** (in the emulator it was not), so this field is not evidence of saturation. R1 needs a trustworthy
-  measure first.
+  waited ...), 0.0 ms machine wait, 51 draws`. By the code, `waited` is the time **the game thread waits for the
+  render thread** (`game_wait` and `wait_ns` in `android/host/d3d9_thread.c`, "Waits of the game's thread for the
+  render thread"): about 78% of each frame at that screen. So on the neighbourhood screen the **render side limits the
+  frame time**, not the guest (`0.0 ms machine wait`). Why it is slow (OpenGL ES driver cost per draw, GPU, upload
+  path) is not measured. The emulator profile (E5) showed the opposite split (GL 0.6 to 3.5% of slow frames, the guest
+  dominates), so the two environments must not be mixed. More cores help here only if render-side work (driver,
+  uploads, program links) can run on another core; guest-side offload matters during start-up.
+- Start-up is guest and file work: a 21.3 s frame (GL about 113 ms of it), a 291.1 s frame (GL about 41 ms) and
+  `[loading] startup screen 410.4 s: 414 frames` (`hw-run-20261206-1345`). 51 two-second `[iostat]` periods spend 97.6 s
+  inside the game's file copies although the earlier run had already populated `userdata/` (what it copies, and why
+  again, is not logged). In the first run (`hw-run-20261206-125022`) the copy was ~88 s, then 140+ s of ~4.4 KB uncached
+  writes until E10. During start-up two of the three cores have nothing to do.
+- `[iostat] main cpu` reads 2.00 to 2.04 per 2.0 s window in every window of both runs, and the `[gl] frame` line prints
+  `36.8 ms cpu` equal to the wall time: the per-thread CPU clock reads wall time on the console (cause UNVERIFIED), so
+  those columns are not CPU utilisation and are not evidence of saturation. R1 needs a trustworthy measure first.
 
 ## Acceptance (what "done" means; thresholds are the owner's once a baseline exists)
 
