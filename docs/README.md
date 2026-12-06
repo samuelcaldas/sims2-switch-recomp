@@ -13,6 +13,7 @@
 - [M0 + M1 implementation plan](superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md)
 - [Switch FS IPC buffer guard design spec](superpowers/specs/2026-12-06-fs-ipc-buffer-guard-design.md)
 - [Switch FS IPC buffer guard implementation plan](superpowers/plans/2026-12-06-fs-ipc-buffer-guard.md)
+- [Switch original mouse cursors implementation plan](superpowers/plans/2026-12-06-switch-original-cursors.md)
 - [Switch IPC buffer guard (ams.mitm abort)](sot/switch.md#ipc-buffer-guard)
 - [ADR index](adr/README.md)
   - [ADR 0001: Switch emulator acceptance](adr/0001-switch-emulator-acceptance.md)
