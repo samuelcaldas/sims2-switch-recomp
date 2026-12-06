@@ -63,7 +63,8 @@ class EmulatorParserTest(unittest.TestCase):
         self.assertEqual(digest["presents"], lines)
 
     def test_frame_stats_visible_in_summary(self):
-        lines = ["SIMS2_SWITCH_FRAME_STATS frame=30 nonblack=1", "SIMS2_SWITCH_FRAME_STATS frame=120 nonblack=2"]
+        lines = ["SIMS2_SWITCH_FRAME_STATS frame=%d nonblack=%d" % (frame, index)
+                 for index, frame in enumerate((30, 120, 600, 1800, 3600), 1)]
         self.assertEqual(parse_emulator_log(lines)["frame_stats"], lines)
 
 

@@ -98,8 +98,8 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   The present hook emits `SIMS2_SWITCH_PRESENT frame=N` at 2, 10, 30, 60, 120 and each
   multiple of 300. The runner accepts `--hold-after-marker SECONDS` to keep collecting
   emulator output after the marker; its default remains zero. These markers do not validate pixels.
-  Opt-in `[debug] frame_stats = true` samples the window framebuffer at presents 30 and 120:
-  it scales to at most 64×36 pixels and reports nonblack and distinct RGB counts and an FNV-1a
+  Opt-in `[debug] frame_stats = true` samples the window framebuffer at presents 30, 120, 600,
+  1800 and 3600: it scales to at most 64×36 pixels and reports nonblack and distinct RGB counts and an FNV-1a
   hash over RGBA bytes. `w` and `h` describe the window, not the sample. The default is false;
   a GL readback failure is reported as `error=gl`. If EGL reports zero surface dimensions, the
   GLES presenter falls back to the Switch window seam dimensions before drawing and capture.
