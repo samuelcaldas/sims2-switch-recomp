@@ -19,3 +19,11 @@ void desktop_feed_run(struct desktop_feed *feed, const struct hid_desktop_snapsh
     hid_desktop_to_frame(&feed->tracker, snapshot, &frame);
     log_first_use(feed, input_session_update_desktop(session, &frame), log_line);
 }
+
+void desktop_feed_tick(struct desktop_feed *feed, void (*read)(struct hid_desktop_snapshot *snapshot),
+                       struct input_session *session, void (*log_line)(const char *line))
+{
+    struct hid_desktop_snapshot snapshot;
+    read(&snapshot);
+    desktop_feed_run(feed, &snapshot, session, log_line);
+}

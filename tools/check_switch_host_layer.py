@@ -54,7 +54,7 @@ DESKTOP_WIRING = (
     ("switch/Makefile", ("host/desktop_feed.c", "host/input_bridge_desktop.c")),
     ("switch/host/hid_libnx.c", ("hidInitializeMouse", "hidInitializeKeyboard", "hidGetMouseStates",
                                  "hidGetKeyboardStates", "hid_libnx_read_desktop")),
-    ("switch/host/game_input.c", ("hid_libnx_read_desktop(", "desktop_feed_run(", "input_session_release_desktop(")),
+    ("switch/host/game_input.c", ("hid_libnx_read_desktop", "desktop_feed_tick(", "input_session_release_desktop(")),
 )
 
 

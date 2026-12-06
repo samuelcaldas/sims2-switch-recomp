@@ -27,4 +27,9 @@ struct desktop_feed {
 void desktop_feed_run(struct desktop_feed *feed, const struct hid_desktop_snapshot *snapshot,
                       struct input_session *session, void (*log_line)(const char *line));
 
+/* One tick: `read` fills a fresh snapshot (hid_libnx_read_desktop on a console, a fake in tests), then
+ * the feed runs it. Keeps the libnx read out of the pure code and the caller one line long. */
+void desktop_feed_tick(struct desktop_feed *feed, void (*read)(struct hid_desktop_snapshot *snapshot),
+                       struct input_session *session, void (*log_line)(const char *line));
+
 #endif

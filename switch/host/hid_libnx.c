@@ -107,7 +107,8 @@ void hid_libnx_read(struct hid_snapshot *snapshot)
     read_touches(snapshot);
 }
 
-/* Mouse and keyboard are initialised on the first desktop read, never in scripted replay. libnx aborts
+/* Mouse and keyboard are initialised on the first desktop read: not while a script is still playing, but
+ * live input (and so this initialisation) starts once the script ends or when there is none. libnx aborts
  * the program if either service cannot be activated (UNVERIFIED on a console). */
 static void ensure_desktop(void)
 {

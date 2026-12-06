@@ -277,6 +277,14 @@ static int count_entries(const struct recorder *recorder, enum entry_kind kind, 
     return total;
 }
 
+static struct desktop_frame quiet_desktop_frame(void)
+{
+    struct desktop_frame frame;
+    memset(&frame, 0, sizeof frame);
+    frame.keyboard_connected = frame.mouse_connected = true;
+    return frame;
+}
+
 static struct desktop_frame desktop_frame_with_key(unsigned usage)
 {
     struct desktop_frame frame;
@@ -453,6 +461,73 @@ static void unplugging_the_mouse_lifts_its_button_and_logs_nothing_new(void)
     CHECK_EQ(feed_lines.count, 1);
 }
 
+/* ---- the pad's own pointer ---- */
+
+static void step_docked(struct session_rig *rig, uint64_t at, float stick_x)
+{
+    struct input_frame frame = touch_frame(at, INPUT_MODE_DOCKED, false);
+    frame.left_stick.x = stick_x;
+    CHECK_EQ(input_session_update(&rig->session, &frame), INPUT_FRAME_OK);
+}
+
+static void centred_sticks_do_not_warp_the_pointer_back_over_the_mouse(void)
+{
+    struct session_rig rig;
+    struct desktop_frame frame = quiet_desktop_frame();
+    session_rig_init(&rig);
+    step_docked(&rig, 0, 0.0f);
+    step_docked(&rig, 8, 0.0f);
+    frame.mouse_dx = 30;
+    frame.mouse_dy = 12;
+    input_session_update_desktop(&rig.session, &frame);
+    for (uint64_t at = 16; at < 200; at += 8)
+        step_docked(&rig, at, 0.0f);
+    CHECK_EQ(count_entries(&rig.recorder, ENTRY_MOVE, 30, 12), 1);
+    for (int index = 0; index < rig.recorder.count; ++index)
+        CHECK(rig.recorder.entries[index].kind != ENTRY_WARP);
+}
+
+/* Known interaction (see the report): a pad stick push warps to the pad's own stored pointer, not to
+ * where the mouse left the cursor. This pins the behaviour so a change is noticed. */
+static void a_stick_push_warps_to_the_pads_own_pointer(void)
+{
+    struct session_rig rig;
+    struct desktop_frame frame = quiet_desktop_frame();
+    int warps = 0;
+    session_rig_init(&rig);
+    step_docked(&rig, 0, 0.0f);
+    frame.mouse_dx = 200;
+    input_session_update_desktop(&rig.session, &frame);
+    step_docked(&rig, 8, 1.0f);
+    for (int index = 0; index < rig.recorder.count; ++index)
+        warps += rig.recorder.entries[index].kind == ENTRY_WARP;
+    CHECK(warps >= 1);
+}
+
+/* ---- desktop_feed_tick ---- */
+
+static struct hid_desktop_snapshot fake_device;
+
+static void fake_read(struct hid_desktop_snapshot *snapshot) { *snapshot = fake_device; }
+
+static void a_tick_reads_through_the_given_reader(void)
+{
+    struct session_rig rig;
+    struct desktop_feed feed;
+    session_rig_init(&rig);
+    memset(&feed, 0, sizeof feed);
+    memset(&feed_lines, 0, sizeof feed_lines);
+    fake_device = raw_read(100, 0, 0, 0);
+    desktop_feed_tick(&feed, fake_read, &rig.session, collect_line);
+    fake_device = raw_read(101, 6, 0, DESKTOP_USAGE_D0);
+    desktop_feed_tick(&feed, fake_read, &rig.session, collect_line);
+    CHECK_EQ(count_entries(&rig.recorder, ENTRY_MOVE, 6, 0), 1);
+    CHECK_EQ(count_entries(&rig.recorder, ENTRY_KEY, '0', 1), 1);
+    CHECK_EQ(feed_lines.count, 2);
+    expect_line(0, DESKTOP_FEED_FIRST_MOUSE);
+    expect_line(1, DESKTOP_FEED_FIRST_KEYBOARD);
+}
+
 int main(void)
 {
     relative_moves_announce_pointer_intent_only_when_they_move();
@@ -470,5 +545,8 @@ int main(void)
     a_repeated_read_of_the_same_mouse_sample_moves_the_pointer_once();
     both_devices_in_one_tick_log_the_mouse_then_the_keyboard();
     unplugging_the_mouse_lifts_its_button_and_logs_nothing_new();
+    centred_sticks_do_not_warp_the_pointer_back_over_the_mouse();
+    a_stick_push_warps_to_the_pads_own_pointer();
+    a_tick_reads_through_the_given_reader();
     return check_finish("desktop_session");
 }

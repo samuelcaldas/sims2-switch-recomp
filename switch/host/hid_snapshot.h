@@ -19,7 +19,8 @@
  * first read after a start, a disconnect or a sampling number that moved backwards is only a
  * baseline: no motion is invented from old samples. Connected is the IsConnected attribute bit of
  * the newest sample; buttons are the low three bits (left, right, middle). The wheel is the summed
- * wheel_delta_y in detents (INFERRED: one libnx unit is one detent). Keyboard: no connected bit
+ * wheel_delta_y in detents (INFERRED: the vertical wheel is wheel_delta_y, wheel_delta_x is ignored as the Java
+ * ignores horizontal scroll, and one libnx unit is one detent; the pinned header documents neither). Keyboard: no connected bit
  * exists in HidKeyboardState, so a state that could be read counts as connected (INFERRED); the key
  * set is copied as is and the modifier mask is reduced to the bits desktop_input understands.
  */
