@@ -7,7 +7,7 @@ E1, E2, E8, then E3, E4, then E5. E6 and E7 stay open without a date.
 
 | ID | Event (first seen) | Severity | Status | Next step |
 |---|---|---|---|---|
-| E1 | `[files] write-back of .../Logs/AudioErrors.log at 0 failed: Bad file number` (2:29) | 4 | TODO | Reproduce on the host with the block cache (RED test), find which descriptor is closed before the write-back, fix. |
+| E1 | `[files] write-back of .../Logs/AudioErrors.log at 0 failed: Bad file number` (2:29) | 4 | FIXED (host RED/GREEN; emulator re-run pending) | Cause (VERIFIED-SRC): libnx `fcntl()` returns `EOPNOTSUPP` (95) for `F_DUPFD_CLOEXEC`, so the cache's "duplicate" was fd 95; it wrote to whatever that was and then closed it. Fix: on Switch the cache entry reopens the path (`tools/check_readcache_no_fd_dup.py`). Confirm in the next emulator log. |
 | E2 | `SIMS2_SWITCH_AUDIO sink=audout` stops consuming at 0:39, fallback `sink=null result=0x6359`, audout reopened at 1:44 | 4 | TODO | Find why the emulator audout stalls and why the sink is reopened; decide what the game should see (the game logs `AudioErrors.log`, see E1). |
 | E3 | `[s2r] shader library .../s2r_shaderlib.bin is missing: every shader is translated on the device` | 3 | TODO | Generate or package the library, or document why it is absent. |
 | E4 | `[s2r-gl] 0 background program linkers (shared contexts unavailable: programs link on the render thread)` | 3 | TODO | Check whether llvmpipe/Ryujinx cannot share contexts or the port does not request them; only the console can settle it. |

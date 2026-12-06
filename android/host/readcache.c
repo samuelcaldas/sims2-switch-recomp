@@ -317,6 +317,25 @@ static void *flusher(void *arg)
     return NULL;
 }
 
+/* libnx has no dup: its fcntl() answers every command but F_GETFL/F_SETFL with
+ * the value EOPNOTSUPP (95) instead of -1, which looked like a descriptor and
+ * wrote (and then closed) whatever fd 95 was. There the entry opens the path
+ * again; elsewhere it duplicates, which also survives a rename or unlink. */
+#ifndef VOID_READCACHE_NO_FD_DUP
+#define VOID_READCACHE_NO_FD_DUP VOID_PLATFORM_IS_SWITCH
+#endif
+
+static int writeback_descriptor(int fd, const char *path)
+{
+#if VOID_READCACHE_NO_FD_DUP
+    (void)fd;
+    return path ? open(path, O_WRONLY) : -1;
+#else
+    (void)path;
+    return fcntl(fd, F_DUPFD_CLOEXEC, 0);
+#endif
+}
+
 /* The dirty-file entry of `key`, made from the writer's descriptor. rc_lock held. */
 static rc_file *ensure_entry(uint64_t key, int fd, const char *path)
 {
@@ -326,7 +345,7 @@ static rc_file *ensure_entry(uint64_t key, int fd, const char *path)
         if (!dirty_files[i].key) e = &dirty_files[i];
     if (!e) { writeback_all(); e = &dirty_files[0]; }
     struct stat st;
-    int copy = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    int copy = writeback_descriptor(fd, path);
     if (copy < 0 || fstat(copy, &st)) {
         if (copy >= 0) close(copy);
         return NULL;

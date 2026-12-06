@@ -22,6 +22,7 @@ PATTERNS = (
     "check_tq*.py", "check_determinism.py", "check_docker_config.py", "check_audio_compose.py",
     "check_m3_tone.py", "check_analyze_pcm.py", "check_ncat_inbox.py",
     "check_android_verify.py", "check_run_android_verify.py", "check_prepare_worktree.py",
+    "check_readcache_*.py",
 )
 SELF_NAME = "check_switch_all.py"
 DOCKER_CHECKS = frozenset({
