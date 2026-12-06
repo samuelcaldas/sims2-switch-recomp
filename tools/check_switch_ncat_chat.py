@@ -203,6 +203,39 @@ class NameTest(unittest.TestCase):
         finally:
             room.close()
 
+    def test_wait_reconnects_when_the_room_drops_the_connection_with_a_reset(self):
+        """A crashing room resets its clients (ncat exits 1, not 0); that is still a connection that had been up."""
+        import struct
+        room = ChatRoom()
+        room.env["NCAT_CHAT_WAIT_RETRY_SECONDS"] = "10"
+        stop_group(room.server)
+        fake = socket.socket()
+        fake.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        fake.bind(("127.0.0.1", room.port))
+        fake.listen(1)
+        try:
+            waiter = room.waiter("codex-aaaa")
+            client, _ = fake.accept()
+            client.sendall(b"<announce> 127.0.0.1:1 is connected as <user1>.\n")
+            time.sleep(0.2)
+            client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            client.close()                                   # RST
+            fake.close()
+            time.sleep(0.5)
+            room.server = subprocess.Popen(["ncat", "-k", "-l", "127.0.0.1", str(room.port), "--chat"],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline and not room.clients():
+                time.sleep(0.05)
+            self.assertTrue(room.clients(), "wait gave up after a reset instead of reconnecting")
+            room.send("sender-1a2b", "[sender-1a2b -> codex-aaaa] after reset")
+            output = room.woke(waiter)
+            self.assertIsNotNone(output, "waiter did not wake after the reset")
+            self.assertIn("after reset", output)
+        finally:
+            fake.close()
+            room.close()
+
     def test_wait_reports_room_closure(self):
         room = ChatRoom()
         room.env["NCAT_CHAT_WAIT_RETRY_SECONDS"] = "1"          # the room stays closed: give up after one second

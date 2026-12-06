@@ -53,6 +53,7 @@ generate_name() {
 }
 
 # Reads chat lines on stdin; prints the first one addressed to $1 (name), $2 (kind) or all, never one sent by $1.
+# Exit 0 printed it, 1 the stream ended after other lines (the room always announces a new connection), 2 it never sent a line.
 first_message_for() {
   awk -v agent="$1" -v kind="$2" -v everyone="$RESERVED_KIND" '
     function addressed(route,    count, recipients, index_) {
@@ -66,24 +67,24 @@ first_message_for() {
       split(header, parts, " -> ")
       if (parts[1] != agent && addressed(parts[2])) { print; fflush(); found = 1; exit 0 }
     }
-    END { if (!found) exit 1 }'
+    END { if (!found) exit (NR > 0 ? 1 : 2) }'
 }
 
-# One connection to the room. Returns 0 with the message printed, 1 when the connection ended first, and sets
-# CHAT_REACHED=1 once ncat actually connected (ncat exits 1 when refused, 0 when the room closes on it).
+# One connection to the room. Returns 0 with the message printed, else nonzero when the connection ended first, and
+# sets CHAT_REACHED=1 when the room had spoken (any line received: closed or reset on us, ncat's own exit code differs).
 wait_once() {
   local agent="$1" host="$2" port="$3" status=0
   # ncat runs as a coprocess so it can be stopped as soon as the message is printed; in a plain pipeline
   # bash would keep waiting for ncat until another message arrived (the process must end after ONE line).
   coproc CHAT { exec ncat --recv-only "$host" "$port"; }
-  local chat_pid="${CHAT_PID:-}" chat_fd="${CHAT[0]:-}" ncat_status=0
+  local chat_pid="${CHAT_PID:-}" chat_fd="${CHAT[0]:-}"
   [[ -n "$chat_pid" && -n "$chat_fd" ]] || return 1
   first_message_for "$agent" "$(kind_of "$agent")" <&"$chat_fd" || status=$?
   if jobs -pr | { grep -Fxq "$chat_pid"; }; then
     kill "$chat_pid" 2>/dev/null || true
   fi
-  wait "$chat_pid" 2>/dev/null || ncat_status=$?
-  [[ "$status" -ne 0 && "$ncat_status" -eq 0 ]] && CHAT_REACHED=1
+  wait "$chat_pid" 2>/dev/null || true
+  [[ "$status" -eq 1 ]] && CHAT_REACHED=1
   return "$status"
 }
 
