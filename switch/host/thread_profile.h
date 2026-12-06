@@ -8,6 +8,7 @@
  * (thread_profile_release). thread_profile_sample is called often (the heartbeat); it only does work when a
  * window of THREAD_PROFILE_WINDOW_SECONDS has passed, and then fills the log lines for that window:
  *   "[thread-profile] 2.0 s | game: core0 61% core1 3% | t+0x1234#3: core1 38% | idle 5"
+ * ("untracked N" comes first: N threads did not fit the table, so the lines are incomplete)
  * A percentage is the thread's ticks on that core in the window over the window's system ticks, so 100% is
  * one whole core and a thread can never exceed it (a larger value means the two counters use other units).
  * Threads under 1% in total are only counted ("idle N"). Lines never exceed THREAD_PROFILE_LINE_BYTES and

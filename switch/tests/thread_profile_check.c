@@ -235,7 +235,7 @@ static void the_table_holds_sixty_four_threads_and_refuses_the_next(void)
     sample();
     spend(1, 0, 1000);
     CHECK_EQ(next_window(), 1);
-    expect_line(0, "[thread-profile] 2.0 s | t: core0 50% | idle 63 | untracked 1");
+    expect_line(0, "[thread-profile] 2.0 s | untracked 1 | t: core0 50% | idle 63");
     thread_profile_release(&profile, 5);
     CHECK(thread_profile_reserve(&profile, "again", 0, 0) >= 0);
 }

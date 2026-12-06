@@ -100,9 +100,9 @@ void thread_profile_write_window(const struct thread_profile *profile, struct th
     unsigned idle = 0, busy = rank_busy(profile, span->elapsed, order, &idle);
     snprintf(title, sizeof title, "%.1f s", (double)span->elapsed / (double)span->frequency);
     thread_profile_lines_begin(&lines, report, title);
+    add_count(&lines, "untracked", profile->refused);
     add_busy(&lines, profile, order, busy, span->elapsed);
     add_count(&lines, "idle", idle);
-    add_count(&lines, "untracked", profile->refused);
     if (lines.entries == 0)
         thread_profile_lines_add(&lines, "no threads");
     thread_profile_lines_end(&lines);

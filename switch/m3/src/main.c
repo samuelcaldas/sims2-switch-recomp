@@ -13,6 +13,7 @@
 #include "../../runtime/switch_build_id.h"
 #include "../../runtime/switch_ipc_guard_libnx.h"
 #include "../../runtime/switch_milestone.h"
+#include "../../runtime/switch_thread_profile_libnx.h"
 #include "../../runtime/switch_trace.h"
 #include "../../runtime/switch_zip_env.h"
 #include "../../src/heartbeat.h"
@@ -53,7 +54,9 @@ static void game_thread_body(void *context)
     char line[LINE_CAPACITY];
     snprintf(line, sizeof line, "SIMS2_SWITCH_GAME_THREAD stack_sz=%zu", (size_t)threadGetSelf()->stack_sz);
     emit_debug_line(line);
+    int profile_slot = switch_thread_profile_register_self("game");
     m3_boot_game_entry(context);
+    switch_thread_profile_release(profile_slot);
 }
 
 static int start_game_thread(void (*entry)(void *), void *arg, size_t stack_bytes)
@@ -101,6 +104,7 @@ static void heartbeat_with_backing(const char *line)
     char guard[GUARD_LINE_CAPACITY];
     if (switch_ipc_guard_format(guard, sizeof guard) > 0)
         emit_debug_line(guard);
+    switch_thread_profile_tick(emit_debug_line);
 }
 
 static void run_heartbeat(void)
@@ -424,6 +428,15 @@ static int maybe_run_debug_cm_probe(void)
 }
 
 
+/* The input pump is the only thread switch_game_input_start makes: [debug] thread_profile calls it "input". */
+static bool start_input_thread(const struct launcher_config *config)
+{
+    switch_thread_profile_name_next("input");
+    bool started = switch_game_input_start(config);
+    switch_thread_profile_name_next(NULL);
+    return started;
+}
+
 int main(void)
 {
     static const struct milestone_sink sink = {emit_debug_line};
@@ -475,6 +488,7 @@ int main(void)
         return 1;
     switch_frame_stats_enable(config.frame_stats);
     launcher_apply_initial_settings(&config);
+    switch_thread_profile_start();
     launcher_start_modes(&config);
     int archive = config.data == LAUNCHER_ZIP ? open(M3_GAME_ZIP, O_RDONLY) : -1;
     if (config.data == LAUNCHER_ZIP && archive < 0) {
@@ -483,7 +497,7 @@ int main(void)
     }
     switch_zip_env_prepare(archive, M3_GAME_ZIP_INDEX, emit_debug_line);
     emit_debug_line("SIMS2_SWITCH_LAUNCHER_OK");
-    if (!switch_game_input_start(&config))
+    if (!start_input_thread(&config))
         return 1;
     struct m3_boot_deps deps = {emit_debug_line, bind_memory, start_game_thread, void_game_main, run_heartbeat};
     m3_boot_run(&deps);

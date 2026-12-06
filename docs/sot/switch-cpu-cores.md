@@ -1,7 +1,7 @@
 # Switch CPU cores and threads (requirement)
 
-**Status:** requirement recorded 2026-12-06 (owner). Nothing here is implemented or measured on hardware yet: the
-measurement plan below is **NOT RUN**. Labels: VERIFIED-SRC (read in the source of this repo or of the pinned libnx),
+**Status:** requirement recorded 2026-12-06 (owner). R1 (the measurement log) is implemented and host-tested; nothing
+here has been measured on hardware yet: the measurement plan below is **NOT RUN**. Labels: VERIFIED-SRC (read in the source of this repo or of the pinned libnx),
 CONSOLE-LOG (read in a console run log, not gameplay evidence), INFERRED, UNVERIFIED.
 
 ## Requirement
@@ -80,11 +80,19 @@ call the runtime the way the Android Java UI thread does, never from the guest t
 
 ## Acceptance (what "done" means; thresholds are the owner's once a baseline exists)
 
-- **R1, measure.** A console log line per window listing each thread: name, the core it ran on
-  (`svcGetCurrentProcessorNumber`, VERIFIED to exist in the pinned libnx) and its CPU ticks
-  (`svcGetInfo(InfoType_ThreadTickCount)`; INFERRED usable, `InfoType_ThreadTickCount` needs firmware 13.0.0+, the
-  deprecated id covers older ones; check on the console), plus the idle ticks per core. Behind an ini key like
-  `frame_profile`, off by default. **NOT IMPLEMENTED.**
+- **R1, measure.** IMPLEMENTED (console behaviour UNVERIFIED): `[debug] thread_profile = true` in `sims2.ini`
+  (default false; `package_switch_sdcard.py --ini-set debug.thread_profile=true`) logs a `[thread-profile]` line every
+  2 s: for each thread its name, the cores it ran on and its share of one core (`game: core0 61% core1 3%`), from
+  `svcGetInfo(InfoType_ThreadTickCount, thread, core)` per core against `armGetSystemTick` (the deprecated info id is
+  the fallback for firmware 1.0.0 to 12.1.0; if neither works the log says `unavailable (rc=0x...)` once and stops).
+  Threads are discovered by `-Wl,--wrap=pthread_create` in the M3 link, which registers every pthread thread in a
+  64-entry table (more are counted as `untracked`), plus `main`, `game` and `input`, named in `main.c`. What R1 does
+  **not** do: it does not report idle ticks (`InfoType_IdleTickCount` only answers for the calling thread's own core)
+  and it does not print `svcGetCurrentProcessorNumber` (the per-core tick counts over a window replace that one-instant
+  sample); a thread made straight with `threadCreate` (other than `game`) is a blind spot; a routine that ends with
+  `pthread_exit` keeps its slot until its handle is closed. The tick unit being the 19.2 MHz system tick is INFERRED.
+  See `docs/sot/switch.md` (`[debug] thread_profile`), `switch/host/thread_profile.h` and
+  `python3 tools/check_switch_thread_profile.py`. The run that answers open question 1 is still to be made.
 - **R2, baseline.** One console run of at least 60 s on the neighbourhood screen and one in a lot, with R1 on, recorded
   in this file. The owner sets the target (per-core use and frame time) from it. No number is invented here.
 - **R3, offload.** Each candidate below moves only after R2, one at a time, with the same measurement before and after
