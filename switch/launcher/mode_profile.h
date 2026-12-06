@@ -8,6 +8,7 @@ struct mode_profile {
     int upscaler, aa, msaa, cpu_clock, gpu_clock;
     int pointer_acceleration; /* percentage, 100 = 1.0 */
     bool touch;
+    bool ui_fsr, adaptive_ui, minimal_graphics; /* Android launcher options (PORT_OPTION_*) */
 };
 
 struct mode_profile mode_profile_default(enum input_mode mode);

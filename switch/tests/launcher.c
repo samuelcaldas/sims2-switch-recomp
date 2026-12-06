@@ -30,6 +30,23 @@ static void parser(void)
     assert(report.invalid == 1 && report.unknown == 1 && report.clamped == 2 && report.duplicates == 1);
     const char *debug_all = "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n";
     assert(ini_parse(&config, &report, debug_all, strlen(debug_all)) == INI_OK && report.duplicates == 0);
+    /* Android launcher parity: UI FSR 1, adaptive UI and minimal graphics per mode, every field of both modes
+     * at once without an ID collision (the seen-set is 64 bits wide). */
+    const char *parity = "[handheld]\nrender_width = 1280\nrender_height = 720\nrender_scale = 75\nui_scale = 150\n"
+        "fps_limit = 30\nupscaler = 1\naa = 1\nmsaa = 2\ncpu_clock = 0\ngpu_clock = 0\ntouch = true\n"
+        "ui_fsr = true\nadaptive_ui = true\nminimal_graphics = true\n"
+        "[docked]\nrender_width = 1600\nrender_height = 900\nrender_scale = 67\nui_scale = 200\nfps_limit = 60\n"
+        "upscaler = 1\naa = 0\nmsaa = 4\ncpu_clock = 0\ngpu_clock = 0\npointer = sticks\npointer_accel = 1.5\n"
+        "ui_fsr = true\nadaptive_ui = false\nminimal_graphics = false\n";
+    assert(ini_parse(&config, &report, parity, strlen(parity)) == INI_OK);
+    assert(report.duplicates == 0 && report.unknown == 0 && report.invalid == 0 && report.clamped == 0);
+    assert(config.profiles[0].ui_fsr && config.profiles[0].adaptive_ui && config.profiles[0].minimal_graphics);
+    assert(config.profiles[1].ui_fsr && !config.profiles[1].adaptive_ui && !config.profiles[1].minimal_graphics);
+    assert(config.profiles[1].render_width == 1600 && config.profiles[1].render_height == 900);
+    struct mode_profile handheld = mode_profile_default(INPUT_MODE_HANDHELD);
+    assert(!handheld.ui_fsr && !handheld.adaptive_ui && !handheld.minimal_graphics);
+    assert(ini_parse(&config, &report, launcher_default_ini, strlen(launcher_default_ini)) == INI_OK);
+    assert(report.unknown == 0 && report.invalid == 0 && report.duplicates == 0);
     const char *bad = "[game]\nlanguage = ../../test\nedition = Z:\\Test\n";
     assert(ini_parse(&config, &report, bad, strlen(bad)) == INI_OK && report.invalid == 2);
     assert(!strcmp(config.language, "system"));

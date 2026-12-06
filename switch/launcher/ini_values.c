@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { PROFILE_ID_OFFSET = 8, PROFILE_ID_STRIDE = 16 };
-enum { VALUE_BOOLEAN, VALUE_INTEGER, VALUE_FPS, VALUE_ACCEL, VALUE_STICKS, VALUE_MSAA };
+enum { PROFILE_ID_OFFSET = 8, PROFILE_ID_STRIDE = 24 };
+enum { VALUE_BOOLEAN, VALUE_INTEGER, VALUE_FPS, VALUE_ACCEL, VALUE_STICKS, VALUE_MSAA, VALUE_FLAG };
 static const struct {
     const char *name;
     size_t offset;
@@ -20,11 +20,14 @@ static const struct {
     FIELD(upscaler, 0, 1, VALUE_INTEGER), FIELD(aa, 0, 1, VALUE_INTEGER),
     FIELD(msaa, 0, 4, VALUE_MSAA), FIELD(cpu_clock, 0, 0, VALUE_INTEGER),
     FIELD(gpu_clock, 0, 0, VALUE_INTEGER), FIELD(touch, 0, 1, VALUE_BOOLEAN),
+    FIELD(ui_fsr, 0, 1, VALUE_FLAG), FIELD(adaptive_ui, 0, 1, VALUE_FLAG),
+    FIELD(minimal_graphics, 0, 1, VALUE_FLAG),
     {"pointer_accel", offsetof(struct mode_profile, pointer_acceleration), 0, 300, VALUE_ACCEL},
     {"pointer", 0, 0, 0, VALUE_STICKS}
 #undef FIELD
 };
 _Static_assert(sizeof fields / sizeof fields[0] < PROFILE_ID_STRIDE, "profile assignment IDs overlap");
+_Static_assert(PROFILE_ID_OFFSET + INPUT_MODE_COUNT * PROFILE_ID_STRIDE <= 64, "assignment IDs exceed the 64-bit seen set");
 
 static enum ini_value_result boolean(const char *value, bool *out)
 {
@@ -119,6 +122,8 @@ static enum ini_value_result profile_value(struct mode_profile *profile, enum in
     int type = fields[field].type, high = fields[field].high;
     if (type == VALUE_STICKS)
         return mode == INPUT_MODE_DOCKED && !strcmp(value, "sticks") ? INI_VALUE_OK : INI_VALUE_INVALID;
+    if (type == VALUE_FLAG)
+        return boolean(value, destination);
     if (type == VALUE_BOOLEAN)
         return mode == INPUT_MODE_HANDHELD ? boolean(value, destination) : INI_VALUE_INVALID;
     if (type == VALUE_ACCEL && mode != INPUT_MODE_DOCKED) return INI_VALUE_INVALID;

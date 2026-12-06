@@ -6,25 +6,35 @@
 #include "host.h"
 #include "switch_milestone.h"
 #include "switch_frame_stats.h"
+#include "switch_screen_size.h"
 #include <switch.h>
 #include <GLES3/gl3.h>
 
 #define WINDOW_SERIAL 1u
-/* The default nwindow is 1280x720 (handheld and docked alike unless resized). Without this the host keeps its
- * Android phone default of 2780x1264 (android/host/sims2_settings.c) and renders 3.8x the pixels. */
-#define SWITCH_SCREEN_WIDTH 1280
-#define SWITCH_SCREEN_HEIGHT 720
 
+/* The screen is the active profile's render_width x render_height (switch_screen_size.h); like the phone
+ * size on Android it is the game's resolution. Without it the host keeps its Android phone default of
+ * 2780x1264 (android/host/sims2_settings.c) and renders 3.8x the pixels. Read once: the launcher picks the
+ * profile at startup, so a dock change mid-run keeps the starting size (VI scales it to the output). */
 void void_android_screen_size(int *w, int *h)
 {
-    *w = SWITCH_SCREEN_WIDTH;
-    *h = SWITCH_SCREEN_HEIGHT;
+    switch_screen_size_from_env(w, h);
 }
 
+/* The default nwindow is 1280x720; resize it to the screen before EGL allocates its buffers. */
 void *void_android_window_acquire(uint32_t *serial)
 {
+    static bool sized;
+    NWindow *window = nwindowGetDefault();
     *serial = WINDOW_SERIAL;
-    return nwindowGetDefault();
+    if (!sized) {
+        int width, height;
+        switch_screen_size_from_env(&width, &height);
+        Result result = nwindowSetDimensions(window, (u32)width, (u32)height);
+        void_log("[switch] screen %dx%d nwindow result=0x%x", width, height, (unsigned)result);
+        sized = true;
+    }
+    return window;
 }
 
 void *void_android_window_current(uint32_t *serial, int wait)
