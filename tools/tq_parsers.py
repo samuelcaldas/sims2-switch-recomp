@@ -71,7 +71,7 @@ def parse_emulator_log(lines):
               "last": LINE_START.search(tagged[-1]).group(0) if tagged else None,
               "stop": last_matching(lines, "STOP"), "tag_counts": counts,
               "presents": [LINE_START.search(line).group(0) for line in tagged if line_tag(line) == "PRESENT"][-16:],
-              "frame_stats": [LINE_START.search(line).group(0) for line in tagged if line_tag(line) == "FRAME_STATS"][-2:],
+              "frame_stats": [LINE_START.search(line).group(0) for line in tagged if line_tag(line) == "FRAME_STATS"][-5:],
               "heartbeats": sum(1 for line in lines if HEARTBEAT.search(line)),
               "checksums": [CHECKSUM.search(line).group(0) for line in lines if CHECKSUM.search(line)]}
     for tag, name in DIGEST_TAGS.items():

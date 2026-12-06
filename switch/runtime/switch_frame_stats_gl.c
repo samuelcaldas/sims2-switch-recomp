@@ -8,12 +8,20 @@
 
 #define SAMPLE_WIDTH 64
 #define SAMPLE_HEIGHT 36
+static const uint64_t sample_frames[] = {30, 120, 600, 1800, 3600};
 static int enabled;
 static uint64_t presented, pending_frame;
 static int pending_w, pending_h, pending_error;
 static struct switch_frame_stats pending;
 
 void switch_frame_stats_enable(int on) { enabled = on; }
+
+static int frame_should_sample(uint64_t frame)
+{
+    for (size_t i = 0; i < sizeof(sample_frames) / sizeof(sample_frames[0]); ++i)
+        if (sample_frames[i] == frame) return 1;
+    return 0;
+}
 
 static void emit(const char *line)
 {
@@ -25,7 +33,7 @@ void switch_frame_stats_capture(int width, int height)
 {
     if (!enabled || width <= 0 || height <= 0) return;
     uint64_t frame = presented + 1;
-    if (frame != 30 && frame != 120) return;
+    if (!frame_should_sample(frame)) return;
     const int sw = width < SAMPLE_WIDTH ? width : SAMPLE_WIDTH;
     const int sh = height < SAMPLE_HEIGHT ? height : SAMPLE_HEIGHT;
     uint8_t pixels[SAMPLE_WIDTH * SAMPLE_HEIGHT * 4];
