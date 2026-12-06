@@ -23,6 +23,7 @@ def main():
                     "neighborhood_resolve.c"],
                    ["sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
                     "platform_posix.c"])
+    host.run_probe("desktop_input", "desktop_input_check.c", ["desktop_input.c"])
     host.run_probe("hid_snapshot", "hid_snapshot_check.c", ["input_frame.c"], ["hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_bridge", "input_bridge_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"])
