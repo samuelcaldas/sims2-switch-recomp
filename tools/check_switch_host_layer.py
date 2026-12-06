@@ -24,14 +24,14 @@ def main():
                     "neighborhood_resolve.c"],
                    ["sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
                     "platform_posix.c"])
-    host.run_probe("desktop_input", "desktop_input_check.c", ["desktop_input.c"])
+    host.run_probe("desktop_input", "desktop_input_check.c", ["desktop_input.c", "desktop_keys.c"])
     host.run_probe("hid_snapshot", "hid_snapshot_check.c", ["input_frame.c"], ["hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_bridge", "input_bridge_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"])
     host.run_probe("app_layer_scenarios", "app_layer_scenarios_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"], ["switch/app_probe/src/scenarios.c"])
     host.run_probe("desktop_session", "desktop_session_check.c",
-                   ["desktop_input.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
+                   ["desktop_input.c", "desktop_keys.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
                    ["input_session.c", "input_bridge.c", "input_bridge_desktop.c", "desktop_feed.c",
                     "hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])

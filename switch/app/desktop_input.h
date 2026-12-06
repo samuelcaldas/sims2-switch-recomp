@@ -131,7 +131,7 @@ unsigned desktop_input_update(struct desktop_input *input, const struct desktop_
 /* Send an up for every button and key still held and forget carried movement (DesktopInput.release). */
 unsigned desktop_input_release(struct desktop_input *input);
 
-/* The Windows virtual key for a USB HID usage id, or 0 when the Java mapping has none. */
+/* The Windows virtual key for a USB HID usage id, or 0 when the Java mapping has none (desktop_keys.c). */
 unsigned desktop_virtual_key(unsigned usage);
 
 #endif

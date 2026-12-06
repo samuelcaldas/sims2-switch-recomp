@@ -35,7 +35,7 @@ SAME_AS_LIBNX(DESKTOP_USAGE_LEFT_ALT, HidKeyboardKey_LeftAlt);
 SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_CONTROL, HidKeyboardKey_RightControl);
 SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_SHIFT, HidKeyboardKey_RightShift);
 SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_ALT, HidKeyboardKey_RightAlt);
-/* The literal usage numbers in desktop_input.c's key table. */
+/* The literal usage numbers in desktop_keys.c's key table. */
 SAME_AS_LIBNX(40, HidKeyboardKey_Return);
 SAME_AS_LIBNX(41, HidKeyboardKey_Escape);
 SAME_AS_LIBNX(42, HidKeyboardKey_Backspace);
