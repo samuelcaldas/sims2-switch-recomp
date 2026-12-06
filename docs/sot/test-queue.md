@@ -148,6 +148,12 @@ temp `TQ_ROOT`); `python3 tools/check_tq.py` runs them plus a real-daemon smoke 
   default `default`), `cache` (bool, section 4) and `log` (bool, keep the emulator output in the job log,
   default true). Env: `TQ_MAIN_CHECKOUT` (override main checkout discovery), `TQ_LIMIT_HEAVY`,
   `TQ_LIMIT_EMULATOR`, `TQ_LIMIT_LIGHT`, `TQ_LOG_MAX_BYTES`, `TQ_KEYS_DIR` (fallback for `keys.default`).
+- **Emulator job log holds the run twice.** With `log=true` the job log has, in this order: the emulator stream from the first
+  heartbeat on, an `=== SDMC ls BEGIN ===` / `=== SDMC sims2-log.txt BEGIN ===` dump (at most the first 200 lines of the app's
+  `sims2-log.txt`), then `marker found` / `--- emulator output ---` with the complete output from process start (only this
+  part has the start-up lines `SIMS2_SWITCH_BUILD`, `_MEM`, `_INI`, `_ZIP`, `_BOOT_OK`), and the dump again. Count a pattern
+  in one part (observed: 253 008 `InvalidCurrentMemory` in the first part, 253 010 in the second), never with `grep -c` over
+  the whole file, which doubles it.
 - **`build_runtime`**: `target=compile` runs `--compile-only --require-clean`, expects no NRO, and
   reports the source sweep's file/pass/fail counts. The parser also rejects a summary with failed
   sources if the script exits zero. `target=link` runs `--link` and requires the resulting

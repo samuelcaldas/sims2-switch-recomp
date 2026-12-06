@@ -82,7 +82,8 @@ class CollectHwLogsTest(unittest.TestCase):
             capture_output=True, text=True,
         )
 
-    def _fake_sd(self, tmp_path: Path, log_text: str, report_names: tuple[str, ...] = ()) -> Path:
+    def _fake_sd(self, tmp_path: Path, log_text: str, report_names: tuple[str, ...] = (),
+                 text_reports: tuple[str, ...] = ()) -> Path:
         sd = tmp_path / "sd"
         sims2 = sd / "switch" / "sims2"
         sims2.mkdir(parents=True)
@@ -91,6 +92,10 @@ class CollectHwLogsTest(unittest.TestCase):
         reports.mkdir(parents=True)
         for name in report_names:
             (reports / name).write_bytes(b"AFE2")
+        text_dir = sd / "atmosphere" / "fatal_reports"
+        text_dir.mkdir(parents=True)
+        for name in text_reports:
+            (text_dir / name).write_text("Atmosphere Fatal Report\n", encoding="utf-8")
         return sd
 
     def test_reports_the_last_guard_line_and_dates_the_fatal_report_against_it(self) -> None:
@@ -117,8 +122,8 @@ class CollectHwLogsTest(unittest.TestCase):
             first = self._run(self._fake_sd(Path(tmp) / "a", bounced), Path(tmp) / "out-a")
             second = self._run(self._fake_sd(Path(tmp) / "b", idle), Path(tmp) / "out-b")
             self.assertIn("FATAL:   (none collected)", first.stdout)
-            self.assertIn("READING: bounced>0, no fatal report: supports the cause", first.stdout)
-            self.assertIn("READING: bounced=0, no fatal report: inconclusive", second.stdout)
+            self.assertIn("READING: bounced>0, no fatal report of this boot: supports the cause", first.stdout)
+            self.assertIn("READING: bounced=0, no fatal report of this boot: inconclusive", second.stdout)
 
     def test_reading_with_a_fatal_report_and_no_window_io_refutes_it_for_that_run(self) -> None:
         idle = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=0 bytes=0 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
@@ -131,6 +136,27 @@ class CollectHwLogsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             proc = self._run(self._fake_sd(Path(tmp), late, ("report_0000000000000010.bin",)), Path(tmp) / "out")
             self.assertIn("likely another boot", proc.stdout)
+            self.assertIn("READING: bounced>0, no fatal report of this boot: supports the cause", proc.stdout)
+            self.assertIn("1 collected report ignored", proc.stdout)
+            self.assertNotIn("the abort remains", proc.stdout)
+
+    def test_a_text_report_without_a_tick_never_counts_for_the_reading(self) -> None:
+        bounced = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=3 bytes=30 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sd = self._fake_sd(Path(tmp), bounced, text_reports=("01792958189_05f6641d153cc000.log",))
+            proc = self._run(sd, Path(tmp) / "out")
+            self.assertTrue((Path(tmp) / "out" / "atmosphere" / "fatal_reports" / "01792958189_05f6641d153cc000.log").is_file())
+            self.assertIn("FATAL:   01792958189_05f6641d153cc000.log", proc.stdout)
+            self.assertIn("READING: bounced>0, no fatal report of this boot: supports the cause", proc.stdout)
+            self.assertIn("1 collected report ignored", proc.stdout)
+
+    def test_a_late_report_beyond_ten_minutes_is_another_boot(self) -> None:
+        bounced = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=3 bytes=30 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            late = "report_0000000321162000.bin"   # 700 s after the last GUARD line (tick=5): beyond the 10 minute window
+            proc = self._run(self._fake_sd(Path(tmp), bounced, (late,)), Path(tmp) / "out")
+            self.assertIn("likely another boot", proc.stdout)
+            self.assertIn("1 collected report ignored", proc.stdout)
 
     def test_a_log_without_a_guard_line_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
