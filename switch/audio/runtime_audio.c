@@ -2,6 +2,7 @@
 #include "audout_sink.h"
 #include "null_sink.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdatomic.h>
 #include <string.h>
 
@@ -111,8 +112,13 @@ uint32_t void_audio_open(uint32_t min_rate, uint32_t max_rate)
     reserved_frames = 0;
     if (!audio_source_open(source(), rate, 100))
         void_fatal("Switch audio unsupported guest sample rate");
-    Result result = audio_device_open(&device);
-    if (R_FAILED(result))
+    /* [debug] audio = false (S2_AUDIO_OUTPUT=0): leave audout closed; service() then paces the guest with the
+     * null sink, as the Android builds without a device do. */
+    const char *output = getenv("S2_AUDIO_OUTPUT");
+    Result result = 0;
+    if (output && !strcmp(output, "0"))
+        report("null-forced", 0, 0);
+    else if (R_FAILED(result = audio_device_open(&device)))
         fallback(result);
     else
         report("audout", 0, 0);

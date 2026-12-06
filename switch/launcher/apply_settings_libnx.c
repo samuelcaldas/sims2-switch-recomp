@@ -85,5 +85,6 @@ void launcher_apply_initial_settings(const struct launcher_config *config)
     set_integer("PORT_OPTION_UI_FSR", profile->ui_fsr);
     set_integer("PORT_OPTION_ADAPTIVE_UI", profile->adaptive_ui);
     set_integer("PORT_OPTION_MINIMAL_GRAPHICS", profile->minimal_graphics);
+    set_integer("S2_AUDIO_OUTPUT", config->audio);
     set_integer("S2_LANGUAGE", (int)language_id(config->language));
 }

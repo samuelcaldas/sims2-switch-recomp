@@ -11,11 +11,11 @@ const char launcher_default_ini[] =
     "ui_scale = 100\nfps_limit = 30\n\n"
     "[docked]\npointer = sticks\npointer_accel = 1.0\nrender_width = 1920\nrender_height = 1080\n"
     "render_scale = 100\nupscaler = 0\nui_scale = 100\nfps_limit = 60\n\n"
-    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n";
+    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\naudio = true\n";
 
 void launcher_config_defaults(struct launcher_config *config)
 {
-    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true};
+    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true, .audio = true};
     for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
         config->profiles[mode] = mode_profile_default(mode);
 }
