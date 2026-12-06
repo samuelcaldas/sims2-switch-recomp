@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECKS = (
     ("switch/launcher/apply_settings_libnx.c", r'set_integer\("S2_FRAME_PROFILE",\s*config->frame_profile\)', "launcher must export S2_FRAME_PROFILE"),
     ("switch/launcher/ini_parse.c", r"frame_profile = false", "the default ini must list frame_profile = false"),
+    ("android/render/s2r_gles.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*\[s2r-gl-time\][^#]*#endif', "s2r_gles.c must log its wall time per frame ([s2r-gl-time]) inside a Switch-only block"),
+    ("android/render/s2r_gles.c", r"static void gl_draw_body\(", "gl_draw must be timed through a Switch-only wrapper around gl_draw_body"),
     ("android/render/s2r_present.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*getenv\("S2_FRAME_PROFILE"\)[^#]*#endif', "s2r_present.c must read S2_FRAME_PROFILE inside a Switch-only block"),
 )
 
