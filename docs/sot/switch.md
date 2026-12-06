@@ -317,6 +317,13 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
 - No game data, keys or firmware are shipped or referenced: they are user-supplied, mounted
   read-only and never committed.
 
+## CPU cores and threads (requirement)
+
+Owner requirement (2026-12-06): the port must use all the cores and threads the console gives an application,
+efficiently. The requirement, the thread inventory, the constraints (three application cores, one guest thread owns the
+machine at a time), the console evidence so far and the acceptance steps are in [switch-cpu-cores.md](switch-cpu-cores.md).
+Nothing is measured on hardware yet (**NOT RUN**).
+
 ## Audio spike
 
 The Switch PCM mixer passes the host check. The audout probe returned 4,096 frames in each of three EMULATOR-ONLY runs. A second EMULATOR-ONLY probe exercised the Switch replacement for the guest audio ABI with a synthetic producer. The M3 integration now logs the first 16 `void_audio_*` calls as `SIMS2_SWITCH_AUDIO_CALL`, including the guest rate interval, selected 48 kHz stereo signed-16 output, requested/reserved region frames and committed frames. The backend reports its first successful audout buffer or null-sink fallback frame count. The null sink keeps the game's audio clock running as on Android; a stalled audout that holds its buffer for 200 ms falls back to it too, and `[debug] audio = false` forces it (see [Switch parity with Android](switch-android-parity.md#audio)). Real-game emulator results are **NOT RUN** until recorded in [ADR 0008](../adr/0008-switch-real-game-input-audio.md). Audible output, latency and hardware output remain UNVERIFIED. [Audio facts](../adr/0006-switch-audio-facts.md)
