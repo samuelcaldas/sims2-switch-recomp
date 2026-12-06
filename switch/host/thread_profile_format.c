@@ -69,27 +69,59 @@ uint64_t thread_profile_percent(uint64_t part, uint64_t whole)
     return percent > THREAD_PROFILE_PERCENT_CEILING ? THREAD_PROFILE_PERCENT_CEILING : percent;
 }
 
-uint64_t thread_profile_slot_total(const struct thread_profile_slot *slot)
+static uint64_t cores_total(const struct thread_profile_slot *slot)
 {
     uint64_t total = 0;
     for (unsigned core = 0; core < THREAD_PROFILE_CORES; ++core)
-        total = slot->delta[core] > UINT64_MAX - total ? UINT64_MAX : total + slot->delta[core];
+        total = slot->delta.core[core] > UINT64_MAX - total ? UINT64_MAX : total + slot->delta.core[core];
     return total;
+}
+
+uint64_t thread_profile_slot_total(const struct thread_profile_slot *slot)
+{
+    uint64_t cores = cores_total(slot);
+    return slot->delta.total > cores ? slot->delta.total : cores;
+}
+
+/* Ticks the total counts that no core claims. */
+static uint64_t other_ticks(const struct thread_profile_slot *slot)
+{
+    uint64_t cores = cores_total(slot);
+    return slot->delta.total > cores ? slot->delta.total - cores : 0;
+}
+
+static uint64_t one_percent_of(uint64_t window_ticks)
+{
+    return window_ticks / 100 + (window_ticks % 100 != 0);
 }
 
 bool thread_profile_is_busy(const struct thread_profile_slot *slot, uint64_t window_ticks)
 {
-    uint64_t one_percent = window_ticks / 100 + (window_ticks % 100 != 0);
-    return window_ticks != 0 && thread_profile_slot_total(slot) >= one_percent;
+    return window_ticks != 0 && thread_profile_slot_total(slot) >= one_percent_of(window_ticks);
+}
+
+static size_t append_percent(char *out, size_t capacity, size_t length, const char *label, uint64_t ticks, uint64_t window)
+{
+    if (length >= capacity)
+        return length;
+    int written = snprintf(out + length, capacity - length, " %s %llu%%", label, (unsigned long long)thread_profile_percent(ticks, window));
+    return length + (written > 0 ? (size_t)written : 0);
 }
 
 static size_t append_core(char *out, size_t capacity, size_t length, unsigned core, const struct thread_profile_slot *slot, uint64_t window)
 {
-    if (slot->delta[core] == 0 || length >= capacity)
+    char label[16];
+    if (slot->delta.core[core] == 0)
         return length;
-    int written = snprintf(out + length, capacity - length, " core%u %llu%%", core,
-                           (unsigned long long)thread_profile_percent(slot->delta[core], window));
-    return length + (written > 0 ? (size_t)written : 0);
+    snprintf(label, sizeof label, "core%u", core);
+    return append_percent(out, capacity, length, label, slot->delta.core[core], window);
+}
+
+static size_t append_other(char *out, size_t capacity, size_t length, const struct thread_profile_slot *slot, uint64_t window)
+{
+    if (other_ticks(slot) < one_percent_of(window))
+        return length;
+    return append_percent(out, capacity, length, "other", other_ticks(slot), window);
 }
 
 void thread_profile_format_entry(char *out, size_t capacity, const struct thread_profile_slot *slot, uint64_t window_ticks)
@@ -98,4 +130,5 @@ void thread_profile_format_entry(char *out, size_t capacity, const struct thread
     size_t length = written > 0 ? (size_t)written : 0;
     for (unsigned core = 0; core < THREAD_PROFILE_CORES; ++core)
         length = append_core(out, capacity, length, core, slot, window_ticks);
+    append_other(out, capacity, length, slot, window_ticks);
 }

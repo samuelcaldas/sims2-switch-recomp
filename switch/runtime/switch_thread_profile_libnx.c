@@ -18,7 +18,7 @@ extern char _start[];
 
 enum { APPLICATION_CORES = 3 };
 
-/* The sub id of svcGetInfo's thread tick count is the core number. */
+/* The sub id of svcGetInfo's thread tick count is the core number, or TickCountInfo_Total (all cores). */
 _Static_assert(TickCountInfo_Core0 == 0 && TickCountInfo_Core3 == (int)THREAD_PROFILE_CORES - 1, "sub ids 0 to 3 are cores 0 to 3");
 
 struct start_context {
@@ -63,23 +63,29 @@ static Result read_core(u32 info_type, Handle handle, unsigned core, u64 *ticks)
     return core >= APPLICATION_CORES ? 0 : result;
 }
 
-static Result read_cores(u32 info_type, Handle handle, u64 per_core[THREAD_PROFILE_CORES])
+/* The ticks of every core, then the thread's total (sub id TickCountInfo_Total). The total is what a platform that
+ * cannot split the ticks by core still tells: if it is refused it stays 0, which the pure core takes as "no more
+ * than the cores' sum". */
+static Result read_cores(u32 info_type, Handle handle, struct thread_profile_ticks *ticks)
 {
     Result result = 0;
     for (unsigned core = 0; core < THREAD_PROFILE_CORES && R_SUCCEEDED(result); ++core)
-        result = read_core(info_type, handle, core, &per_core[core]);
+        result = read_core(info_type, handle, core, &ticks->core[core]);
+    ticks->total = 0;
+    if (R_SUCCEEDED(result) && R_FAILED(svcGetInfo(&ticks->total, info_type, handle, (u64)TickCountInfo_Total)))
+        ticks->total = 0;
     return result;
 }
 
 /* Firmware 13.0.0+ knows InfoType_ThreadTickCount; 1.0.0 to 12.1.0 know the deprecated id. The first id that
  * works is kept. A failure on both returns the new id's result. */
-static uint32_t read_thread_ticks(void *user, uint32_t handle, uint64_t per_core[THREAD_PROFILE_CORES])
+static uint32_t read_thread_ticks(void *user, uint32_t handle, struct thread_profile_ticks *ticks)
 {
     (void)user;
-    Result result = read_cores(tick_info_type, handle, per_core);
+    Result result = read_cores(tick_info_type, handle, ticks);
     if (R_SUCCEEDED(result) || tick_info_type == (u32)InfoType_ThreadTickCountDeprecated)
         return result;
-    Result fallback = read_cores((u32)InfoType_ThreadTickCountDeprecated, handle, per_core);
+    Result fallback = read_cores((u32)InfoType_ThreadTickCountDeprecated, handle, ticks);
     if (R_SUCCEEDED(fallback))
         tick_info_type = (u32)InfoType_ThreadTickCountDeprecated;
     return R_SUCCEEDED(fallback) ? 0 : result;

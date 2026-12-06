@@ -19,7 +19,7 @@ import package_switch_sdcard as packager  # noqa: E402
 GLUE = "switch/runtime/switch_thread_profile_libnx.c"
 GLUE_HEADER = "switch/runtime/switch_thread_profile_libnx.h"
 PURE_SOURCES = ("thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c", "thread_profile_format.c")
-GLUE_SCENARIOS = ("off", "new", "old", "none")
+GLUE_SCENARIOS = ("off", "new", "old", "none", "total")
 
 
 def text(relative):
@@ -93,7 +93,7 @@ def check_tick_sources():
     old_id = source.find("InfoType_ThreadTickCountDeprecated")
     if new_id is None or old_id < 0 or new_id.start() > old_id:
         sys.exit("FAIL: %s must try InfoType_ThreadTickCount before InfoType_ThreadTickCountDeprecated" % GLUE)
-    for needle in ("TickCountInfo_Core0", "svcGetInfo(", "hosversionGet("):
+    for needle in ("TickCountInfo_Core0", "TickCountInfo_Total", "svcGetInfo(", "hosversionGet("):
         if needle not in source:
             sys.exit("FAIL: %s lacks %r" % (GLUE, needle))
     if "InfoType_IdleTickCount" in source:

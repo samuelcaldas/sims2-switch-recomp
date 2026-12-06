@@ -22,6 +22,7 @@ typedef u32 Mutex;
 enum { InfoType_ThreadTickCount = 25, InfoType_ThreadTickCountDeprecated = 0xF0000002u };
 
 enum { TickCountInfo_Core0 = 0, TickCountInfo_Core1 = 1, TickCountInfo_Core2 = 2, TickCountInfo_Core3 = 3 };
+#define TickCountInfo_Total UINT64_MAX
 
 Result svcGetInfo(u64 *out, u32 id0, Handle handle, u64 id1);
 void mutexLock(Mutex *mutex);

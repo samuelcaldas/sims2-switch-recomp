@@ -82,8 +82,9 @@ call the runtime the way the Android Java UI thread does, never from the guest t
 
 - **R1, measure.** IMPLEMENTED (console behaviour UNVERIFIED): `[debug] thread_profile = true` in `sims2.ini`
   (default false; `package_switch_sdcard.py --ini-set debug.thread_profile=true`) logs a `[thread-profile]` line every
-  2 s: for each thread its name, the cores it ran on and its share of one core (`game: core0 61% core1 3%`), from
-  `svcGetInfo(InfoType_ThreadTickCount, thread, core)` per core against `armGetSystemTick` (the deprecated info id is
+  2 s: for each thread its name, the cores it ran on and its share of one core (`game: core0 61% core1 3%`; `other N%`
+  is what the thread's total counted beyond its cores), from `svcGetInfo(InfoType_ThreadTickCount, thread, core)` per
+  core and for `TickCountInfo_Total` against `armGetSystemTick` (the deprecated info id is
   the fallback for firmware 1.0.0 to 12.1.0; if neither works the log says `unavailable (rc=0x...)` once and stops).
   Threads are discovered by `-Wl,--wrap=pthread_create` in the M3 link, which registers every pthread thread in a
   64-entry table (more are counted as `untracked`), plus `main`, `game` and `input`, named in `main.c`. What R1 does

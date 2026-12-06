@@ -22,26 +22,31 @@ static unsigned turn_off(struct thread_profile *profile, struct thread_profile_r
     return 1;
 }
 
-static void store_ticks(struct thread_profile_slot *slot, const uint64_t ticks[THREAD_PROFILE_CORES])
+static uint64_t since(uint64_t ticks, uint64_t baseline)
 {
-    for (unsigned core = 0; core < THREAD_PROFILE_CORES; ++core) {
-        slot->delta[core] = ticks[core] >= slot->baseline[core] ? ticks[core] - slot->baseline[core] : 0;
-        slot->baseline[core] = ticks[core];
-    }
+    return ticks >= baseline ? ticks - baseline : 0;
+}
+
+static void store_ticks(struct thread_profile_slot *slot, const struct thread_profile_ticks *ticks)
+{
+    for (unsigned core = 0; core < THREAD_PROFILE_CORES; ++core)
+        slot->delta.core[core] = since(ticks->core[core], slot->baseline.core[core]);
+    slot->delta.total = since(ticks->total, slot->baseline.total);
+    slot->baseline = *ticks;
 }
 
 /* Reads one thread: its deltas since the last read. Returns 0, or the result that turns the profile off (a
  * failure before any read has worked); a later failure only drops this thread. */
 static uint32_t measure_slot(struct thread_profile *profile, struct thread_profile_slot *slot)
 {
-    uint64_t ticks[THREAD_PROFILE_CORES] = {0};
-    uint32_t result = profile->source.read_ticks(profile->source.user, slot->handle, ticks);
+    struct thread_profile_ticks ticks = {{0}, 0};
+    uint32_t result = profile->source.read_ticks(profile->source.user, slot->handle, &ticks);
     if (result != 0) {
         slot->state = THREAD_PROFILE_FAILED;
         return profile->reads_succeeded == 0 ? result : 0;
     }
     ++profile->reads_succeeded;
-    store_ticks(slot, ticks);
+    store_ticks(slot, &ticks);
     return 0;
 }
 

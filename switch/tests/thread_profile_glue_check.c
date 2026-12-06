@@ -2,7 +2,7 @@
  * the thread stub (slot taken on start, given back on exit), the 65th thread, the name hint and the tick source's
  * fallback and failure paths. libnx is replaced by switch/tests/libnx_stub/switch.h (fake ticks, fake clock).
  * It proves the glue's logic, not that Horizon accepts the info ids: that stays UNVERIFIED until a console run.
- * Usage: thread_profile_glue_check off|new|old|none (one scenario per process: the glue keeps static state). */
+ * Usage: thread_profile_glue_check off|new|old|none|total (one scenario per process: the glue keeps static state). */
 #include <pthread.h>
 #include <sched.h>
 #include <semaphore.h>
@@ -20,6 +20,8 @@
 char test_image_start[64];   /* the glue's _start is renamed to this by the build */
 
 static u64 fake_ticks[HANDLES][4];
+static u64 fake_extra[HANDLES];   /* ticks only the total counts */
+static bool cores_read_zero;       /* like the emulator: per-core sub ids answer 0 */
 static u64 fake_now = 1000000;
 static bool new_id_works = true, deprecated_id_works = true;
 static Handle main_handle;
@@ -33,9 +35,11 @@ Result svcGetInfo(u64 *out, u32 id0, Handle handle, u64 id1)
     bool allowed = (id0 == InfoType_ThreadTickCount && new_id_works) || (id0 == InfoType_ThreadTickCountDeprecated && deprecated_id_works);
     if (!allowed)
         return FAKE_FAILURE;
-    if (handle >= HANDLES || id1 > 3)
+    if (handle >= HANDLES || (id1 > 3 && id1 != TickCountInfo_Total))
         return 0xE401u;
-    *out = fake_ticks[handle][id1];
+    *out = id1 == TickCountInfo_Total ? fake_extra[handle] : cores_read_zero ? 0 : fake_ticks[handle][id1];
+    for (unsigned core = 0; id1 == TickCountInfo_Total && core < 4; ++core)
+        *out += fake_ticks[handle][core];
     return 0;
 }
 
@@ -156,6 +160,21 @@ static void profile_on(void)
     CHECK(any_line_contains("main: core0 50%") && !any_line_contains("hinted"));
 }
 
+static void profile_total_only(void)
+{
+    struct worker worker;
+    main_handle = threadGetCurHandle();
+    cores_read_zero = true;
+    switch_thread_profile_start();
+    pthread_t thread = start_worker(&worker);
+    CHECK_EQ(tick_window(), 1);
+    fake_extra[main_handle] += 1000;   /* the cores answer 0 but the total moves: "other" */
+    fake_ticks[worker.handle][2] += 400;
+    CHECK_EQ(tick_window(), 1);
+    CHECK(any_line_contains("main: other 50%") && !any_line_contains("core"));
+    stop_worker(&worker, thread);
+}
+
 static void profile_unavailable(void)
 {
     struct worker worker;
@@ -180,6 +199,8 @@ int main(int argc, char **argv)
         profile_off();
     else if (strcmp(scenario, "none") == 0)
         profile_unavailable();
+    else if (strcmp(scenario, "total") == 0)
+        profile_total_only();
     else
         profile_on();
     return check_finish("thread_profile_glue");

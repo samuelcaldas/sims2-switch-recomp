@@ -12,6 +12,8 @@ enum { FREQUENCY = 1000, WINDOW = FREQUENCY * THREAD_PROFILE_WINDOW_SECONDS, FAK
 struct world {
     uint64_t now, frequency;
     uint64_t ticks[FAKE_HANDLES][THREAD_PROFILE_CORES];
+    uint64_t unattributed[FAKE_HANDLES];   /* ticks the total counts but no core does */
+    bool total_is_zero;                    /* a platform that cannot tell the total */
     uint32_t failure[FAKE_HANDLES];
     uint32_t fail_everything;
     unsigned reads;
@@ -24,7 +26,7 @@ static struct thread_profile_report report;
 static uint64_t fake_now(void *user) { return ((struct world *)user)->now; }
 static uint64_t fake_frequency(void *user) { return ((struct world *)user)->frequency; }
 
-static uint32_t fake_read(void *user, uint32_t handle, uint64_t per_core[THREAD_PROFILE_CORES])
+static uint32_t fake_read(void *user, uint32_t handle, struct thread_profile_ticks *out)
 {
     struct world *fake = user;
     ++fake->reads;
@@ -32,7 +34,10 @@ static uint32_t fake_read(void *user, uint32_t handle, uint64_t per_core[THREAD_
         return fake->fail_everything;
     if (handle >= FAKE_HANDLES || fake->failure[handle])
         return handle >= FAKE_HANDLES ? 0xE401u : fake->failure[handle];
-    memcpy(per_core, fake->ticks[handle], sizeof fake->ticks[handle]);
+    memcpy(out->core, fake->ticks[handle], sizeof fake->ticks[handle]);
+    out->total = fake->total_is_zero ? 0 : fake->unattributed[handle];
+    for (unsigned core = 0; core < THREAD_PROFILE_CORES && !fake->total_is_zero; ++core)
+        out->total += fake->ticks[handle][core];
     return 0;
 }
 
@@ -138,6 +143,33 @@ static void threads_sort_by_share_and_under_one_percent_only_count(void)
     spend(4, 2, 20);    /* exactly 1% */
     CHECK_EQ(next_window(), 1);
     expect_line(0, "[thread-profile] 2.0 s | b: core0 50% | a: core1 10% | d: core2 1% | idle 1");
+}
+
+static void ticks_no_core_claims_show_as_other(void)
+{
+    begin();
+    start_thread("odd", 1);
+    start_thread("total-only", 2);
+    start_thread("small", 3);
+    sample();
+    spend(1, 0, 1000);
+    world.unattributed[1] += 400;    /* 20% on no known core */
+    world.unattributed[2] += 1000;   /* a thread whose cores all read 0: only the total moves */
+    spend(3, 1, 1000);
+    world.unattributed[3] += 19;     /* under 1%: not worth a word */
+    CHECK_EQ(next_window(), 1);
+    expect_line(0, "[thread-profile] 2.0 s | odd: core0 50% other 20% | small: core1 50% | total-only: other 50%");
+}
+
+static void a_total_below_the_core_sum_adds_nothing(void)
+{
+    begin();
+    start_thread("plain", 1);
+    sample();
+    spend(1, 0, 1000);
+    world.total_is_zero = true;
+    CHECK_EQ(next_window(), 1);
+    expect_line(0, "[thread-profile] 2.0 s | plain: core0 50%");
 }
 
 static void a_thread_that_exits_leaves_the_table(void)
@@ -384,6 +416,8 @@ int main(void)
     one_thread_lists_the_cores_it_ran_on();
     a_window_is_only_closed_when_it_has_passed();
     threads_sort_by_share_and_under_one_percent_only_count();
+    ticks_no_core_claims_show_as_other();
+    a_total_below_the_core_sum_adds_nothing();
     a_thread_that_exits_leaves_the_table();
     a_counter_that_does_not_move_is_idle();
     a_thread_that_appears_later_starts_from_zero();

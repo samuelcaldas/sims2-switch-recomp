@@ -29,13 +29,14 @@ struct window_span {
 unsigned thread_profile_write_header(const struct thread_profile *profile, struct thread_profile_report *report);
 void thread_profile_write_window(const struct thread_profile *profile, struct thread_profile_report *report, const struct window_span *span);
 
-/* "name: core0 61% core1 3%": the cores that had ticks, as a share of window_ticks. */
+/* "name: core0 61% core1 3% other 12%": the cores that had ticks, then what only the total counted (from 1%),
+ * as shares of window_ticks. */
 void thread_profile_format_entry(char *out, size_t capacity, const struct thread_profile_slot *slot, uint64_t window_ticks);
 
 /* part / whole in percent, rounded, never above THREAD_PROFILE_PERCENT_CEILING; 0 for a zero whole. */
 uint64_t thread_profile_percent(uint64_t part, uint64_t whole);
 
-/* The ticks a thread spent on all cores in the window (saturating). */
+/* The ticks a thread spent in the window: its total, or its cores' sum when that is larger (saturating). */
 uint64_t thread_profile_slot_total(const struct thread_profile_slot *slot);
 
 /* True from 1% of the window on (the threshold for being listed). */

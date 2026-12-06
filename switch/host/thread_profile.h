@@ -11,6 +11,8 @@
  * ("untracked N" comes first: N threads did not fit the table, so the lines are incomplete)
  * A percentage is the thread's ticks on that core in the window over the window's system ticks, so 100% is
  * one whole core and a thread can never exceed it (a larger value means the two counters use other units).
+ * "other N%" is what the thread's total counted beyond its cores (from 1%): a platform that cannot split the
+ * ticks by core, as the Ryujinx emulator cannot, shows its threads as "other" only.
  * Threads under 1% in total are only counted ("idle N"). Lines never exceed THREAD_PROFILE_LINE_BYTES and
  * never cut an entry; more entries than THREAD_PROFILE_MAX_LINES lines hold end in "+N more".
  *
@@ -40,13 +42,20 @@
 #define THREAD_PROFILE_PERCENT_CEILING 9999u
 #define THREAD_PROFILE_FACTS_BYTES 96u
 
-/* What the platform supplies. read_ticks returns 0 or a Horizon result and fills the ticks the thread spent
- * on each core since it started. describe (optional) fills a short fact string for the header line. */
+/* The ticks a thread has spent since it started: on each core, and in all (total >= the cores' sum when the
+ * platform counts both; a platform that cannot tell the total reports 0 or the sum). */
+struct thread_profile_ticks {
+    uint64_t core[THREAD_PROFILE_CORES];
+    uint64_t total;
+};
+
+/* What the platform supplies. read_ticks returns 0 or a Horizon result and fills the thread's ticks.
+ * describe (optional) fills a short fact string for the header line. */
 struct thread_profile_source {
     void *user;
     uint64_t (*now_ticks)(void *user);
     uint64_t (*ticks_per_second)(void *user);
-    uint32_t (*read_ticks)(void *user, uint32_t handle, uint64_t per_core[THREAD_PROFILE_CORES]);
+    uint32_t (*read_ticks)(void *user, uint32_t handle, struct thread_profile_ticks *out);
     void (*describe)(void *user, char *out, size_t capacity);
 };
 
@@ -56,8 +65,7 @@ struct thread_profile_slot {
     char name[THREAD_PROFILE_NAME_BYTES];
     uint32_t handle;
     enum thread_profile_state state;
-    uint64_t baseline[THREAD_PROFILE_CORES];
-    uint64_t delta[THREAD_PROFILE_CORES];
+    struct thread_profile_ticks baseline, delta;
 };
 
 struct thread_profile {
