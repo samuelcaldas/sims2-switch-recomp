@@ -1,4 +1,4 @@
-"""E1 host check: the block cache writes back when fcntl(F_DUPFD) is unsupported (libnx)."""
+"""E1/E10 host check: the block cache writes back when fcntl(F_DUPFD) is unsupported (libnx), and when reopening the path is refused."""
 import subprocess
 import sys
 import tempfile
@@ -17,7 +17,7 @@ def main() -> int:
             print(built.stderr, file=sys.stderr)
             print("FAIL: test_readcache_no_fd_dup.c does not compile")
             return 1
-        ran = subprocess.run([str(binary), str(Path(tmp) / "AudioErrors.log")], capture_output=True, text=True)
+        ran = subprocess.run([str(binary), str(Path(tmp) / "AudioErrors.log"), str(Path(tmp) / "Refused.log")], capture_output=True, text=True)
         print(ran.stdout.strip() or ran.stderr.strip()[-400:])
         if ran.returncode:
             print("FAIL: write-back without F_DUPFD")

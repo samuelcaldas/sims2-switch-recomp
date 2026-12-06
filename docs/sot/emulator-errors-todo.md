@@ -3,7 +3,7 @@
 Source: emulator job `20261206-102625-1b5fe8` (build `b557508`, NRO `5ac3fd66...`, 240 s after `SIMS2_SWITCH_BOOT_OK`,
 keys `default`, zip `main`). All findings are EMULATOR-ONLY; none says anything about the console. With the IPC guard there
 were 0 `InvalidCurrentMemory` (253 008 before). Severity 0 to 10 (10 blocks the port). Work order set by the owner:
-E1, E2, E8 (done), then E3, E4, then E5. E6 and E7 stay open without a date. E9 was found while fixing E2.
+E1, E2, E8 (done), then E3, E4, then E5. E6 and E7 stay open without a date. E9 was found while fixing E2. E10 was found in the first console run with `frame_profile` (`hw-run-20261206-125022`).
 
 | ID | Event (first seen) | Severity | Status | Next step |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ E1, E2, E8 (done), then E3, E4, then E5. E6 and E7 stay open without a date. E9 
 | E7 | `GetInfo(value: 0) = InvalidHandle` at 2.4 s | 2 | OPEN | One call at start-up with no visible effect; find the caller if it ever correlates with a failure. |
 | E8 | Emulator environment noise: no writable `Ryujinx/Logs`, SDL2/ALSA without device, NPDM missing, `TimeZoneBinary` missing, `Stubbed` AM/Nv/Hid services | 1 | DONE | Runner starts Ryujinx from `/tmp/ryu`; the emulator service sets `SDL_AUDIODRIVER=dummy`. What cannot go away (NPDM of homebrew, `TimeZoneBinary` needs the firmware archive, `Stubbed` services, SDL has no default audio info) is allowlisted in `tools/emulator_log_triage.py` as `ENV-*`. Job `20261206-105438-53729e`: `CLEAN`. |
 | E9 | `[files] rename destination directory fsync failed: No such file or directory` (2:27, seen only once E2 was fixed) | 3 | FIXED | Cause (VERIFIED-SRC): libnx `fsdev_open` opens files only, so `open(dir, O_DIRECTORY)` fails on Switch; every rename was logged and counted as not durable (which also blocks `neighborhood_publish`). Switch now skips the directory fsync (`tools/check_switch_files_directory_sync.py`). The line was absent in job `105438-53729e`, but that job may not have reached a rename, so confirm when a save happens. |
+| E10 | CONSOLE (not seen in the emulator): after the 21 s frame the game wrote 400-930 times per 2 s (1.7-5.7 MB, 0.3-1.1 s of main-thread time) for 140+ s, and `[iostat]` never shows `wcache`, i.e. the block cache did not take the writes | 6 | FIXED in the port; console effect UNVERIFIED | Hypothesis (UNVERIFIED on the console): the cache's write-back descriptor on Switch is a second `open(path, O_WRONLY)` (VERIFIED-SRC); if Horizon refuses it while the game holds the file, `ensure_entry` fails, `void_readcache_pwrite` returns -2 and every WriteFile goes to the SD card as a ~4 KB write (the test only proves the fallback works when the second open fails). `android/host/readcache.c` now borrows the writer's own descriptor in that case (never closed by the cache; `file_destroy` flushes the key first) and logs `[files] block cache: ... is written through its writer's descriptor` once. RED/GREEN: `tools/check_readcache_no_fd_dup.py` (`reopen_refused`). Next console run: look for that log line and for `wcache` in `[iostat]`; if the line is absent and the writes remain, the cause is elsewhere. |
 
 ## How to refresh
 
