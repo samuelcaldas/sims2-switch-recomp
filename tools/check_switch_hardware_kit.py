@@ -64,6 +64,31 @@ class PackageSwitchSdcardTest(unittest.TestCase):
         self.assertEqual(staged, real.replace("data = folder", "data = zip"))
         self.assertNotIn("[paths]", staged)
 
+    def test_ini_set_changes_only_the_named_debug_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "a").mkdir()
+            (Path(tmp) / "b").mkdir()
+            default = (self.stage(Path(tmp) / "a") / "sims2.ini").read_text()
+            base = self.stage(Path(tmp) / "b", "--ini-set", "debug.audio=false", "--ini-set", "debug.frame_profile=true")
+            staged = (base / "sims2.ini").read_text()
+            manifest = (base / "MANIFEST.sha256").read_text()
+        self.assertIn("audio = false\n", staged)
+        self.assertIn("frame_profile = true\n", staged)
+        self.assertEqual(staged.replace("audio = false", "audio = true").replace("frame_profile = true", "frame_profile = false"), default)
+        self.assertIn("  sims2.ini\n", manifest)
+
+    def test_ini_set_refuses_unknown_keys_sections_and_odd_values_before_staging(self):
+        for argument in ("debug.nope=true", "nosuch.audio=false", "audio=false", "debug.audio=fal se", "debug.audio="):
+            with tempfile.TemporaryDirectory() as tmp:
+                nro = Path(tmp) / "dummy.nro"
+                nro.write_bytes(b"NRO0")
+                proc = subprocess.run([sys.executable, str(SCRIPT), "--nro", str(nro), "--out", str(Path(tmp) / "stage"),
+                                       "--ini-set", argument], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 2, argument)
+                self.assertNotIn("unrecognized", proc.stderr)
+                self.assertIn("--ini-set", proc.stderr, argument)
+                self.assertFalse((Path(tmp) / "stage").exists(), argument)
+
     def test_game_zip_goes_beside_the_ini_not_into_game_dir(self):
         import hashlib, json
         with tempfile.TemporaryDirectory() as tmp:

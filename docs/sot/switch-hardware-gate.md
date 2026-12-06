@@ -63,6 +63,11 @@ After rebuilding `build/switch/m3/sims2_m3.nro` (without touching `game.zip` or 
 python3 tools/package_switch_sdcard.py --nro build/switch/m3/sims2_m3.nro --out build/switch-hw-kit
 cp -f build/switch-hw-kit/switch/sims2/sims2_m3.nro /media/<USER>/<SD_LABEL>/switch/sims2/sims2_m3.nro
 ```
+`--ini-set SECTION.KEY=VALUE` (repeatable) stages the kit's `sims2.ini` with keys of the default ini changed, e.g.
+`--ini-set debug.audio=false --ini-set debug.frame_profile=true` (audio off; the port's own `[s2r-frame]` and `[s2r-gl-time]`
+slow-frame logs on). An unknown section, key or an odd value stops with exit 2 before anything is staged. The staged ini
+is what `MANIFEST.sha256` covers, but `tools/update_switch_sd.ps1` never overwrites an existing `sims2.ini` on the SD
+card: copy the kit's `sims2.ini` over it, or edit the same keys by hand.
 Verify `MANIFEST.sha256` (`grep -v '^#' MANIFEST.sha256 | sha256sum -c -`) and `strings .../sims2_m3.nro | grep -F SIMS2_SWITCH_BUILD`.
 
 ## Optional 440 Hz Tone Test on Console (`[debug] tone = true`)
