@@ -75,17 +75,25 @@ Android (`android/host/audio.c`, `android/host/sims2_audio.c`) works like this:
   activity is paused, nothing is consumed, on purpose.
 - `<userdata>/audio_fault` injects `disconnect`, `unavailable` or `stall` for testing.
 
-The Switch (`switch/audio/runtime_audio.c`) mixes into an audout device. It falls back to a null sink only
-when audout returns an **error**.
+The Switch (`switch/audio/runtime_audio.c`) mixes into an audout device and falls back to the null sink when
+audout returns an error **or holds its buffer**: `switch/audio/stall_watchdog.c` arms on each submit, and after
+200 ms without a release `service()` falls back with `LibnxError_Timeout` (`SIMS2_SWITCH_AUDIO sink=null
+result=0x6359`), as Android's watchdog reopens a stalled stream. `SIMS2_SWITCH_AUDIO sink=audout` also reports
+progress every ~5 s of output (first 12 reports).
 
-The gap: if audout accepts a buffer and never releases it, `device.queued` stays true and nothing is
-consumed. SND's clock then stops without any error.
+`[debug] audio = false` (launcher exports `S2_AUDIO_OUTPUT=0`) never opens audout: the null sink alone paces SND
+(`sink=null-forced`), silent, like the Android builds without a device.
 
-The emulator run at gl frame 14400 logs a single `SIMS2_SWITCH_AUDIO sink=audout frames=512`, then only
-`wait`/`blocked_by` calls. This is the working hypothesis for the EA intro that never advances. It is
-UNVERIFIED until the device frame counter is measured past 512. The fix under way is a watchdog that falls
-back to the null sink when audout stops releasing buffers, the way Android's stalled-callback watchdog
-does (brief: `tmp/agent-prompts/codex-loading-stall.md`).
+Evidence (EMULATOR-ONLY, Ryujinx in the queue, 2026-12-05/06):
+
+| Run | Audio | Result |
+|---|---|---|
+| 20261205-221613-da5a05 | audout, no watchdog | EA GAMES logo forever; one audout report, then only waits |
+| 20261205-235449-2cbb56 | `audio = false` | passes the intro, SND reopens, Sims 2 loading screen |
+| 20261205-235449-bcc4c0 | audout + watchdog | audout consumes ~50x faster than real time, then holds its buffer at 0:42; watchdog falls back (0x6359); SND reopens at 1:28; Sims 2 loading screen |
+
+Unpaced, then stalled, audout looks like Ryujinx's headless audio backend. The console has not been
+measured: watch for `sink=null result=0x6359` in the console logs.
 
 ## Other findings carried over
 
