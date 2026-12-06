@@ -27,6 +27,7 @@
 - [Docker Configuration (SoT)](sot/docker.md)
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
 - [Owner-only pending items (Switch)](sot/owner-pending.md)
+- [Emulator error to-do list](sot/emulator-errors-todo.md): every error seen in the emulator log with severity, status and next step.
 
 ## Switch Agent / Owner Quickstart
 

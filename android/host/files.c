@@ -1805,6 +1805,12 @@ static int sync_move_source(const char *path, const struct stat *source, uint64_
 
 static int sync_move_directory(const char *path, uint64_t *ns)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    /* libnx opens files only (fsdev_open -> fsFsOpenFile): open(dir, O_DIRECTORY) fails with ENOENT there,
+     * so Switch has no directory to fsync and the rename counts as synced. */
+    (void)path; (void)ns;
+    return 0;
+#endif
     const char *slash = strrchr(path, '/');
     char *parent = slash && slash != path ? strndup(path, (size_t)(slash - path)) : NULL;
     if (slash && slash != path && !parent) return ENOMEM;

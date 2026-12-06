@@ -355,6 +355,18 @@ def check_screenshot_frame_option():
     assert "SIMS2_SWITCH_PRESENT frame=600\n" in seen or "SIMS2_SWITCH_PRESENT frame=600" in seen, seen
 
 
+def check_quiet_container():
+    """E8: Ryujinx finds a writable log directory and an SDL audio driver that opens without a sound card."""
+    import run_switch_emulator as runner
+    script = runner.emulator_script(False)
+    # Ryujinx first tries the relative path Ryujinx/Logs: the working directory must be one the user can write.
+    assert "cd /tmp/ryu; " in script, script
+    assert script.index("cd /tmp/ryu; ") < script.index("Xvfb"), script
+    compose = runner.EMULATOR_COMPOSE.read_text(encoding="utf-8")
+    emulator_service = compose.split("emulator-audio:")[0]
+    assert "SDL_AUDIODRIVER=dummy" in emulator_service, "the emulator service must use SDL's dummy audio driver"
+
+
 def main():
     check_base_image_pinned()
     check_watch_marker_and_exit()
@@ -365,6 +377,7 @@ def main():
     check_log_tee()
     check_zip_preflight()
     check_sdmc_command_and_script()
+    check_quiet_container()
     check_zip_mount()
     check_screenshot_option()
     check_screenshot_frame_option()
