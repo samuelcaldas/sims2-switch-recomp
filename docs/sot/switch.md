@@ -243,7 +243,7 @@ failed receive makes the request vanish, and a pending cancel flag turns the nex
   `bounced>0` shows the file path ran; `refused>0` means another request still named the window (`first_cmd` is its
   CMIF command id); `tick` is `armGetSystemTick()` (19.2 MHz).
 - Emulator proxy (EMULATOR-ONLY): the `SendSyncRequest() = InvalidCurrentMemory` lines of the Ryujinx log must drop
-  to 0 for the same run that logged 506 018 of them.
+  to 0 for the same run that logged 253 008 of them (the job log holds the run twice: count one part, see test-queue.md).
 - Console round (the verdict is the owner's): (1) move the old `atmosphere/fatal_errors/*` (and `atmosphere/fatal_reports/*`)
   aside so an old report cannot pass for a new one; (2) launch the kit NRO as before (title replacement, R held);
   (3) afterwards run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`: it copies the logs and any Atmosphere fatal

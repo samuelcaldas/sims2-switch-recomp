@@ -28,8 +28,9 @@ Established (sources in `tmp/atmosphere-research`, console report `hw-run-202612
   `SIMS2_SWITCH_TRACE query view-page ... type=15`). `android/host/files.c` (lines 1403, 1451, 1456, 1530,
   1532, 2388) and `zipmount.c` hand window pointers to `read`/`pread`/`write`/`pwrite`, which reach
   `fsFileRead`/`fsFileWrite` with a map-alias buffer inside the window.
-- Emulator job `20261206-003321-578344`: 506 018 `SendSyncRequest() = InvalidCurrentMemory`, the first one
-  about 10 s after the build line, all on the game thread. libnx hides each one by retrying through
+- Emulator job `20261206-003321-578344`: 253 008 `SendSyncRequest() = InvalidCurrentMemory` (the job log holds the
+  run twice, 253 008 + 253 010, so `grep -c` over the whole file says 506 018, which is wrong; count one part, see
+  `docs/sot/test-queue.md`), the first one 6.2 s after `HEARTBEAT 1`. The first 655 are all on game thread 48. libnx hides each one by retrying through
   `fsdev_read_safe`/`fsdev_write_safe`, so the game never sees an error.
 
 UNVERIFIED on hardware: that these failed receives are what aborts ams.mitm. Every other port that uses the
@@ -71,7 +72,7 @@ same launch title keeps IPC buffers in heap, stack or `.bss`.
 
 1. RED then GREEN: `python3 tools/check_switch_ipc_guard.py` (host unit test of the core plus wiring checks).
 2. `python3 tools/check_switch_all.py` and the test-queue `build_nro` job.
-3. Emulator proxy (EMULATOR-ONLY): the same run that logged 506 018 `InvalidCurrentMemory` must log 0 and a
+3. Emulator proxy (EMULATOR-ONLY): the same run that logged 253 008 `InvalidCurrentMemory` must log 0 and a
    `bounced>0` guard line.
 4. Console (owner): move the old fatal reports and logs aside, run from the same title, collect `sims2-log.txt` and
    the new report. With the guard in place a window request never reaches fs_mitm, so any fatal means window I/O
