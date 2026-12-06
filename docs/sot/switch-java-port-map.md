@@ -239,6 +239,12 @@ correction.
 | X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital) |
 | X9 | pointer drawing (`onDraw`), device hot-plug listener | none | NOT PORTED (overlay / adapter) |
 
+### DesktopInput.java -> `switch/app/desktop_input.[ch]` (+ `switch/host/hid_snapshot.c`, `input_bridge_desktop.c`)
+
+| Row | Java behaviour | C | Coverage |
+|---|---|---|---|
+| D1 | USB mouse and keyboard: buttons 0/1/2 by edge, wheel `AXIS_VSCROLL * 120` accumulated and clamped to +-32767, key down/up through `virtualKey()` with a key held by two devices released only when both are up, press releases a finger that owns the cursor, `release()` lifts everything | `desktop_input_update`, `desktop_input_release`, `desktop_virtual_key`, `hid_desktop_to_frame`, `input_bridge_desktop_sink` | TESTED on host with synthetic frames (`desktop_input`, `hid_snapshot`, `desktop_session` probes); DEVIATION: the mouse is relative (libnx deltas, summed per sample, fraction carried) not an absolute view position, the keys come from USB HID usages (Windows virtual keys unchanged), modifiers come from both the key set and the modifier mask, the ISO keys (usage 50, 100) and everything the Java does not map are ignored; NOT PORTED: hover, pen, implicit left click, castaway world tap; UNVERIFIED on a console or with a real USB device; delta orientation, wheel unit and sensitivity INFERRED (see [Switch status](switch.md#usb-mouse-and-keyboard)) |
+
 ### WorldTargetMenu.java -> `switch/app/target_menu.[ch]` + `target_menu_input.c`
 
 Check: `tools/check_switch_target_menu.py` (probe `target_menu_check.c`). Layout and hit-test model
