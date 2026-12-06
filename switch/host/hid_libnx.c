@@ -100,6 +100,8 @@ void hid_libnx_read(struct hid_snapshot *snapshot)
     left = padGetStickPos(&pad_state, 0);
     right = padGetStickPos(&pad_state, 1);
     snapshot->button_bits = padGetButtons(&pad_state);
+    snapshot->pad_style_set = padGetStyleSet(&pad_state);
+    snapshot->pad_attributes = padGetAttributes(&pad_state);
     snapshot->left_x = left.x;
     snapshot->left_y = left.y;
     snapshot->right_x = right.x;

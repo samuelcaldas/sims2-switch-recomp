@@ -15,6 +15,7 @@
 #endif
 #if VOID_PLATFORM_IS_SWITCH
 #include "switch_hooks.h"
+#include "trap_facts.h"
 #endif
 
 /* ------------------------------------------------------------ register file */
@@ -443,6 +444,41 @@ void void_backtrace(const char *why)
     void_log("[bt] %s:%s", why ? why : "", line);
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* Console-only extra facts for a trap (trap_facts.h): the one-slot icall record that non-TRACE shards keep, what
+ * guest low memory reads, and the words around EBP. UNVERIFIED on the console until the next run reports. */
+static int dump_guest_word(void *user, uint32_t address, uint32_t *value)
+{
+    (void)user;
+    if (!void_vm_readable(address, 4)) return 0;
+    *value = MEM32(address);
+    return 1;
+}
+
+/* Page 0 is read raw: the guest already read it at A0C30938 without a fault in the run of 2026-12-06, and the
+ * question is what the window holds there, not what the page table says (printed next to it). */
+static int dump_low_word(void *user, uint32_t address, uint32_t *value)
+{
+    (void)user;
+    *value = MEM32(address);
+    return 1;
+}
+
+static void dump_trap_facts(void)
+{
+    static const int32_t frame_offsets[] = {-8, -4, 0, 4, 8, 0x58, 0x5C, 0x60, 0x64, 0x68};
+    char line[TRAP_FACTS_LINE_BYTES];
+    uint32_t slot = ICALL_TRACE_SIZE - 1;
+    trap_facts_icall(line, sizeof line, g_icall_from[slot], g_icall_trace[slot]);
+    void_log("%s", line);
+    trap_facts_low_memory(line, sizeof line, dump_low_word, NULL);
+    void_log("%s vm_readable_page0=%d", line, void_vm_readable(0, 4));
+    trap_facts_words(line, sizeof line, "ebp", g_ebp, frame_offsets, sizeof frame_offsets / sizeof frame_offsets[0],
+                     dump_guest_word, NULL);
+    void_log("%s", line);
+}
+#endif
+
 void void_dump_state(const char *why)
 {
     void_log("[void] ===== state dump: %s =====", why ? why : "");
@@ -476,6 +512,9 @@ void void_dump_state(const char *why)
         if (used > sizeof line - 80) { void_log("%s", line); used = 0; line[0] = 0; }
     }
     if (used) void_log("%s", line);
+#if VOID_PLATFORM_IS_SWITCH
+    dump_trap_facts();
+#endif
     void_log_flush();
 }
 

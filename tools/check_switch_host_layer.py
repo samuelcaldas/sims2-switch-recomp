@@ -11,7 +11,7 @@ import switch_host_check as host  # noqa: E402
 FORBIDDEN_IN_PURE = ("libnx.h", "switch.h", "jni.h", "android/")
 PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
                 "platform_posix.c", "hid_snapshot.c", "view_fit.c", "input_bridge.c", "input_pump.c",
-                "input_bridge_desktop.c", "desktop_feed.c", "input_session.c",
+                "input_bridge_desktop.c", "desktop_feed.c", "input_session.c", "pad_trace.c", "trap_facts.c",
                 "thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                 "thread_profile_format.c")
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
@@ -36,6 +36,11 @@ def main():
                    ["desktop_input.c", "desktop_keys.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
                    ["input_session.c", "input_bridge.c", "input_bridge_desktop.c", "desktop_feed.c",
                     "hid_snapshot.c", "view_fit.c"])
+    host.run_probe("handheld_pad", "handheld_pad_check.c",
+                   ["desktop_input.c", "desktop_keys.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
+                   ["input_session.c", "input_bridge.c", "input_bridge_desktop.c", "view_fit.c"])
+    host.run_probe("pad_trace", "pad_trace_check.c", [], ["pad_trace.c"])
+    host.run_probe("trap_facts", "trap_facts_check.c", [], ["trap_facts.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])
     host.run_probe("thread_profile", "thread_profile_check.c", [],
                    ["thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
