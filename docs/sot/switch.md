@@ -118,6 +118,12 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   (an id match is not enough: unshared namespaces collide) before any job is queued; otherwise the linkers are stopped and programs link on the
   render thread (one log line says why). Emulator-only evidence; the console effect is UNVERIFIED and the
   option stays off while the ams.mitm abort is being isolated.
+  Opt-in `[debug] frame_profile = true` (default false; the launcher exports `S2_FRAME_PROFILE=1`) turns on the
+  port's own slow-frame logs, which otherwise need an Android `userdata-qa-*` folder: `[s2r-frame]` (game cpu,
+  machine wait, render cpu, waits, draws, uploads, programs linked, shaders translated) and `[s2r-gl-time]` (wall
+  time of the GL backend's uploads, draws and previous present against the rest of the frame), for every frame
+  over 100 ms. Use wall time: in the emulator the thread CPU clock can exceed the frame itself. It is the way to
+  say what the port costs per frame on the console; the owner turns it on in `sims2.ini` for a hardware run.
   This diagnostic is not evidence of a menu
   or of console behavior until an actual run is recorded.
   - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
