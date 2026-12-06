@@ -328,7 +328,18 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   that screen is known ([switch-hw-run-20261206.md](switch-hw-run-20261206.md)); the hardware verdict is the owner's.
 - Input on the console: the touch recogniser ran inside `d3d_present` on the game thread and waited for
   itself (`[touch-query] zero ... ms=500 done=0`); the fix (input pump thread, pad pointer in handheld)
-  is merged in `main` (`a240372`), UNVERIFIED on the console; USB mouse and keyboard are not done yet.
+  is merged in `main` (`a240372`), as is the USB mouse and keyboard feed (`85d50ca`); both are UNVERIFIED on the
+  console. Run `hw-run-20261206-165800` (NRO `85d50ca`) showed touch reaching the game (8 touch events, one
+  `[touch-query] zero`) while the owner reported the Joy-Cons dead; no log line said what the pad delivered. The
+  next NRO logs it (`switch/host/pad_trace.{c,h}`): `SIMS2_SWITCH_INPUT pad state mode=... style=0x... attributes=0x...`
+  (style 0 = libnx sees no controller for this process), the first non-zero button mask, the first stick push, and
+  `SIMS2_SWITCH_INPUT error=frame status=N` for a rejected frame (up to 4). The host check `handheld_pad_check.c`
+  drives a pad frame through `input_session` in handheld and docked mode (stick warp, A left click, X right click).
+- Guest trap facts: the console state dump of a trap now ends with `[trap-facts]` lines (the one-slot icall record,
+  guest words at [0], [4], [0x23], [0x24] with the page table's view of page 0, the words around EBP;
+  `switch/host/trap_facts.{c,h}`, host check `trap_facts_check.c`, call site in `void_dump_state` behind
+  `VOID_PLATFORM_IS_SWITCH`). They exist to explain E12 (neighbourhood load trap at `FFFFFFFF`); UNVERIFIED on
+  the console until a run shows them.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
