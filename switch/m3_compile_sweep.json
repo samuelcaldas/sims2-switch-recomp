@@ -94,6 +94,7 @@
  "switch/runtime/switch_milestone.c": "pass",
  "switch/runtime/switch_platform.c": "pass",
  "switch/runtime/switch_screen_size.c": "pass",
+ "switch/runtime/switch_thread_profile_libnx.c": "pass",
  "switch/runtime/switch_trace.c": "pass",
  "switch/runtime/switch_trace_query.c": "pass",
  "switch/runtime/switch_zip_env.c": "pass"

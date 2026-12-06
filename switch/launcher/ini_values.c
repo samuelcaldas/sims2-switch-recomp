@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { PROFILE_ID_OFFSET = 11, PROFILE_ID_STRIDE = 24 };
+enum { PROFILE_ID_OFFSET = 12, PROFILE_ID_STRIDE = 24 };
 enum { VALUE_BOOLEAN, VALUE_INTEGER, VALUE_FPS, VALUE_ACCEL, VALUE_STICKS, VALUE_MSAA, VALUE_FLAG };
 static const struct {
     const char *name;
@@ -151,6 +151,8 @@ struct ini_assignment ini_apply_value(struct launcher_config *config, enum ini_s
         return (struct ini_assignment){9, boolean(value, &config->async_link)};
     if (section == INI_DEBUG && !strcmp(key, "frame_profile"))
         return (struct ini_assignment){10, boolean(value, &config->frame_profile)};
+    if (section == INI_DEBUG && !strcmp(key, "thread_profile"))
+        return (struct ini_assignment){11, boolean(value, &config->thread_profile)};
     if (section == INI_DEBUG && !strcmp(key, "frame_stats"))
         return (struct ini_assignment){6, boolean(value, &config->frame_stats)};
     if (section != INI_HANDHELD && section != INI_DOCKED)
