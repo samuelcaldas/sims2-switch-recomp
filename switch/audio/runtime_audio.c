@@ -1,6 +1,7 @@
 #include "host.h"
 #include "audout_sink.h"
 #include "null_sink.h"
+#include "stall_watchdog.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
@@ -9,6 +10,7 @@
 enum { GUEST_BLOCK = 16, GUEST_TARGET_FRAMES = 1024, POLL_NS = 2000000, AUDIO_CALL_LOG_LIMIT = 16 };
 static struct audio_device_sink device;
 static struct audio_null_sink null_sink;
+static struct audio_stall_watchdog watchdog;
 static struct audio_mixer mixer;
 static uint32_t stage_address, reserved_frames;
 static uint64_t device_frames;
@@ -62,17 +64,24 @@ static uint32_t wanted(void)
 
 static void service(uint64_t now)
 {
+    bool held = device.queued;
     Result result = device.opened ? audio_device_poll(&device) : 0;
     if (R_FAILED(result))
         fallback(result);
+    if (held && !device.queued)
+        audio_stall_released(&watchdog);
+    /* audout holding its buffer stops SND's clock silently: give the guest the null sink instead. */
+    if (device.queued && audio_stall_expired(&watchdog, now))
+        fallback(MAKERESULT(Module_Libnx, LibnxError_TimedOut));
     if (!source()->queued || device.queued || !audio_null_ready(&null_sink, now))
         return;
     audio_mix(&mixer, device.samples, OUTPUT_FRAMES);
     if (device.opened) {
         result = audio_device_submit(&device);
         if (R_SUCCEEDED(result)) {
+            audio_stall_submitted(&watchdog, now);
             device_frames += OUTPUT_FRAMES;
-            if (!output_reported) report("audout", 0, device_frames);
+            if (!output_reported || audio_progress_due(device_frames)) report("audout", 0, device_frames);
             output_reported = true;
             return;
         }
@@ -107,6 +116,7 @@ uint32_t void_audio_open(uint32_t min_rate, uint32_t max_rate)
     mutexLock(&audio_lock);
     audio_device_close(&device);
     null_sink = (struct audio_null_sink){0};
+    watchdog = (struct audio_stall_watchdog){0};
     device_frames = 0;
     output_reported = false;
     reserved_frames = 0;

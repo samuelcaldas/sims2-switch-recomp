@@ -1,6 +1,7 @@
 #include <assert.h>
 #include "mixer.h"
 #include "null_sink.h"
+#include "stall_watchdog.h"
 
 int main(void)
 {
@@ -30,5 +31,20 @@ int main(void)
     audio_null_submit(&sink, 48, 1234);
     assert(sink.frames == 48 && !audio_null_ready(&sink, 1001233));
     assert(audio_null_ready(&sink, 1001234));
+    /* audout that accepts a buffer and never releases it must not stop SND's clock: after AUDIO_STALL_NS
+     * without a release the runtime falls back to the null sink (switch-android-parity.md#audio). */
+    struct audio_stall_watchdog watchdog = {0};
+    assert(!audio_stall_expired(&watchdog, 5000000000ull));
+    audio_stall_submitted(&watchdog, 1000);
+    assert(!audio_stall_expired(&watchdog, 1000 + AUDIO_STALL_NS - 1));
+    assert(audio_stall_expired(&watchdog, 1000 + AUDIO_STALL_NS));
+    audio_stall_released(&watchdog);
+    assert(!audio_stall_expired(&watchdog, 1000 + 10 * AUDIO_STALL_NS));
+    audio_stall_submitted(&watchdog, 7 * AUDIO_STALL_NS);
+    assert(!audio_stall_expired(&watchdog, 7 * AUDIO_STALL_NS + AUDIO_STALL_NS / 2));
+    assert(audio_stall_expired(&watchdog, 9 * AUDIO_STALL_NS));
+    assert(!audio_progress_due(0) && !audio_progress_due(AUDIO_PROGRESS_FRAMES - 1));
+    assert(audio_progress_due(AUDIO_PROGRESS_FRAMES) && audio_progress_due(3 * AUDIO_PROGRESS_FRAMES));
+    assert(!audio_progress_due(13 * AUDIO_PROGRESS_FRAMES));
     return 0;
 }

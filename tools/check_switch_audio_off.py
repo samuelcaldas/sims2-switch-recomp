@@ -17,6 +17,10 @@ CHECKS = (
      "runtime_audio.c does not read S2_AUDIO_OUTPUT"),
     (ROOT / "switch/audio/runtime_audio.c", r'report\s*\(\s*"null-forced"',
      "runtime_audio.c does not report the forced null sink"),
+    (ROOT / "switch/audio/runtime_audio.c", r'audio_stall_expired\s*\(',
+     "runtime_audio.c has no stalled-audout watchdog"),
+    (ROOT / "switch/audio/runtime_audio.c", r'audio_progress_due\s*\(\s*device_frames\s*\)',
+     "runtime_audio.c does not report audout progress"),
 )
 
 
