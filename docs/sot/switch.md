@@ -339,7 +339,12 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   guest words at [0], [4], [0x23], [0x24] with the page table's view of page 0, the words around EBP;
   `switch/host/trap_facts.{c,h}`, host check `trap_facts_check.c`, call site in `void_dump_state` behind
   `VOID_PLATFORM_IS_SWITCH`). They exist to explain E12 (neighbourhood load trap at `FFFFFFFF`); UNVERIFIED on
-  the console until a run shows them.
+  the console until a run shows them. The first run with them (`hw-run-20261206-184614`) showed `[ebp+0x5C]=0` and
+  `FFFFFFFF` in guest page 0 (`vm_readable_page0=0`).
+- Failing opens: the same run spent 509 s on the intro-town loading screen with about 10 000 `open` per 2 s and no
+  `close` or `read` (E13). The next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
+  50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
+  `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most); UNVERIFIED on the console until a run shows them.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
