@@ -336,6 +336,25 @@ def check_screenshot_option():
     assert "-fbdir /sdcard-host/.fb" in script, "emulator_script missing -fbdir: %s" % script
 
 
+def check_screenshot_frame_option():
+    import run_switch_emulator as runner
+    expect_value_error("negative screenshot_frame",
+                       lambda: runner.validate_options(None, 0, 0, -1))
+    parsed = runner.parse_arguments([
+        "--nro", "a.nro", "--keys", "k", "--timeout", "10",
+        "--screenshot", ".playwright-mcp/x.png", "--screenshot-frame", "600",
+    ])
+    assert parsed.screenshot_frame == 600, parsed.screenshot_frame
+    seen = []
+    source = FakeSource(["SIMS2_SWITCH_BOOT_OK", "SIMS2_SWITCH_PRESENT frame=300",
+                         "SIMS2_SWITCH_PRESENT frame=600", "SIMS2_SWITCH_PRESENT frame=600"],
+                        then=runner.EOF)
+    code = runner.watch(source, 5, "SIMS2_SWITCH_BOOT_OK", source.clock,
+                        hold_after_marker=10, on_line=seen.append)
+    assert code == 4, code
+    assert "SIMS2_SWITCH_PRESENT frame=600\n" in seen or "SIMS2_SWITCH_PRESENT frame=600" in seen, seen
+
+
 def main():
     check_base_image_pinned()
     check_watch_marker_and_exit()
@@ -348,6 +367,7 @@ def main():
     check_sdmc_command_and_script()
     check_zip_mount()
     check_screenshot_option()
+    check_screenshot_frame_option()
     check_runner_never_reads_files()
     if os.geteuid() == 0:
         raise SystemExit("run as non-root: root ignores the unreadable prod.keys case")
