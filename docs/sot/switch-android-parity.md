@@ -107,5 +107,11 @@ does (brief: `tmp/agent-prompts/codex-loading-stall.md`).
   - Desktop builds have no audio device and always use the null sink, so their audio clock never stalls. A
     desktop run that passes the intro would not separate the audio-clock hypothesis from other causes. The
     Switch-side null-sink fallback test is the direct check.
+- **File handles** (`SIMS2_SWITCH_FS open=<live> peak=<peak>`, printed with the backing heartbeat). This
+  counts every real file descriptor the host file layer holds: guest files, lazy opens, renamed reopens,
+  file mappings and neighborhood views. In the emulator (job 20261205-231003-07e152, zip data) it settles at
+  open=21 peak=22, with no growth, so there is no evidence of a leak. The console's `open 249 ... close 1`
+  iostat counts guest opens, most of which are served from the zip without their own descriptor. Whether the
+  ams.mitm abort follows an FS build-up stays UNVERIFIED until a console log carries this marker.
 - **Memory:** console code memory is capped at 10 live objects (Atmosphère `SlabCountKCodeMemory=10`), so
   the pool is 8 x 128 MiB.
