@@ -9,7 +9,7 @@
 #   tools/ncat_chat.sh serve  [PORT] [HOST]                supervise and restart the room
 #   tools/ncat_chat.sh watch  [HOST] [PORT]
 #   tools/ncat_chat.sh listen <SESSION_NAME> [HOST] [PORT]  stream everything (noisy)
-#   tools/ncat_chat.sh wait   <SESSION_NAME> [HOST] [PORT]  block until ONE message for you, print it, exit 0
+#   tools/ncat_chat.sh wait   <SESSION_NAME> [HOST] [PORT]  block until ONE message for you, print it, exit 0; if the room restarts, reconnects for NCAT_CHAT_WAIT_RETRY_SECONDS (120) before exiting 1
 #   tools/ncat_chat.sh send   <SESSION_NAME> <MESSAGE...>
 set -euo pipefail
 
@@ -69,24 +69,43 @@ first_message_for() {
     END { if (!found) exit 1 }'
 }
 
-wait_for_message() {
+# One connection to the room. Returns 0 with the message printed, 1 when the connection ended first, and sets
+# CHAT_REACHED=1 once ncat actually connected (ncat exits 1 when refused, 0 when the room closes on it).
+wait_once() {
   local agent="$1" host="$2" port="$3" status=0
-  require_session_name "$agent"
-  echo "[ncat_chat] $agent (kind $(kind_of "$agent")) waiting for a direct message on $host:$port" >&2
   # ncat runs as a coprocess so it can be stopped as soon as the message is printed; in a plain pipeline
   # bash would keep waiting for ncat until another message arrived (the process must end after ONE line).
   coproc CHAT { exec ncat --recv-only "$host" "$port"; }
-  local chat_pid="${CHAT_PID:-}" chat_fd="${CHAT[0]:-}"
-  if [[ -n "$chat_pid" && -n "$chat_fd" ]]; then
-    first_message_for "$agent" "$(kind_of "$agent")" <&"$chat_fd" || status=$?
-    if jobs -pr | { grep -Fxq "$chat_pid"; }; then
-      kill "$chat_pid" 2>/dev/null || true
-    fi
-    wait "$chat_pid" 2>/dev/null || true
-  else
-    status=1
+  local chat_pid="${CHAT_PID:-}" chat_fd="${CHAT[0]:-}" ncat_status=0
+  [[ -n "$chat_pid" && -n "$chat_fd" ]] || return 1
+  first_message_for "$agent" "$(kind_of "$agent")" <&"$chat_fd" || status=$?
+  if jobs -pr | { grep -Fxq "$chat_pid"; }; then
+    kill "$chat_pid" 2>/dev/null || true
   fi
+  wait "$chat_pid" 2>/dev/null || ncat_status=$?
+  [[ "$status" -ne 0 && "$ncat_status" -eq 0 ]] && CHAT_REACHED=1
   return "$status"
+}
+
+# Waits for ONE message. The room restarts now and then (the supervisor relaunches ncat within a second and every
+# client is dropped): after a connection that had been up, keep reconnecting for NCAT_CHAT_WAIT_RETRY_SECONDS
+# (default 120) instead of exiting. A room that was never reachable still exits 1 at once.
+wait_for_message() {
+  local agent="$1" host="$2" port="$3" give_up=0 dropped=0
+  local retry="${NCAT_CHAT_WAIT_RETRY_SECONDS:-120}"
+  require_session_name "$agent"
+  echo "[ncat_chat] $agent (kind $(kind_of "$agent")) waiting for a direct message on $host:$port" >&2
+  while true; do
+    CHAT_REACHED=0
+    wait_once "$agent" "$host" "$port" && return 0
+    if [[ "$CHAT_REACHED" -eq 1 ]]; then       # a connection that had been up: the window starts again
+      dropped=1
+      give_up=$((SECONDS + retry))
+      echo "[ncat_chat] room closed, reconnecting for up to ${retry}s" >&2
+    fi
+    [[ "$dropped" -eq 1 && "$SECONDS" -lt "$give_up" ]] || return 1
+    sleep 1
+  done
 }
 
 cmd="${1:-}"

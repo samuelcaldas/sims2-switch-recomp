@@ -70,6 +70,12 @@ class ChatRoom:
             time.sleep(0.02)
         return process, path, err_path
 
+    def clients(self):
+        """Connections the room currently holds (ss on the room's own port)."""
+        done = subprocess.run(["ss", "-tnH", "state", "established", "( sport = :%d )" % self.port],
+                              capture_output=True, text=True)
+        return [line for line in done.stdout.splitlines() if line.strip()]
+
     def send(self, sender, text):
         subprocess.run(["bash", str(SCRIPT), "send", sender, text], env=self.env, check=True)
 
@@ -175,8 +181,31 @@ class NameTest(unittest.TestCase):
             finally:
                 stop_group(server)
 
+    def test_wait_reconnects_when_the_room_restarts(self):
+        """The supervisor restarts a dead room within a second; a waiting session must not be lost with it (E: waits kept dropping)."""
+        room = ChatRoom()
+        room.env["NCAT_CHAT_WAIT_RETRY_SECONDS"] = "10"
+        try:
+            waiter = room.waiter("codex-aaaa")
+            stop_group(room.server)
+            time.sleep(0.5)
+            room.server = subprocess.Popen(["ncat", "-k", "-l", "127.0.0.1", str(room.port), "--chat"],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline and not room.clients():
+                time.sleep(0.05)
+            self.assertTrue(room.clients(), "wait did not reconnect to the restarted room")
+            room.send("sender-1a2b", "[sender-1a2b -> codex-aaaa] after restart")
+            output = room.woke(waiter)
+            self.assertIsNotNone(output, "waiter did not wake after the room restarted")
+            self.assertIn("after restart", output)
+            self.assertEqual(waiter[0].returncode, 0)
+        finally:
+            room.close()
+
     def test_wait_reports_room_closure(self):
         room = ChatRoom()
+        room.env["NCAT_CHAT_WAIT_RETRY_SECONDS"] = "1"          # the room stays closed: give up after one second
         try:
             waiter = room.waiter("codex-aaaa")
             room.server.terminate()
