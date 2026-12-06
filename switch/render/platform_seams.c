@@ -20,6 +20,14 @@ void *void_android_window_current(uint32_t *serial, int wait)
     return void_android_window_acquire(serial);
 }
 
+/* Same 1280x720 default nwindow size the M3 runtime reports (switch/runtime/switch_platform.c); s2r_gles.c
+ * falls back to it when EGL reports a 0x0 surface. */
+void void_android_screen_size(int *w, int *h)
+{
+    *w = 1280;
+    *h = 720;
+}
+
 void ANativeWindow_release(ANativeWindow *window)
 {
     (void)window;
