@@ -222,6 +222,33 @@ input and swkbd were not exercised. UNVERIFIED: swkbd inside the homebrew takeov
 fling curve, acceleration and pointer constants, and the neighbourhood-recovery adapters on the
 emulator (host-tested only).
 
+## IPC buffer guard
+
+Console runs end with the Atmosphère fatal `ams.mitm`, `std::abort() called (0xffe)`. Working cause (INFERRED,
+**UNVERIFIED on hardware**; evidence in [ADR 0004](../adr/0004-switch-m3-host-runtime-facts.md#ipc-buffer-rule-and-the-amsmitm-abort-2026-12-06)):
+the guest window is code memory (state CodeOut), which the kernel cannot map into a server for an IPC A/B/W buffer.
+libnx puts `fsp-srv` in a domain, so every file read and write of the NRO is received by fs_mitm (ams.mitm). There a
+failed receive makes the request vanish, and a pending cancel flag turns the next wait into the `Cancelled` that
+`R_ABORT_UNLESS` aborts on. The fix lives in the port, not in ams.mitm
+([spec](../superpowers/specs/2026-12-06-fs-ipc-buffer-guard-design.md),
+[plan](../superpowers/plans/2026-12-06-fs-ipc-buffer-guard.md)):
+
+- `switch/runtime/switch_ipc_guard.[ch]` (pure, host-tested by `python3 tools/check_switch_ipc_guard.py`): window
+  predicate, chunked bounce read/write, thread-safe counters.
+- `switch/runtime/switch_ipc_guard_libnx.c`: with `-Wl,--wrap=fsFileRead -Wl,--wrap=fsFileWrite
+  -Wl,--wrap=svcSendSyncRequest` (M3 link only) data that touches the window goes through one 64 KiB bounce, and any
+  other request that names the window in an A/B/W buffer is answered `0xD401` without being sent. Shared Android
+  host code is untouched.
+- Heartbeat line `SIMS2_SWITCH_IPC_GUARD bounced=N bytes=B refused=R first_cmd=0x.. first_addr=0x.. first_size=0x..`:
+  `bounced>0` shows the file path ran; `refused>0` means another request still named the window (`first_cmd` is its
+  CMIF command id).
+- Emulator proxy (EMULATOR-ONLY): the `SendSyncRequest() = InvalidCurrentMemory` lines of the Ryujinx log must drop
+  to 0 for the same run that logged 506 018 of them.
+- The console verdict is the owner's: run from the usual title, collect `sims2-log.txt` and
+  `atmosphere/fatal_errors` (`python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`). No ams.mitm fatal past the old
+  death point (about 13 s after the process starts) with `refused=0` supports the cause; the fatal with
+  `bounced=0 refused=0` refutes it.
+
 ## Test queue
 Slow jobs (Docker builds, emulator runs, check suites) are meant to go through the test queue
 ([test-queue.md](test-queue.md)) so they run one at a time, identical runs are cached and agents read a

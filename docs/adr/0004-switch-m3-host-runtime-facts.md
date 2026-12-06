@@ -387,4 +387,23 @@ Iteration 2 evidence, identical in the three runs: `SIMS2_SWITCH_GUEST_ENTRY 0xA
 
 UNVERIFIED (iterations 3-7): Docker/Ryujinx behaviour with the 13 GB ZIP beyond the first frame (read performance, size limits); whether `zm_map` (compat `mmap` copies into heap) holds up for large files; a real SD card needs exFAT for a 13 GB file (FAT32 caps files at 4 GiB); frame content (no screenshot tool in the pinned image).
 
-UNVERIFIED: why the libnx `pread` blocks instead of failing (no libnx source in the toolchain image); whether `ReadFile`/`WriteFile` into guest buffers hit the same IPC restriction (the host file layer read through its block cache in these runs); the emulator abort after `_exit(1)`; anything on hardware.
+UNVERIFIED: why the libnx `pread` blocks instead of failing (no libnx source in the toolchain image); whether `ReadFile`/`WriteFile` into guest buffers hit the same IPC restriction (the host file layer read through its block cache in these runs; RESOLVED on 2026-12-06, they do: see "IPC buffer rule and the ams.mitm abort" below); the emulator abort after `_exit(1)`; anything on hardware.
+
+## IPC buffer rule and the ams.mitm abort (2026-12-06)
+
+Console evidence: `hw-run-20261206-005609` (AFE2 report, program id `010041544d530000`). Emulator evidence
+(EMULATOR-ONLY): test-queue job `20261206-003321-578344`. Status tags as at the top of this ADR.
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | The console fatal is `ams.mitm`, `std::abort() called (0xffe)`. The AFE2 registers and the disassembly of the installed ams.mitm (CNX 23.5.0-3, `NEXUS-1.12.2-NX2-cnx`) place it in `ServerManagerBase::ProcessForSession` on a thread of the **fs_mitm** server manager: `svc::ReplyAndReceive` returned `ResultCancelled` and `R_ABORT_UNLESS` aborted. | VERIFIED-MEASURED (report, disassembly) |
+| 2 | libnx `fsInitialize` converts `fsp-srv` to a domain (`reference/libnx/nx/source/services/fs.c:81`), so every `IFile` request of the NRO is received by fs_mitm, not by `fs`. | VERIFIED-SRC |
+| 3 | Mesosphere maps a request's A/B/W buffers in the server's receive. When that fails the client gets the error and the server thread gets `NotFound`, so the request vanishes and the thread waits again; a pending cancel flag (routine for libstratosphere multi-waits shared by several threads) turns that wait into `Cancelled`. Stock 1.12.2 and the fork are identical here (libstratosphere, libmesosphere). | VERIFIED-SRC |
+| 4 | The guest window is code memory in state CodeOut (`0x15`, `SIMS2_SWITCH_TRACE query view-page ... type=15` in the console log). `KMemoryState_CodeOut = 0x04402015` carries none of the IPC state flags. | VERIFIED-MEASURED (type), VERIFIED-SRC (flags) |
+| 5 | The emulator logged 506 018 `SendSyncRequest() = InvalidCurrentMemory` on the game thread, the first about 10 s after the build line. `read`, `pread`, `write`, `pwrite` and the zip reader pass window pointers to `fsFileRead`/`fsFileWrite` (`android/host/files.c` lines 1403, 1451, 1456, 1530, 1532, 2388; `zipmount.c`). libnx hides each failure with its `fsdev_read_safe` retry, so the game never saw an error. | VERIFIED-MEASURED (EMULATOR-ONLY), VERIFIED-SRC (call sites) |
+| 6 | These failed receives are what aborts ams.mitm on hardware; other ports using the same launch title keep IPC buffers in heap, stack or `.bss`. | INFERRED; **UNVERIFIED on hardware** |
+
+Decision: keep window addresses out of IPC buffers at the libnx boundary (link-time `--wrap` of `fsFileRead`,
+`fsFileWrite`, `svcSendSyncRequest`), see [docs/sot/switch.md](../sot/switch.md#ipc-buffer-guard) and the
+[design spec](../superpowers/specs/2026-12-06-fs-ipc-buffer-guard-design.md). Finding 6 is tested by the console
+run described there.
