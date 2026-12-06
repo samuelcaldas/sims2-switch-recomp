@@ -50,7 +50,7 @@ def forbid_text(paths, tokens):
 def build(probe_source, app_sources, output):
     command = [find_compiler(), "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG",
                "-I" + str(APP), "-I" + str(HOST), "-I" + str(PROBE_SRC), "-I" + str(TESTS), str(probe_source),
-               *map(str, app_sources), "-lm", "-o", str(output)]
+               *map(str, app_sources), "-lm", "-pthread", "-o", str(output)]
     return subprocess.run(command, capture_output=True, text=True)
 
 

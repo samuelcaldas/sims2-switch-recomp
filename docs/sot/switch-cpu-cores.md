@@ -24,10 +24,13 @@ guard, audio timing or save integrity; those win.
   (`EINVAL`) and otherwise calls `svcSetThreadCoreMask` with the current preferred core kept
   (`switch/compat/compat_nx.c`). Core 3 stays unused (it is the system's). Whether core 3 could ever be used by a title
   takeover is UNVERIFIED and not a goal.
-- libnx's `pthread_create` makes threads with priority `0x3B` on core `-2`, "the default core for the current
-  process" (`reference/libnx/nx/source/runtime/newlib.c:190`, `nx/include/switch/kernel/thread.h`; VERIFIED-SRC). The
-  game thread is created with priority `0x2C` and core `-2` (`switch/m3/src/main.c`, 64 MiB stack). Whether Horizon
-  then keeps each such thread on one core or migrates it is **UNVERIFIED**; R1 answers it.
+- libnx's `pthread_create` makes threads with priority `0x3B` and core `-2` ("the default core for the current
+  process"), and then immediately calls `svcSetThreadCoreMask(handle, -1, process_core_mask)`: the **ideal core is
+  "none" and the affinity mask is the whole process mask (cores 0 to 2)**, so pthread threads are not pinned to a
+  core (`reference/libnx/nx/source/runtime/newlib.c:190-215`; VERIFIED-SRC). The priority is fixed at `0x3B` for every
+  pthread thread (no attribute changes it). The game thread is created with priority `0x2C` and core `-2`
+  (`switch/m3/src/main.c`, 64 MiB stack). A lower number is a higher priority, so the game thread outranks every helper.
+  Whether Horizon then keeps each thread on one core or migrates it is **UNVERIFIED**; R1 answers it.
 - The Android big.LITTLE logic does nothing here. `d3d_rt_apply_cores` is compiled out on Switch
   (`#if !VOID_PLATFORM_IS_SWITCH` in `android/host/d3d9_thread.c`; the console log has no `[rt] render thread on ...
   cores` line), and `pin_guest_thread` (`android/host/threads.c`) leaves the scheduler alone when it finds no CPU

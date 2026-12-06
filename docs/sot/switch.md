@@ -335,6 +335,7 @@ present, selects the active handheld/docked profile, and routes events through t
 JNI-equivalent `void_input_*` and `s2_touch_*` boundaries. With `[debug] input_script
 = true`, `input.txt` replays frame-indexed input through the same session; bounded
 `SIMS2_SWITCH_INPUT_EVENT n=<count>` markers count runtime touch-boundary calls.
+The input tick does not run on the guest game thread: `switch/host/input_pump.{h,c}` runs it on its own thread every 8 ms (replay mode ticks once per present), because the recogniser's "what is under this point" query waits for the game thread to dispatch a marker and called from `d3d_present` it waited for itself until its 500 ms timeout (console log `[touch-query] zero ... ms=500 done=0`, `docs/sot/emulator-errors-todo.md` E11; hardware effect UNVERIFIED). In both modes the left stick moves the pointer and A/X click; in handheld the touch screen is a second pointer.
 The M3 runtime sweep defines `VOID_SWITCH_M3_GAME_INPUT` when compiling the game present path,
 so the input frame hook is included in that Switch object. This is a build-level result; scripted
 input reaching the real game remains subject to the emulator gate below.

@@ -314,13 +314,25 @@ static void check_handheld_rows(void) /* rows P32 P33 P34 */
     rig.frame.left_stick.x = 1.0f;
     rig.frame.button_mask = INPUT_BUTTON_A | INPUT_BUTTON_B;
     step(&rig, 50);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 0); /* touch is the pointer */
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 0);
+    /* Owner 2026-12-06: Joy-Con and Pro Controller must work in handheld too, as on Android where the
+     * gamepad pointer and the touch screen coexist. The stick moves the pointer and A clicks. */
+    CHECK(count_kind(&rig, PAD_EVENT_POINTER_WARP) > 0);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 1);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_BACK), 1);
     rig.frame.right_stick.x = 1.0f;
     step(&rig, 100);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 1);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 0);
+}
+
+static void check_handheld_right_click(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_HANDHELD);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_X;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 1);
+    CHECK(rig.recorder.log[rig.recorder.count - 1].right);
 }
 
 static void check_mode_change_resets_acceleration(void) /* row P35 */
@@ -374,6 +386,7 @@ int main(void)
     check_dpad_scroll_and_debounce();
     check_debounce_boundary();
     check_handheld_rows();
+    check_handheld_right_click();
     check_mode_change_resets_acceleration();
     check_release_and_invalid_frames();
     return check_finish("pad_mapper");

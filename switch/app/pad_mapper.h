@@ -1,11 +1,13 @@
 /* pad_mapper: pure C port of android/app/src/org/sims2/port/GamepadLayer.java for Switch.
  *
  * Purpose: turn input_frame buttons and sticks into game actions through an injected sink.
- * Docked: the left stick drives a software pointer (speed 0.55 screen/s at full deflection, with
- * the squared response of the Java, plus hold-time acceleration), L3 slows it, A/X click at the
- * pointer. Both modes: right stick camera, R3 tilt, L/R turn, ZL/ZR zoom, B back, Y key P,
- * Plus settings, Minus help, D-pad scroll. Handheld: the touch screen is the pointer, so the left
- * stick pointer and A/X clicks are inactive (DEVIATION from GamepadLayer, owner decision).
+ * Handheld and Docked alike (Joy-Con or Pro Controller): the left stick drives a software pointer
+ * (speed 0.55 screen/s at full deflection, with the squared response of the Java, plus hold-time
+ * acceleration), L3 slows it, A/X click at the pointer, right stick camera, R3 tilt, L/R turn, ZL/ZR
+ * zoom, B back, Y key P, Plus settings, Minus help, D-pad scroll. In Handheld the touch screen is a
+ * second pointer, as on Android where the gamepad pointer and touch coexist (owner 2026-12-06: the
+ * earlier Handheld deviation, no stick pointer and no A/X click, is removed because the controller
+ * must work in Handheld too).
  * No gyro. Sticks arrive +y up (input_frame.h); the Java formulas expect +y down, so the mapper
  * flips y once at the boundary and then follows the Java arithmetic exactly.
  * Time: dt comes from input_frame.timestamp_ms, clamped to 50 ms like the Java tick. No clock,
