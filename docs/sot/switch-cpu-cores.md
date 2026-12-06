@@ -1,0 +1,111 @@
+# Switch CPU cores and threads (requirement)
+
+**Status:** requirement recorded 2026-12-06 (owner). Nothing here is implemented or measured on hardware yet: the
+measurement plan below is **NOT RUN**. Labels: VERIFIED-SRC (read in the source of this repo or of the pinned libnx),
+CONSOLE-LOG (read in a console run log, not gameplay evidence), INFERRED, UNVERIFIED.
+
+## Requirement
+
+The port must use **all the cores and threads the console gives an application, efficiently**. In practice:
+
+1. Work that does not need the guest machine runs off the guest game thread, on the cores the application may use.
+2. No core sits idle while a frame is late, and no thread spins: idle threads sleep on a condition or a timed wait.
+3. Every thread has a documented reason to exist, a priority and a core policy, and the console shows where it runs
+   and how much CPU it uses (R1 below). A claim that the port "uses the cores well" needs that console evidence; the
+   emulator cannot give it (E5: its thread CPU clocks are unreliable and it translates guest code on the same cores).
+
+This is a performance requirement, not a correctness one. It never justifies a change that risks the IPC buffer
+guard, audio timing or save integrity; those win.
+
+## What the port assumes about the cores
+
+- Applications get **three cores (0 to 2)**: `APPLICATION_CORES = 3` in `switch/compat/compat_wrappers.c`
+  (VERIFIED-SRC). `sched_getaffinity` reports exactly those three; `sched_setaffinity` refuses a mask that names core 3
+  (`EINVAL`) and otherwise calls `svcSetThreadCoreMask` with the current preferred core kept
+  (`switch/compat/compat_nx.c`). Core 3 stays unused (it is the system's). Whether core 3 could ever be used by a title
+  takeover is UNVERIFIED and not a goal.
+- libnx's `pthread_create` makes threads with priority `0x3B` on core `-2`, "the default core for the current
+  process" (`reference/libnx/nx/source/runtime/newlib.c:190`, `nx/include/switch/kernel/thread.h`; VERIFIED-SRC). The
+  game thread is created with priority `0x2C` and core `-2` (`switch/m3/src/main.c`, 64 MiB stack). Whether Horizon
+  then keeps each such thread on one core or migrates it is **UNVERIFIED**; R1 answers it.
+- The Android big.LITTLE logic does nothing here. `d3d_rt_apply_cores` is compiled out on Switch
+  (`#if !VOID_PLATFORM_IS_SWITCH` in `android/host/d3d9_thread.c`; the console log has no `[rt] render thread on ...
+  cores` line), and `pin_guest_thread` (`android/host/threads.c`) leaves the scheduler alone when it finds no CPU
+  capacity data (INFERRED for the console: it reads `/sys/devices/system/cpu`). The cores are hardware ARM Cortex-A57 (the Makefile tunes for it;
+  INFERRED for the console).
+
+## The constraint that shapes everything: one guest thread owns the machine
+
+The lifted x86 code runs on global registers; **one guest thread owns the machine at a time**
+(`void_machine_enter/leave`, `android/host/host.h`). Guest code therefore does not run in parallel with itself,
+whatever the number of guest threads. Parallelism has to come from host work around the machine: rendering, audio
+mixing, file I/O, program linking, texture work, input. The `[machine]` line counts the hand-offs: on the
+neighbourhood screen 3 486 to 3 621 per 10 s, 270 to 301 of them over 10 ms, slowest 12.1 ms (CONSOLE-LOG,
+hw-run-20261206-1345); while the first-run files were written 7 400 to 8 300 per 10 s (hw-run-20261206-125022).
+
+**Rule (from E11):** a host thread must never wait for the guest machine from the guest thread that has to serve it. The
+input recogniser did exactly that inside `d3d_present` and every touch query waited its full 500 ms. New helper threads
+call the runtime the way the Android Java UI thread does, never from the guest thread.
+
+## Threads today (VERIFIED-SRC; core and priority are the libnx defaults unless stated)
+
+| Thread | Where | Purpose | Notes |
+|---|---|---|---|
+| libnx main | `switch/m3/src/main.c` | Boot, then the heartbeat loop | idle most of the time |
+| Game (guest main) | `switch/m3/src/main.c` `start_game_thread` | Runs the lifted game | prio `0x2C`, core `-2`; the bottleneck |
+| Other guest threads | `android/host/threads.c` `thread_main` | Game `CreateThread` threads | serialised by the machine lock |
+| Render | `android/host/d3d9_thread.c` `render_main` | GL/D3D9 command ring (32 MB), present | no core policy on Switch |
+| Audio mix | `android/host/sims2_audio.c`, `audio.c` | The game's SND service thread mixes when the output asks and takes the machine as "urgent" | timing-critical |
+| Block-cache flusher | `android/host/readcache.c` | Write-back of dirty file blocks | started on the first cached write; E10 |
+| GL program linkers | `android/render/s2r_gles.c` | Background `glLinkProgram` | **off** on Switch (`[debug] async_link = false`, E4) |
+| GPU timer watcher | `android/render/s2r_gles.c` `gpusync_watch` | Diagnostic | |
+| Diagnostics and helpers | `iostat.c`, `registry.c`, `system.c` (multimedia timers), `android_main.c` (pause flush) | Logging, registry store, timers | |
+| Input pump | `switch/host/input_pump.c` | Reads HID and runs the touch/pad session every 8 ms (E11 fix) | own 512 KiB stack |
+
+## What the console log says so far (CONSOLE-LOG, build `13d875c`, hw-run-20261206-1345; not gameplay evidence)
+
+- Neighbourhood screen: `[gl] frame 13574: 27.2 fps; per frame 36.8 ms wall, 36.8 ms cpu, 36.8 ms render (28.7 ms
+  waited ...), 0.0 ms machine wait, 51 draws`. The render thread waits 78% of the frame, so the **guest/game side is
+  the bottleneck, not the renderer**. More cores help only if guest-side work leaves the machine (or the machine
+  hand-offs get cheaper).
+- First run: ~88 s of single-threaded `CopyFile` of the first-run `userdata`, then 140+ s of ~4.4 KB uncached writes
+  until E10 (`hw-run-20261206-125022`). Both are file work a helper thread or a larger block could hide.
+- `[iostat] main cpu` reads 2.00 to 2.04 per 2.0 s window in every window of both runs; it never dips, although the
+  game also waits for the machine and for files. Whether libnx's per-thread CPU clock is real CPU time is
+  **UNVERIFIED** (in the emulator it was not), so this field is not evidence of saturation. R1 needs a trustworthy
+  measure first.
+
+## Acceptance (what "done" means; thresholds are the owner's once a baseline exists)
+
+- **R1, measure.** A console log line per window listing each thread: name, the core it ran on
+  (`svcGetCurrentProcessorNumber`, VERIFIED to exist in the pinned libnx) and its CPU ticks
+  (`svcGetInfo(InfoType_ThreadTickCount)`; INFERRED usable, `InfoType_ThreadTickCount` needs firmware 13.0.0+, the
+  deprecated id covers older ones; check on the console), plus the idle ticks per core. Behind an ini key like
+  `frame_profile`, off by default. **NOT IMPLEMENTED.**
+- **R2, baseline.** One console run of at least 60 s on the neighbourhood screen and one in a lot, with R1 on, recorded
+  in this file. The owner sets the target (per-core use and frame time) from it. No number is invented here.
+- **R3, offload.** Each candidate below moves only after R2, one at a time, with the same measurement before and after
+  on the console. A change that raises CPU use but not the frame rate is reverted.
+- **R4, no self-wait.** Any new thread that calls into the guest runtime is covered by a host test that proves the
+  caller is not the guest thread (like `switch/tests/input_pump_check.c`).
+- **R5, only cores 0 to 2, no spinning.** No mask names core 3; idle threads block or use timed waits.
+- **R6, documented priority.** Each thread above has a stated priority and core policy and the reason; audio stays above
+  the game, helpers stay at or below the render thread, unless a measurement says otherwise.
+
+## Candidates to move off the guest thread (not commitments; each needs R2 first)
+
+| Candidate | Evidence it matters | Blocker |
+|---|---|---|
+| Background program linking | 40.7 ms to link the first program on the render thread (`[s2r-frame] frame 6`, CONSOLE-LOG hw-run-20261206-125022) | Linker contexts do not share objects on the emulator (E4); console unverified |
+| Texture decode and upload | 4.4 to 8.4 ms of uploads for ~1.5 MB in frames 6 to 14 (`[s2r-gl-time]`, CONSOLE-LOG hw-run-20261206-125022) | needs R1 first |
+| First-run file copy and large writes | ~88 s single-threaded copy, then E10 | helper thread for `copy_file`, larger blocks |
+| Shader translation on the device | `s2r_shaderlib.bin` is missing, every shader is translated on the device (E3) | shipping the cache is simpler than threading |
+| Audio mixing placement | mixes on the output's demand with urgent machine access | audio timing wins over throughput |
+
+## Open questions
+
+1. Do threads created on core `-2` migrate between cores 0 to 2, or does each stay on one? (R1)
+2. What fraction of the game thread's time is the machine lock rather than guest code? (`machine wait` fields exist in
+   `[s2r-frame]`; they need the same console baseline.)
+3. Does running the render thread on a core other than the game thread's change the frame time? (A/B with
+   `svcSetThreadCoreMask` through `sched_setaffinity`, after R1.)
