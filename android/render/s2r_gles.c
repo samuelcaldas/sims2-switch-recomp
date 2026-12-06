@@ -1258,6 +1258,9 @@ static struct {
     EGLSurface surface[LINKERS_MAX];
     uint64_t frame_wait_ns;                 /* render thread: this frame's waits for linkers */
     _Atomic uint64_t links, link_ns;
+#if VOID_PLATFORM_IS_SWITCH
+    GLuint probe;                           /* a shader the first linker made: 0 not yet, (GLuint)-1 it could not */
+#endif
 } L = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER };
 static pthread_mutex_t program_store_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -1276,6 +1279,21 @@ static GLuint linker_compile(GLenum type, const char *src)
     return 0;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* switch-mesa may accept a share context without sharing objects: the first linker makes a shader and the
+ * render thread asks whether it can see it (linkers_share_objects). Programs the linkers made would
+ * otherwise name nothing here, and glUseProgram would raise GL_INVALID_VALUE on every draw (E4). */
+static void linker_publish_probe(void)
+{
+    GLuint shader = glCreateShader(GL_VERTEX_SHADER);
+    glFinish();
+    pthread_mutex_lock(&L.lock);
+    L.probe = shader ? shader : (GLuint)-1;
+    pthread_cond_broadcast(&L.done);
+    pthread_mutex_unlock(&L.lock);
+}
+#endif
+
 static void *linker_main(void *arg)
 {
     int i = (int)(intptr_t)arg;
@@ -1285,6 +1303,7 @@ static void *linker_main(void *arg)
 #if VOID_PLATFORM_IS_SWITCH
     if (!eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]))
         LOGGL("linker %d: eglMakeCurrent failed (EGL error 0x%04X): its programs will fail", i, eglGetError());
+    if (i == 0) linker_publish_probe();
 #else
     eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]);
 #endif
@@ -1331,9 +1350,30 @@ static void *linker_main(void *arg)
         pthread_mutex_unlock(&L.lock);
         free(job);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    if (i == 0 && L.probe && L.probe != (GLuint)-1) glDeleteShader(L.probe);
+#endif
     eglMakeCurrent(G.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return NULL;
 }
+
+#if VOID_PLATFORM_IS_SWITCH
+/* True when the render context sees the shader the first linker made (waits up to 5 s for the linker). */
+static int linkers_share_objects(void)
+{
+    struct timespec limit;
+    clock_gettime(CLOCK_MONOTONIC, &limit);
+    limit.tv_sec += 5;
+    pthread_mutex_lock(&L.lock);
+    int timed_out = 0;
+    while (!L.probe && !timed_out) timed_out = pthread_cond_timedwait(&L.done, &L.lock, &limit);
+    GLuint probe = L.probe;
+    pthread_mutex_unlock(&L.lock);
+    return probe && probe != (GLuint)-1 && glIsShader(probe);
+}
+
+static void linkers_stop(void);
+#endif
 
 /* The linkers, made the first time a program misses the cache: 0 when there are none. */
 static int linkers_ready(void)
@@ -1387,6 +1427,14 @@ static int linkers_ready(void)
         ++L.threads;
     }
     if (L.threads) L.state = 1;
+#if VOID_PLATFORM_IS_SWITCH
+    if (L.threads && !linkers_share_objects()) {
+        linkers_stop();
+        L.state = -1;
+        LOGGL("0 background program linkers (the linker context does not share objects with the render context: programs link on the render thread)");
+        return 0;
+    }
+#endif
     LOGGL("%d background program linker%s%s", L.threads, L.threads == 1 ? "" : "s",
         L.threads ? "" : " (shared contexts unavailable: programs link on the render thread)");
     return L.state > 0;
@@ -1401,9 +1449,16 @@ static void linkers_stop(void)
     pthread_mutex_unlock(&L.lock);
     for (int i = 0; i < L.threads; ++i) {
         pthread_join(L.thread[i], NULL);
+#if VOID_PLATFORM_IS_SWITCH
+        if (L.surface[i] != EGL_NO_SURFACE) eglDestroySurface(G.display, L.surface[i]);
+#else
         eglDestroySurface(G.display, L.surface[i]);
+#endif
         eglDestroyContext(G.display, L.context[i]);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    L.probe = 0;
+#endif
     for (link_job *j = L.head, *next; j; j = next) { next = j->next; free(j); }
     L.head = L.tail = NULL;
     L.threads = 0;

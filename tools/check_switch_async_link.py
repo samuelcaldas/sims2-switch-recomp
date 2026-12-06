@@ -12,6 +12,8 @@ CHECKS = (
     ("switch/launcher/apply_settings_libnx.c", r'set_integer\("S2_ASYNC_LINK",\s*config->async_link\)', "launcher must export S2_ASYNC_LINK"),
     ("switch/launcher/ini_parse.c", r"async_link = false", "the default ini must list async_link = false"),
     ("switch/compat/compat_process.c", r'getenv\("S2_ASYNC_LINK"\)', "the property seam must read S2_ASYNC_LINK"),
+    ("android/render/s2r_gles.c", r"glIsShader\(probe\)", "the render thread must check that it sees the linker's probe shader"),
+    ("android/render/s2r_gles.c", r"if \(L\.surface\[i\] != EGL_NO_SURFACE\) eglDestroySurface", "linkers_stop must not destroy the EGL_NO_SURFACE of a surfaceless linker"),
     ("android/render/s2r_gles.c", r'#if VOID_PLATFORM_IS_SWITCH\n\s*/\* switch-mesa.s config is window-only.*?EGL_KHR_surfaceless_context', "Switch linkers must check EGL_KHR_surfaceless_context"),
 )
 
