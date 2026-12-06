@@ -94,15 +94,28 @@ def _describe_guard(guard: GuardLine | None) -> str:
             f"bounced={guard.bounced} bytes={guard.bytes_bounced} refused={guard.refused}")
 
 
+def _seconds_after_guard(report: Path, guard: GuardLine | None) -> float | None:
+    tick = report_tick(report)
+    if tick is None or guard is None:
+        return None
+    return (tick - guard.tick) / TICKS_PER_SECOND
+
+
+def _from_this_boot(report: Path, guard: GuardLine | None) -> bool:
+    """Ticks restart at every boot, so only a report shortly after the last GUARD line can be this run's."""
+    delta = _seconds_after_guard(report, guard)
+    return delta is not None and 0 <= delta <= SAME_BOOT_WINDOW_SECONDS
+
+
 def _describe_report_timing(report: Path, guard: GuardLine | None) -> str:
     tick = report_tick(report)
     if tick is None:
-        return "no tick in the file name"
+        return "no tick in the file name; not used for READING"
     since_boot = f"tick={tick} ({tick / TICKS_PER_SECOND:.1f} s since boot)"
-    if guard is None:
+    delta = _seconds_after_guard(report, guard)
+    if delta is None:
         return since_boot
-    delta = (tick - guard.tick) / TICKS_PER_SECOND
-    if delta < 0 or delta > SAME_BOOT_WINDOW_SECONDS:
+    if not _from_this_boot(report, guard):
         return f"{since_boot}; {delta:+.1f} s vs the last GUARD line: likely another boot, probably not this run"
     return f"{since_boot}; {delta:+.1f} s after the last GUARD line"
 
@@ -116,16 +129,25 @@ def _describe_fatal(reports: list[Path], guard: GuardLine | None) -> list[str]:
 
 
 def _reading(guard: GuardLine | None, reports: list[Path]) -> str:
-    """The row of the verdict table in docs/sot/switch.md ("IPC buffer guard"); the console verdict is the owner's."""
+    """The row of the verdict table in docs/sot/switch.md ("IPC buffer guard"); the console verdict is the owner's.
+
+    Only a report from this boot counts: an old report left on the SD, or a text report without a tick, is ignored."""
     if guard is None:
         return "no guard line: nothing to read"
-    if guard.bounced > 0 and reports:
+    counted = [report for report in reports if _from_this_boot(report, guard)]
+    skipped = len(reports) - len(counted)
+    note = f" [{skipped} collected report{'s' if skipped != 1 else ''} ignored: another boot or no tick]" if skipped else ""
+    return _table_row(guard, bool(counted)) + note
+
+
+def _table_row(guard: GuardLine, fatal: bool) -> str:
+    if guard.bounced > 0 and fatal:
         return "bounced>0 and a fatal report: the guard ran and the abort remains; window I/O is not the (only) trigger"
-    if reports:
+    if fatal:
         return "bounced=0 and a fatal report: died before any window I/O; refuted for this run"
     if guard.bounced > 0:
-        return "bounced>0, no fatal report: supports the cause (confirm the console showed no ams.mitm fatal screen)"
-    return "bounced=0, no fatal report: inconclusive (no window I/O yet)"
+        return "bounced>0, no fatal report of this boot: supports the cause (confirm the console showed no ams.mitm fatal screen)"
+    return "bounced=0, no fatal report of this boot: inconclusive (no window I/O yet)"
 
 
 def _print_guard_summary(lines: list[str], reports: list[Path]) -> None:
