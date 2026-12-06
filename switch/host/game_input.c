@@ -1,19 +1,22 @@
 #include "game_input.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <switch.h>
 
 #include "input.h"
 #include "input_applet.h"
+#include "input_pump.h"
 #include "input_script.h"
 #include "input_session.h"
 #include "input_world.h"
 #include "preferences.h"
 #include "runtime_input_port.h"
 #include "sims2_settings.h"
+#include "startup_libnx.h"
 
-enum { SCRIPT_LINE_CAPACITY = 512, INPUT_MARKER_LIMIT = 8 };
+enum { SCRIPT_LINE_CAPACITY = 512, INPUT_MARKER_LIMIT = 8, INPUT_TICK_MS = 8 };
 struct game_input_state {
     struct launcher_config config;
     struct input_applet applet;
@@ -22,14 +25,18 @@ struct game_input_state {
     struct input_world_context world_context;
     FILE *script_file;
     unsigned logged_events;
-    bool started, script_done, script_failed;
+    bool script_done, script_failed;
 };
 
 static struct game_input_state game_input;
+/* Outside game_input: the game thread may still call switch_game_input_frame while it is torn down. */
+static struct input_pump input_pump;
+static atomic_bool pump_running;
 
 static void emit(const char *line)
 {
     svcOutputDebugString(line, strlen(line));
+    launcher_log_line(line); /* the console has no debug-output reader: the file log is the evidence */
 }
 
 static void emit_input_event(unsigned count)
@@ -100,6 +107,8 @@ static void session_start(const struct launcher_config *config)
     input_session_init(&game_input.session, &port, NULL, &world, &preferences, width, height);
 }
 
+static bool start_pump(const struct launcher_config *config);
+
 bool switch_game_input_start(const struct launcher_config *config)
 {
     if (!config) return false;
@@ -114,8 +123,7 @@ bool switch_game_input_start(const struct launcher_config *config)
             return false;
         }
     }
-    game_input.started = true;
-    return true;
+    return start_pump(config);
 }
 
 static enum input_frame_status next_frame(struct input_frame *frame)
@@ -132,12 +140,13 @@ static void report_new_touch_calls(unsigned before)
     ++game_input.logged_events;
 }
 
-void switch_game_input_frame(void)
+/* One input sample, on the pump thread (never the game thread: see input_pump.h). */
+static void input_tick(void *user)
 {
     struct input_frame frame;
     unsigned before;
     enum input_frame_status status;
-    if (!game_input.started) return;
+    (void)user;
     before = runtime_input_touch_event_count();
     if (next_frame(&frame) != INPUT_FRAME_OK) return;
     game_input.world_context.mode = frame.mode;
@@ -153,8 +162,29 @@ void switch_game_input_frame(void)
     report_new_touch_calls(before);
 }
 
+static bool start_pump(const struct launcher_config *config)
+{
+    struct input_pump_config pump_config = {input_tick, NULL, INPUT_TICK_MS, config->input_script};
+    if (!input_pump_start(&input_pump, &pump_config)) {
+        emit("SIMS2_SWITCH_INPUT error=thread");
+        input_applet_stop(&game_input.applet);
+        return false;
+    }
+    atomic_store(&pump_running, true);
+    emit(config->input_script ? "SIMS2_SWITCH_INPUT thread=started mode=replay" : "SIMS2_SWITCH_INPUT thread=started mode=live");
+    return true;
+}
+
+/* Called by the game thread at every present: it only counts (replay pacing) and never waits. */
+void switch_game_input_frame(void)
+{
+    if (atomic_load(&pump_running)) input_pump_present(&input_pump);
+}
+
 void switch_game_input_stop(void)
 {
+    atomic_store(&pump_running, false);
+    input_pump_stop(&input_pump);
     if (game_input.script_file) fclose(game_input.script_file);
     input_applet_stop(&game_input.applet);
     game_input = (struct game_input_state){0};

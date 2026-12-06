@@ -64,10 +64,9 @@ static void handle_dpad(struct pad_mapper *mapper, uint32_t pressed, uint64_t no
 
 static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t now_ms)
 {
-    bool docked = mapper->mode == INPUT_MODE_DOCKED;
-    if (docked && (pressed & INPUT_BUTTON_A) != 0)
+    if ((pressed & INPUT_BUTTON_A) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y});
-    if (docked && (pressed & INPUT_BUTTON_X) != 0)
+    if ((pressed & INPUT_BUTTON_X) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y, .right = true});
     if ((pressed & INPUT_BUTTON_B) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_BACK});
@@ -139,7 +138,6 @@ static float frame_seconds(struct pad_mapper *mapper, uint64_t now_ms)
 enum input_frame_status pad_mapper_update(struct pad_mapper *mapper, const struct input_frame *frame)
 {
     enum input_frame_status status = input_frame_validate(frame);
-    bool docked = frame->mode == INPUT_MODE_DOCKED;
     uint64_t now_ms;
     float dt, ax, ay;
     if (status != INPUT_FRAME_OK)
@@ -153,10 +151,9 @@ enum input_frame_status pad_mapper_update(struct pad_mapper *mapper, const struc
     mapper->previous_buttons = frame->button_mask;
     ax = pad_normalize_axis(frame->left_stick.x, mapper->deadzone);
     ay = pad_normalize_axis(-frame->left_stick.y, mapper->deadzone);
-    if (docked)
-        move_pointer(mapper, ax, ay, (frame->button_mask & INPUT_BUTTON_STICK_LEFT) != 0, dt);
+    move_pointer(mapper, ax, ay, (frame->button_mask & INPUT_BUTTON_STICK_LEFT) != 0, dt);
     move_camera(mapper, frame, dt);
-    if (docked && anything_moving(frame, ax, ay))
+    if (anything_moving(frame, ax, ay))
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_POINTER_WARP, .x = mapper->x, .y = mapper->y});
     return INPUT_FRAME_OK;
 }
