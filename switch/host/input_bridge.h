@@ -7,14 +7,25 @@
  * scroll/fling/catalog events with an epoch above UINT32_MAX or a non-finite point return false
  * without calling the runtime. UI events (cheats, text, notices, target chooser, settings, help)
  * go to optional bridge_ui callbacks; a NULL callback drops that event.
+ *
+ * Desktop input (input_bridge_desktop.c): the sink for desktop_input, the USB mouse and keyboard.
+ * It repeats what GameActivity.nativeMouseMove(relative), nativeMouseButton, nativeMouseWheel and
+ * nativeKey do in android_main.c: a pointer-intent call before a non-zero relative move, before a
+ * button press with an index 0..7 and before a non-zero wheel; keys outside 1..255 are dropped. A
+ * mouse press first releases a finger gesture that owns the cursor (DesktopInput.pointer calls
+ * TouchLayer.releaseFingerInput when fingerOwnsCursor), through the attached recogniser.
  */
 #ifndef SWITCH_HOST_INPUT_BRIDGE_H
 #define SWITCH_HOST_INPUT_BRIDGE_H
 
+#include "desktop_input.h"
 #include "pad_mapper.h"
 #include "runtime_input_port.h"
 #include "touch_recognizer.h"
 #include "view_fit.h"
+
+#define INPUT_BRIDGE_MAX_VIRTUAL_KEY 255
+#define INPUT_BRIDGE_MAX_MOUSE_BUTTON 7
 
 struct bridge_ui {
     void *user;
@@ -42,5 +53,8 @@ void input_bridge_attach_recognizer(struct input_bridge *bridge, struct touch_re
 
 struct touch_event_sink input_bridge_touch_sink(struct input_bridge *bridge);
 struct pad_sink input_bridge_pad_sink(struct input_bridge *bridge);
+
+/* The sink for desktop_input (input_bridge_desktop.c); `bridge` must outlive it. */
+struct desktop_sink input_bridge_desktop_sink(struct input_bridge *bridge);
 
 #endif

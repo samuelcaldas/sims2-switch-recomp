@@ -10,7 +10,8 @@ import switch_host_check as host  # noqa: E402
 
 FORBIDDEN_IN_PURE = ("libnx.h", "switch.h", "jni.h", "android/")
 PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_environment.c",
-                "platform_posix.c", "hid_snapshot.c", "view_fit.c", "input_bridge.c", "input_pump.c")
+                "platform_posix.c", "hid_snapshot.c", "view_fit.c", "input_bridge.c", "input_pump.c",
+                "input_bridge_desktop.c", "desktop_feed.c", "input_session.c")
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
                  "touch_down.c", "touch_pair.c", "touch_pointer.c", "touch_query.c", "touch_recognizer.c",
                  "touch_scroll.c", "touch_single.c", "touch_timers.c", "touch_up.c", "input_frame.c"]
@@ -29,6 +30,10 @@ def main():
                    ["input_bridge.c", "view_fit.c"])
     host.run_probe("app_layer_scenarios", "app_layer_scenarios_check.c", ["pad_mapper.c"] + TOUCH_SOURCES,
                    ["input_bridge.c", "view_fit.c"], ["switch/app_probe/src/scenarios.c"])
+    host.run_probe("desktop_session", "desktop_session_check.c",
+                   ["desktop_input.c", "pad_mapper.c", "preferences.c", "file_system.c"] + TOUCH_SOURCES,
+                   ["input_session.c", "input_bridge.c", "input_bridge_desktop.c", "desktop_feed.c",
+                    "hid_snapshot.c", "view_fit.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])
     syntax_check_runtime_binding()
     require_build_wiring()
