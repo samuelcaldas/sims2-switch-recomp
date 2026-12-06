@@ -20,8 +20,8 @@ u64 stub_last_find_size;
 u64 stub_last_size;
 
 #define CHUNK SWITCH_CHUNK_BYTES
-_Static_assert(SWITCH_CHUNK_BYTES == (64u << 20), "64 MiB chunks (option b)");
-_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 10u, "console kernel cap 10");
+_Static_assert(SWITCH_CHUNK_BYTES == (128u << 20), "128 MiB chunks (8-object pool)");
+_Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 8u, "8 pool objects; Atmosphere SlabCountKCodeMemory=10 leaves 2 spare");
 #define CHUNK_PAGES (CHUNK / 4096)
 #define GIB 0x40000000ull
 #define FOUR_GIB (4 * GIB)
