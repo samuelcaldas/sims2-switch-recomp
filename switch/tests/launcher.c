@@ -29,11 +29,15 @@ static void parser(void)
     assert(config.profiles[1].pointer_acceleration == 300 && config.input_script);
     assert(report.invalid == 1 && report.unknown == 1 && report.clamped == 2 && report.duplicates == 1);
     const char *debug_all = "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n"
-        "audio = false\n";
+        "audio = false\nasync_link = true\n";
     launcher_config_defaults(&config);
     assert(config.audio);
     assert(ini_parse(&config, &report, debug_all, strlen(debug_all)) == INI_OK && report.duplicates == 0);
-    assert(report.unknown == 0 && !config.audio);
+    assert(report.unknown == 0 && !config.audio && config.async_link);
+    launcher_config_defaults(&config);
+    assert(!config.async_link);      /* E4: background program linkers are opt-in on Switch */
+    const char *bad_link = "[debug]\nasync_link = maybe\n";
+    assert(ini_parse(&config, &report, bad_link, strlen(bad_link)) == INI_OK && report.invalid == 1 && !config.async_link);
     /* Android launcher parity: UI FSR 1, adaptive UI and minimal graphics per mode, every field of both modes
      * at once without an ID collision (the seen-set is 64 bits wide). */
     const char *parity = "[handheld]\nrender_width = 1280\nrender_height = 720\nrender_scale = 75\nui_scale = 150\n"

@@ -1258,6 +1258,9 @@ static struct {
     EGLSurface surface[LINKERS_MAX];
     uint64_t frame_wait_ns;                 /* render thread: this frame's waits for linkers */
     _Atomic uint64_t links, link_ns;
+#if VOID_PLATFORM_IS_SWITCH
+    GLuint probe;                           /* a shader the first linker made: 0 not yet, (GLuint)-1 it could not */
+#endif
 } L = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER };
 static pthread_mutex_t program_store_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -1276,13 +1279,39 @@ static GLuint linker_compile(GLenum type, const char *src)
     return 0;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* The emulator's contexts accept a share context without sharing objects (job 20261206-114221-35c9f2:
+ * glUseProgram of a linker's program raised GL_INVALID_VALUE on all 192 draws). The first linker makes a shader
+ * with a known source and the render thread reads that source back (linkers_share_objects). Comparing the id
+ * alone is not enough: unshared namespaces both start at 1, so glIsShader(1) is true on either side. */
+static const char linker_probe_source[] = "// s2r linker probe";
+
+static void linker_publish_probe(void)
+{
+    const char *text = linker_probe_source;
+    GLuint shader = glCreateShader(GL_VERTEX_SHADER);
+    if (shader) glShaderSource(shader, 1, &text, NULL);
+    glFinish();
+    pthread_mutex_lock(&L.lock);
+    L.probe = shader ? shader : (GLuint)-1;
+    pthread_cond_broadcast(&L.done);
+    pthread_mutex_unlock(&L.lock);
+}
+#endif
+
 static void *linker_main(void *arg)
 {
     int i = (int)(intptr_t)arg;
     char name[16];
     snprintf(name, sizeof name, "s2-link%d", i);
     pthread_setname_np(pthread_self(), name);
+#if VOID_PLATFORM_IS_SWITCH
+    if (!eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]))
+        LOGGL("linker %d: eglMakeCurrent failed (EGL error 0x%04X): its programs will fail", i, eglGetError());
+    if (i == 0) linker_publish_probe();
+#else
     eglMakeCurrent(G.display, L.surface[i], L.surface[i], L.context[i]);
+#endif
     for (;;) {
         pthread_mutex_lock(&L.lock);
         while (!L.head && !L.stop) pthread_cond_wait(&L.wake, &L.lock);
@@ -1326,9 +1355,33 @@ static void *linker_main(void *arg)
         pthread_mutex_unlock(&L.lock);
         free(job);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    if (i == 0 && L.probe && L.probe != (GLuint)-1) glDeleteShader(L.probe);
+#endif
     eglMakeCurrent(G.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return NULL;
 }
+
+#if VOID_PLATFORM_IS_SWITCH
+/* True when the render context reads back the source of the shader the first linker made (waits up to 5 s). */
+static int linkers_share_objects(void)
+{
+    struct timespec limit;
+    clock_gettime(CLOCK_MONOTONIC, &limit);
+    limit.tv_sec += 5;
+    pthread_mutex_lock(&L.lock);
+    int timed_out = 0;
+    while (!L.probe && !timed_out) timed_out = pthread_cond_timedwait(&L.done, &L.lock, &limit);
+    GLuint probe = L.probe;
+    pthread_mutex_unlock(&L.lock);
+    char seen[sizeof linker_probe_source] = "";
+    if (probe && probe != (GLuint)-1) glGetShaderSource(probe, sizeof seen, NULL, seen);
+    glGetError();                           /* an unshared name raised GL_INVALID_VALUE here: not a draw error */
+    return !strcmp(seen, linker_probe_source);
+}
+
+static void linkers_stop(void);
+#endif
 
 /* The linkers, made the first time a program misses the cache: 0 when there are none. */
 static int linkers_ready(void)
@@ -1347,14 +1400,31 @@ static int linkers_ready(void)
     long cpus = sysconf(_SC_NPROCESSORS_ONLN);
     int want = cpus >= 8 ? 3 : cpus >= 4 ? 2 : 1;
     const EGLint ctx[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, G.gles_minor, EGL_NONE };
+#if VOID_PLATFORM_IS_SWITCH
+    /* switch-mesa's config is window-only (no pbuffer): the linkers use surfaceless contexts. */
+    const char *egl_extensions = eglQueryString(G.display, EGL_EXTENSIONS);
+    if (!egl_extensions || !strstr(egl_extensions, "EGL_KHR_surfaceless_context")) {
+        LOGGL("background program linkers need EGL_KHR_surfaceless_context, which this EGL lacks: programs link on the render thread");
+        return 0;
+    }
+#else
     const EGLint pb[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
+#endif
     for (int i = 0; i < want && i < LINKERS_MAX; ++i) {
         EGLContext c = eglCreateContext(G.display, G.config, G.context, ctx);
+#if VOID_PLATFORM_IS_SWITCH
+        EGLSurface s = EGL_NO_SURFACE;
+        if (c == EGL_NO_CONTEXT) {
+            LOGGL("linker context %d failed (EGL error 0x%04X)", i, eglGetError());
+            break;
+        }
+#else
         EGLSurface s = c != EGL_NO_CONTEXT ? eglCreatePbufferSurface(G.display, G.config, pb) : EGL_NO_SURFACE;
         if (c == EGL_NO_CONTEXT || s == EGL_NO_SURFACE) {
             if (c != EGL_NO_CONTEXT) eglDestroyContext(G.display, c);
             break;
         }
+#endif
         L.context[i] = c;
         L.surface[i] = s;
         if (pthread_create(&L.thread[i], NULL, linker_main, (void *)(intptr_t)i)) {
@@ -1365,6 +1435,14 @@ static int linkers_ready(void)
         ++L.threads;
     }
     if (L.threads) L.state = 1;
+#if VOID_PLATFORM_IS_SWITCH
+    if (L.threads && !linkers_share_objects()) {
+        linkers_stop();
+        L.state = -1;
+        LOGGL("0 background program linkers (the linker context does not share objects with the render context: programs link on the render thread)");
+        return 0;
+    }
+#endif
     LOGGL("%d background program linker%s%s", L.threads, L.threads == 1 ? "" : "s",
         L.threads ? "" : " (shared contexts unavailable: programs link on the render thread)");
     return L.state > 0;
@@ -1379,9 +1457,16 @@ static void linkers_stop(void)
     pthread_mutex_unlock(&L.lock);
     for (int i = 0; i < L.threads; ++i) {
         pthread_join(L.thread[i], NULL);
+#if VOID_PLATFORM_IS_SWITCH
+        if (L.surface[i] != EGL_NO_SURFACE) eglDestroySurface(G.display, L.surface[i]);
+#else
         eglDestroySurface(G.display, L.surface[i]);
+#endif
         eglDestroyContext(G.display, L.context[i]);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    L.probe = 0;
+#endif
     for (link_job *j = L.head, *next; j; j = next) { next = j->next; free(j); }
     L.head = L.tail = NULL;
     L.threads = 0;

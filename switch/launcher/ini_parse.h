@@ -18,6 +18,7 @@ struct launcher_config {
     struct mode_profile profiles[INPUT_MODE_COUNT];
     bool log, input_script, tone, cm_probe, frame_stats;
     bool audio; /* [debug] audio = false: null sink only, audout never opened */
+    bool async_link; /* [debug] async_link = true: background GL program linkers (surfaceless contexts), off by default */
 };
 
 struct ini_diagnostics {
