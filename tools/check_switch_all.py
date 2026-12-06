@@ -28,6 +28,16 @@ DOCKER_CHECKS = frozenset({
     "check_switch_gles_compile.py", "check_switch_nro.py", "check_switch_swkbd_compile.py",
     "check_docker_config.py", "check_android_verify.py", "check_audio_compose.py",
 })
+# Checks that build into or read the shared build/switch tree (runtime/gen objects, the M3 link, the NRO).
+# They run one at a time: in the parallel pool, check_switch_m3_sweep's compile-only rebuild prunes and
+# rewrites build/switch/runtime/obj while check_switch_m3_link links it (undefined references), and the
+# M3 link replaces build/switch/m3/sims2_m3.nro while check_switch_nro_icon reads it (no ASET section).
+SHARED_BUILD_CHECKS = frozenset({
+    "check_switch_m2_generated.py", "check_switch_m2_link.py", "check_switch_m3_generated.py",
+    "check_switch_m3_link.py", "check_switch_m3_sweep.py", "check_switch_m3_zip.py",
+    "check_switch_nro_icon.py", "check_switch_object_staleness.py", "check_switch_real_game_input.py",
+    "check_switch_build_id.py", "check_hw_kit_ready.py",
+})
 GUARDS_SCRIPT = "check_platform_guards.py"
 BASE_BRANCH = "main"
 NO_BASE_NOTE = "identity checks NOT run; not verified (no git merge-base with main)"
@@ -58,6 +68,7 @@ class Check:
     needs_docker: bool = False
     arguments: tuple = ()
     note: str = ""
+    shared_build: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,11 +92,12 @@ def merge_base():
 
 def make_check(path, base):
     needs_docker = path.name in DOCKER_CHECKS
+    shared = path.name in SHARED_BUILD_CHECKS
     if path.name != GUARDS_SCRIPT:
-        return Check(path, needs_docker)
+        return Check(path, needs_docker, shared_build=shared)
     if base:
-        return Check(path, needs_docker, ("--base", base))
-    return Check(path, needs_docker, note=NO_BASE_NOTE)
+        return Check(path, needs_docker, ("--base", base), shared_build=shared)
+    return Check(path, needs_docker, note=NO_BASE_NOTE, shared_build=shared)
 
 
 def discover_checks(base=None):
@@ -133,14 +145,18 @@ def filter_checks(checks, group=None):
 
 
 def run_checks(checks, docker_reason=None):
-    """Run each check (non-Docker checks in parallel); Docker ones SKIPPED when `docker_reason` is set."""
+    """Run each check: independent non-Docker checks in parallel, shared-build checks one at a time,
+    Docker ones last (SKIPPED when `docker_reason` is set)."""
     from concurrent.futures import ThreadPoolExecutor
-    fast = [c for c in checks if not c.needs_docker]
+    fast = [c for c in checks if not c.needs_docker and not c.shared_build]
+    serial = [c for c in checks if not c.needs_docker and c.shared_build]
     slow = [c for c in checks if c.needs_docker]
     by_name = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for check, res in zip(fast, pool.map(run_check, fast)):
             by_name[check.path.name] = res
+    for check in serial:
+        by_name[check.path.name] = run_check(check)
     for check in slow:
         if docker_reason:
             by_name[check.path.name] = Result(check.path.name, SKIPPED, "needs Docker: " + docker_reason)
