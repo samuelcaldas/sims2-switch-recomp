@@ -26,6 +26,7 @@
 #define LINE_CAPACITY 96
 
 int void_game_main(const char *game, const char *data, const char *images, int selftest);
+void void_fs_handle_stats(uint32_t *live, uint32_t *peak);
 
 /* Debug output: svcOutputDebugString plus launcher file_log when open. */
 static void emit_debug_line(const char *line)
@@ -90,6 +91,10 @@ static void heartbeat_with_backing(const char *line)
         emit_debug_line(text);
     guest_mem_switch_stats(&stats);
     snprintf(text, sizeof text, "SIMS2_SWITCH_BACKING live=%zu peak=%zu", stats.live_chunks, stats.peak_chunks);
+    emit_debug_line(text);
+    uint32_t fs_live = 0, fs_peak = 0;
+    void_fs_handle_stats(&fs_live, &fs_peak);
+    snprintf(text, sizeof text, "SIMS2_SWITCH_FS open=%u peak=%u", fs_live, fs_peak);
     emit_debug_line(text);
 }
 

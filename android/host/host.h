@@ -389,6 +389,7 @@ uint32_t void_cwd_get(char *out, uint32_t cap);
 int void_cwd_set(const char *windows_path);
 uint32_t void_errno_to_win32(int e);
 int void_file_host_fd(uint32_t handle);
+void void_fs_handle_stats(uint32_t *live, uint32_t *peak);
 
 /* -------------------------------------------------------------- time */
 uint64_t void_now_100ns(void);       /* FILETIME epoch */

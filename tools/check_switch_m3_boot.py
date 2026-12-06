@@ -32,7 +32,8 @@ def build_and_run():
 
 def check_main_markers():
     text = MAIN.read_text()
-    for needle in ("SIMS2_SWITCH_GAME_THREAD", "SIMS2_SWITCH_BACKING", "guest_mem_switch_stats", "heartbeat_run"):
+    for needle in ("SIMS2_SWITCH_GAME_THREAD", "SIMS2_SWITCH_BACKING", "SIMS2_SWITCH_FS",
+                   "guest_mem_switch_stats", "void_fs_handle_stats", "heartbeat_run"):
         if needle not in text:
             sys.exit("main.c lacks %s" % needle)
     # The console takes libnx's default NWindow (framebufferCreate) and its binder; the GLES renderer then
