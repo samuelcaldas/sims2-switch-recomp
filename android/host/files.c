@@ -15,6 +15,7 @@
 #include "sims2_extender.h"
 #if VOID_PLATFORM_IS_SWITCH
 #include "switch_hooks.h"
+#include "open_failures.h"
 #endif
 #include <dirent.h>
 #include <errno.h>
@@ -1188,11 +1189,29 @@ void void_files_std_init(void)
 #define FILE_FLAG_BACKUP_SEMANTICS_ 0x02000000u
 
 static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_t disposition, uint32_t flags);
+#if VOID_PLATFORM_IS_SWITCH
+/* Console diagnostics (open_failures.h): names the path a game keeps failing to open. The zeroed table is the
+ * initial state of open_failures_init. */
+static struct open_failures open_failure_table;
+static pthread_mutex_t open_failure_lock = PTHREAD_MUTEX_INITIALIZER;
+static void note_open_failure(const char *path, uint32_t access, uint32_t disposition)
+{
+    char line[OPEN_FAILURES_LINE_BYTES];
+    pthread_mutex_lock(&open_failure_lock);
+    size_t length = open_failures_note(&open_failure_table, path, access, disposition, void_get_last_error(),
+                                       line, sizeof line);
+    pthread_mutex_unlock(&open_failure_lock);
+    if (length) void_log("%s", line);
+}
+#endif
 static uint32_t create_file(const char *path, uint32_t access, uint32_t disposition, uint32_t flags)
 {
     files_flush_all();
     VSTAT_BEGIN(start);
     uint32_t h = create_file_uncounted(path, access, disposition, flags);
+#if VOID_PLATFORM_IS_SWITCH
+    if (h == WIN_INVALID_HANDLE) note_open_failure(path, access, disposition);
+#endif
     if (h != WIN_INVALID_HANDLE && s2_extender_download_name(0))
         s2_extender_note_package_open(path);
     VSTAT_END(start, VS_OPEN, 0);
