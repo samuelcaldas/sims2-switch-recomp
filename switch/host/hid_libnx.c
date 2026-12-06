@@ -11,32 +11,58 @@ static PadState pad_state;
 static bool hid_ready;
 static bool desktop_ready;
 
-/* The pure modules spell libnx values as plain numbers; fail the build if the pinned libnx differs. */
-_Static_assert(HID_MOUSE_ATTRIBUTE_CONNECTED == HidMouseAttribute_IsConnected, "mouse connected bit");
-_Static_assert(DESKTOP_MOUSE_LEFT == HidMouseButton_Left && DESKTOP_MOUSE_RIGHT == HidMouseButton_Right
-               && DESKTOP_MOUSE_MIDDLE == HidMouseButton_Middle, "mouse button bits");
-_Static_assert(DESKTOP_MODIFIER_CONTROL == HidKeyboardModifier_Control && DESKTOP_MODIFIER_SHIFT == HidKeyboardModifier_Shift
-               && DESKTOP_MODIFIER_LEFT_ALT == HidKeyboardModifier_LeftAlt
-               && DESKTOP_MODIFIER_RIGHT_ALT == HidKeyboardModifier_RightAlt, "keyboard modifier bits");
-_Static_assert(DESKTOP_USAGE_A == HidKeyboardKey_A && DESKTOP_USAGE_Z == HidKeyboardKey_Z
-               && DESKTOP_USAGE_D1 == HidKeyboardKey_D1 && DESKTOP_USAGE_D9 == HidKeyboardKey_D9
-               && DESKTOP_USAGE_D0 == HidKeyboardKey_D0 && DESKTOP_USAGE_F1 == HidKeyboardKey_F1
-               && DESKTOP_USAGE_F12 == HidKeyboardKey_F12, "key ranges");
-_Static_assert(DESKTOP_USAGE_LEFT_CONTROL == HidKeyboardKey_LeftControl && DESKTOP_USAGE_LEFT_SHIFT == HidKeyboardKey_LeftShift
-               && DESKTOP_USAGE_LEFT_ALT == HidKeyboardKey_LeftAlt && DESKTOP_USAGE_RIGHT_CONTROL == HidKeyboardKey_RightControl
-               && DESKTOP_USAGE_RIGHT_SHIFT == HidKeyboardKey_RightShift && DESKTOP_USAGE_RIGHT_ALT == HidKeyboardKey_RightAlt,
-               "modifier key usages");
-/* The numbers desktop_input.c uses for the other mapped keys. */
-_Static_assert(HidKeyboardKey_Return == 40 && HidKeyboardKey_Escape == 41 && HidKeyboardKey_Backspace == 42
-               && HidKeyboardKey_Tab == 43 && HidKeyboardKey_Space == 44 && HidKeyboardKey_Minus == 45
-               && HidKeyboardKey_Plus == 46 && HidKeyboardKey_OpenBracket == 47 && HidKeyboardKey_CloseBracket == 48
-               && HidKeyboardKey_Pipe == 49 && HidKeyboardKey_Semicolon == 51 && HidKeyboardKey_Quote == 52
-               && HidKeyboardKey_Backquote == 53 && HidKeyboardKey_Comma == 54 && HidKeyboardKey_Period == 55
-               && HidKeyboardKey_Slash == 56, "punctuation key usages");
-_Static_assert(HidKeyboardKey_Insert == 73 && HidKeyboardKey_Home == 74 && HidKeyboardKey_PageUp == 75
-               && HidKeyboardKey_Delete == 76 && HidKeyboardKey_End == 77 && HidKeyboardKey_PageDown == 78
-               && HidKeyboardKey_RightArrow == 79 && HidKeyboardKey_LeftArrow == 80 && HidKeyboardKey_DownArrow == 81
-               && HidKeyboardKey_UpArrow == 82 && HidKeyboardKey_NumPadEnter == 88, "navigation key usages");
+/* The pure modules spell libnx values as plain numbers; fail the build if the pinned libnx differs.
+ * The cast keeps -Wenum-compare quiet: the two sides are different enums on purpose. */
+#define SAME_AS_LIBNX(pure, libnx) _Static_assert((long)(pure) == (long)(libnx), #pure " must equal " #libnx)
+SAME_AS_LIBNX(HID_MOUSE_ATTRIBUTE_CONNECTED, HidMouseAttribute_IsConnected);
+SAME_AS_LIBNX(DESKTOP_MOUSE_LEFT, HidMouseButton_Left);
+SAME_AS_LIBNX(DESKTOP_MOUSE_RIGHT, HidMouseButton_Right);
+SAME_AS_LIBNX(DESKTOP_MOUSE_MIDDLE, HidMouseButton_Middle);
+SAME_AS_LIBNX(DESKTOP_MODIFIER_CONTROL, HidKeyboardModifier_Control);
+SAME_AS_LIBNX(DESKTOP_MODIFIER_SHIFT, HidKeyboardModifier_Shift);
+SAME_AS_LIBNX(DESKTOP_MODIFIER_LEFT_ALT, HidKeyboardModifier_LeftAlt);
+SAME_AS_LIBNX(DESKTOP_MODIFIER_RIGHT_ALT, HidKeyboardModifier_RightAlt);
+SAME_AS_LIBNX(DESKTOP_USAGE_A, HidKeyboardKey_A);
+SAME_AS_LIBNX(DESKTOP_USAGE_Z, HidKeyboardKey_Z);
+SAME_AS_LIBNX(DESKTOP_USAGE_D1, HidKeyboardKey_D1);
+SAME_AS_LIBNX(DESKTOP_USAGE_D9, HidKeyboardKey_D9);
+SAME_AS_LIBNX(DESKTOP_USAGE_D0, HidKeyboardKey_D0);
+SAME_AS_LIBNX(DESKTOP_USAGE_F1, HidKeyboardKey_F1);
+SAME_AS_LIBNX(DESKTOP_USAGE_F12, HidKeyboardKey_F12);
+SAME_AS_LIBNX(DESKTOP_USAGE_LEFT_CONTROL, HidKeyboardKey_LeftControl);
+SAME_AS_LIBNX(DESKTOP_USAGE_LEFT_SHIFT, HidKeyboardKey_LeftShift);
+SAME_AS_LIBNX(DESKTOP_USAGE_LEFT_ALT, HidKeyboardKey_LeftAlt);
+SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_CONTROL, HidKeyboardKey_RightControl);
+SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_SHIFT, HidKeyboardKey_RightShift);
+SAME_AS_LIBNX(DESKTOP_USAGE_RIGHT_ALT, HidKeyboardKey_RightAlt);
+/* The literal usage numbers in desktop_input.c's key table. */
+SAME_AS_LIBNX(40, HidKeyboardKey_Return);
+SAME_AS_LIBNX(41, HidKeyboardKey_Escape);
+SAME_AS_LIBNX(42, HidKeyboardKey_Backspace);
+SAME_AS_LIBNX(43, HidKeyboardKey_Tab);
+SAME_AS_LIBNX(44, HidKeyboardKey_Space);
+SAME_AS_LIBNX(45, HidKeyboardKey_Minus);
+SAME_AS_LIBNX(46, HidKeyboardKey_Plus);
+SAME_AS_LIBNX(47, HidKeyboardKey_OpenBracket);
+SAME_AS_LIBNX(48, HidKeyboardKey_CloseBracket);
+SAME_AS_LIBNX(49, HidKeyboardKey_Pipe);
+SAME_AS_LIBNX(51, HidKeyboardKey_Semicolon);
+SAME_AS_LIBNX(52, HidKeyboardKey_Quote);
+SAME_AS_LIBNX(53, HidKeyboardKey_Backquote);
+SAME_AS_LIBNX(54, HidKeyboardKey_Comma);
+SAME_AS_LIBNX(55, HidKeyboardKey_Period);
+SAME_AS_LIBNX(56, HidKeyboardKey_Slash);
+SAME_AS_LIBNX(73, HidKeyboardKey_Insert);
+SAME_AS_LIBNX(74, HidKeyboardKey_Home);
+SAME_AS_LIBNX(75, HidKeyboardKey_PageUp);
+SAME_AS_LIBNX(76, HidKeyboardKey_Delete);
+SAME_AS_LIBNX(77, HidKeyboardKey_End);
+SAME_AS_LIBNX(78, HidKeyboardKey_PageDown);
+SAME_AS_LIBNX(79, HidKeyboardKey_RightArrow);
+SAME_AS_LIBNX(80, HidKeyboardKey_LeftArrow);
+SAME_AS_LIBNX(81, HidKeyboardKey_DownArrow);
+SAME_AS_LIBNX(82, HidKeyboardKey_UpArrow);
+SAME_AS_LIBNX(88, HidKeyboardKey_NumPadEnter);
 _Static_assert(sizeof(((HidKeyboardState *)0)->keys) == sizeof(((struct hid_raw_keyboard *)0)->keys), "key set size");
 
 static void ensure_hid(void)
