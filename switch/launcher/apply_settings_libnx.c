@@ -87,5 +87,6 @@ void launcher_apply_initial_settings(const struct launcher_config *config)
     set_integer("PORT_OPTION_MINIMAL_GRAPHICS", profile->minimal_graphics);
     set_integer("S2_AUDIO_OUTPUT", config->audio);
     set_integer("S2_ASYNC_LINK", config->async_link);
+    set_integer("S2_FRAME_PROFILE", config->frame_profile);
     set_integer("S2_LANGUAGE", (int)language_id(config->language));
 }

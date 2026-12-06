@@ -805,12 +805,52 @@ static void gl_image_destroy(s2r_device *d, s2r_image *img)
     img->backend = NULL;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* E5: with [debug] frame_profile (S2_FRAME_PROFILE=1) every frame over 100 ms logs how much wall time went
+ * into this backend's texture uploads, draws and present, and how much of the frame was elsewhere (the game,
+ * its machine, waits). Wall time, because the emulator's thread CPU time can exceed the frame. [s2r-gl-time] */
+static struct { int on; uint64_t upload_ns, draw_ns, last_ns; uint32_t uploads, draws, lines; double upload_kib; } PROFILE = { -1 };
+
+static uint64_t profile_now(void)
+{
+    if (PROFILE.on < 0) {
+        const char *requested = getenv("S2_FRAME_PROFILE");
+        PROFILE.on = requested && !strcmp(requested, "1");
+    }
+    return PROFILE.on ? s2r_now_ns() : 0;
+}
+
+static void profile_add(uint64_t *total, uint64_t start)
+{
+    if (start) *total += s2r_now_ns() - start;
+}
+
+static void profile_frame(double present_ms)
+{
+    uint64_t now = profile_now();
+    uint64_t elapsed = PROFILE.last_ns ? now - PROFILE.last_ns : 0;
+    if (now && elapsed > 100000000ull && PROFILE.lines++ < 200) {
+        double inside = (double)(PROFILE.upload_ns + PROFILE.draw_ns) / 1e6 + present_ms;
+        LOGGL("[s2r-gl-time] frame %.1f ms: uploads %.1f ms (%u calls, %.0f KiB), draws %.1f ms (%u), previous present %.1f ms; "
+            "elsewhere (game, machine, waits) %.1f ms", (double)elapsed / 1e6, (double)PROFILE.upload_ns / 1e6, PROFILE.uploads,
+            PROFILE.upload_kib, (double)PROFILE.draw_ns / 1e6, PROFILE.draws, present_ms, (double)elapsed / 1e6 - inside);
+    }
+    PROFILE.upload_ns = PROFILE.draw_ns = 0;
+    PROFILE.uploads = PROFILE.draws = 0;
+    PROFILE.upload_kib = 0;
+    PROFILE.last_ns = now;
+}
+#endif
+
 static void gl_image_upload(s2r_device *d, s2r_image *img, uint32_t face, uint32_t level, uint32_t x, uint32_t y,
     uint32_t w, uint32_t h, uint32_t depth, const void *data, uint32_t pitch, uint32_t slice)
 {
     (void)d; (void)slice;
     gl_tex *t = (gl_tex *)img->backend;
     if (!t || !t->name) return;
+#if VOID_PLATFORM_IS_SWITCH
+    uint64_t profile_start = profile_now();
+#endif
     own_thread();
     bind_scratch(t);
     GLenum target = t->target == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : t->target;
@@ -826,6 +866,11 @@ static void gl_image_upload(s2r_device *d, s2r_image *img, uint32_t face, uint32
         else glTexSubImage2D(target, (GLint)level, (GLint)x, (GLint)y, (GLsizei)w, (GLsizei)h, t->format, t->type, data);
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    profile_add(&PROFILE.upload_ns, profile_start);
+    PROFILE.uploads += profile_start != 0;
+    PROFILE.upload_kib += profile_start ? (double)h * (pitch ? pitch : w * s2r_gpu_texel_bytes(img->gpu)) / 1024.0 : 0;
+#endif
     GLenum e = glGetError();
     if (e) {
         static int logged;
@@ -2018,7 +2063,21 @@ static void gpusync_follow(void)
     gpusync_draws = 0;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+static void gl_draw_body(s2r_device *d, const s2r_draw *draw);
+
 static void gl_draw(s2r_device *d, const s2r_draw *draw)
+{
+    uint64_t start = profile_now();
+    gl_draw_body(d, draw);
+    profile_add(&PROFILE.draw_ns, start);
+    PROFILE.draws += start != 0;
+}
+
+static void gl_draw_body(s2r_device *d, const s2r_draw *draw)
+#else
+static void gl_draw(s2r_device *d, const s2r_draw *draw)
+#endif
 {
     own_thread();
     bind_targets(d);
@@ -2393,6 +2452,9 @@ static void gl_present(s2r_device *d)
 #endif
 {
     own_thread();
+#if VOID_PLATFORM_IS_SWITCH
+    profile_frame(d->present_ms);
+#endif
     if (gpusync) {
         snprintf(gpusync_what, sizeof gpusync_what, "frame %u: the work before the present", d->frame);
         gpusync_wait();

@@ -67,6 +67,11 @@ static void long_frame_log(s2r_device *d, uint64_t now, uint64_t game_cpu_ns, ui
         const char *data = void_data_dir(), *profile = data ? strrchr(data, '/') : NULL;
         profile = profile ? profile + 1 : data;
         enabled = profile && !strncmp(profile, "userdata-qa-", 12) && profile[12];
+#if VOID_PLATFORM_IS_SWITCH
+        /* The Switch data folder is always "userdata": [debug] frame_profile = true (S2_FRAME_PROFILE=1) stands in. */
+        const char *requested = getenv("S2_FRAME_PROFILE");
+        enabled = enabled || (requested && !strcmp(requested, "1"));
+#endif
     }
     if (!enabled) return;
     uint64_t cpu = thread_cpu_ns();
