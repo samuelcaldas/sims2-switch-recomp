@@ -60,6 +60,9 @@ CFLAGS  += $(M3_INCLUDES)
 LDFLAGS += -Wl,-Map=$(OUTPUT_DIR)/$(TARGET).map
 # switch/runtime/switch_fatal.c reports a libnx fatalThrow on the log channel before the real one runs.
 LDFLAGS += -Wl,--wrap=fatalThrow
+# switch/runtime/switch_ipc_guard_libnx.c keeps guest-window (code memory) addresses out of IPC buffers: file data
+# is bounced, any other request naming the window is refused before it reaches a server (fs_mitm in ams.mitm).
+LDFLAGS += -Wl,--wrap=fsFileRead -Wl,--wrap=fsFileWrite -Wl,--wrap=svcSendSyncRequest
 endif
 ifeq ($(FULL_LINK),1)
 # Nothing references the generated code yet, so section GC would discard it and hide unresolved

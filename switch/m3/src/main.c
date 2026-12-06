@@ -11,6 +11,7 @@
 #include "../../platform/guest_mem_switch.h"
 #include "../../platform/svc_port_libnx.h"
 #include "../../runtime/switch_build_id.h"
+#include "../../runtime/switch_ipc_guard_libnx.h"
 #include "../../runtime/switch_milestone.h"
 #include "../../runtime/switch_trace.h"
 #include "../../runtime/switch_zip_env.h"
@@ -24,6 +25,7 @@
 #define GAME_THREAD_PRIORITY 0x2C
 #define GAME_THREAD_CORE (-2)
 #define LINE_CAPACITY 96
+#define GUARD_LINE_CAPACITY 192
 
 int void_game_main(const char *game, const char *data, const char *images, int selftest);
 void void_fs_handle_stats(uint32_t *live, uint32_t *peak);
@@ -96,6 +98,9 @@ static void heartbeat_with_backing(const char *line)
     void_fs_handle_stats(&fs_live, &fs_peak);
     snprintf(text, sizeof text, "SIMS2_SWITCH_FS open=%u peak=%u", fs_live, fs_peak);
     emit_debug_line(text);
+    char guard[GUARD_LINE_CAPACITY];
+    if (switch_ipc_guard_format(guard, sizeof guard) > 0)
+        emit_debug_line(guard);
 }
 
 static void run_heartbeat(void)
