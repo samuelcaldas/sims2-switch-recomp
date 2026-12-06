@@ -517,7 +517,27 @@ typedef struct file_t {
 static file_t *dirty_files;           /* handles holding buffered writes (machine held) */
 static file_t *live_files;            /* machine held; identities follow renamed paths */
 static int file_handles_ready;        /* published by the first guest file open */
+static uint32_t fs_live_handles;
+static uint32_t fs_peak_handles;
 static pthread_mutex_t zip_copy_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void fs_fd_opened(void)
+{
+    uint32_t n = __atomic_add_fetch(&fs_live_handles, 1u, __ATOMIC_RELAXED);
+    uint32_t peak = __atomic_load_n(&fs_peak_handles, __ATOMIC_RELAXED);
+    while (n > peak && !__atomic_compare_exchange_n(&fs_peak_handles, &peak, n, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+}
+
+static void fs_fd_closed(void)
+{
+    __atomic_sub_fetch(&fs_live_handles, 1u, __ATOMIC_RELAXED);
+}
+
+void void_fs_handle_stats(uint32_t *live, uint32_t *peak)
+{
+    if (live) *live = __atomic_load_n(&fs_live_handles, __ATOMIC_RELAXED);
+    if (peak) *peak = __atomic_load_n(&fs_peak_handles, __ATOMIC_RELAXED);
+}
 
 /* All save state is protected by the guest machine, including the lifecycle query.
  * Package renames are intermediate publications. The game's successful whole-Save
@@ -955,7 +975,7 @@ static void file_destroy(void_object *o)
     file_unlist(f);
     free(f->wbuf);
     f->wbuf = NULL;
-    if (f->fd >= 0 && !f->std_stream) { VSTAT_BEGIN(start); close(f->fd); VSTAT_END(start, VS_CLOSE, 0); }
+    if (f->fd >= 0 && !f->std_stream) { VSTAT_BEGIN(start); close(f->fd); fs_fd_closed(); VSTAT_END(start, VS_CLOSE, 0); }
     if (f->writable && f->host_path) dircache_writer(f->host_path, -1);
     if (f->delete_on_close && f->host_path && (neighborhood_scratch(f->host_path) || neighborhood_mutation(f->host_path, NULL)) && !unlink(f->host_path)) {
         dircache_removed(f->host_path);
@@ -969,6 +989,7 @@ static uint32_t file_handle(int fd, char *host_path, int std_stream)
     void_object *o = void_object_new(VOID_OBJ_FILE, sizeof(file_t));
     file_t *f = (file_t *)o->data;
     f->fd = fd;
+    if (fd >= 0 && !std_stream) fs_fd_opened();
     f->std_stream = std_stream;
     f->host_path = host_path;
     if (f->host_path) {
@@ -1090,6 +1111,7 @@ static int file_open_now(file_t *f, uint32_t h)
             return -1;
         }
         f->fd = fd;
+        fs_fd_opened();
         f->lazy = 0;
         if ((flags & O_ACCMODE) != O_RDONLY) {
             f->writable = 1;
@@ -1843,6 +1865,7 @@ static uint32_t move_file(const char *from, const char *to, int replace)
                     goto done;
                 }
                 f->fd = fd;
+                fs_fd_opened();
                 f->lazy = 0;
                 if ((f->lazy_flags & O_ACCMODE) != O_RDONLY) {
                     f->writable = 1;
@@ -2254,7 +2277,7 @@ typedef struct { int fd; uint64_t size; uint32_t protect; uint64_t written_key; 
 static void mapping_destroy(void_object *o)
 {
     mapping_t *m = (mapping_t *)o->data;
-    if (m->fd >= 0) close(m->fd);
+    if (m->fd >= 0) { close(m->fd); fs_fd_closed(); }
     if (m->written_key) void_readcache_changed_key(m->written_key);
 }
 
@@ -2315,6 +2338,7 @@ WINAPI_EXPORT(K32, CreateFileMappingA, 6)
     void_object *o = void_object_new(VOID_OBJ_MAPPING, sizeof(mapping_t));
     mapping_t *m = (mapping_t *)o->data;
     m->fd = fd;
+    if (fd >= 0) fs_fd_opened();
     m->size = size;
     m->protect = protect;
     m->written_key = written_key;
@@ -2388,7 +2412,7 @@ WINAPI_EXPORT(K32, MapViewOfFile, 5)
         ? void_md_vm_map_file(m->fd, offset, (uint32_t)size, writable, shared, __FILE__, __LINE__, g_cur_func)
         : void_vm_map_file(m->fd, offset, (uint32_t)size, writable, shared);
     if (view) {
-        if (va) { view->address = va; view->next = neighborhood_views; neighborhood_views = view; }
+        if (va) { view->address = va; view->next = neighborhood_views; neighborhood_views = view; fs_fd_opened(); }
         else { close(view->fd); free(view); }
     }
 #if VOID_PLATFORM_IS_SWITCH
@@ -2417,6 +2441,7 @@ WINAPI_EXPORT(K32, UnmapViewOfFile, 1)
                 "%s", "(unmapped shared writable view)");
         }
         close(view->fd);
+        fs_fd_closed();
         free(view);
         break;
     }
