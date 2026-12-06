@@ -244,10 +244,11 @@ failed receive makes the request vanish, and a pending cancel flag turns the nex
   CMIF command id); `tick` is `armGetSystemTick()` (19.2 MHz).
 - Emulator proxy (EMULATOR-ONLY): the `SendSyncRequest() = InvalidCurrentMemory` lines of the Ryujinx log must drop
   to 0 for the same run that logged 506 018 of them.
-- Console round (the verdict is the owner's): (1) move the old `atmosphere/fatal_errors/*` and `atmosphere/logs/*` aside so
-  an old report cannot pass for a new one; (2) launch the kit NRO as before (title replacement, R held); (3) afterwards
-  collect `sims2-log.txt` and the new report with `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`. Read the
-  last `SIMS2_SWITCH_IPC_GUARD` line and whether ams.mitm still died:
+- Console round (the verdict is the owner's): (1) move the old `atmosphere/fatal_errors/*` (and `atmosphere/fatal_reports/*`)
+  aside so an old report cannot pass for a new one; (2) launch the kit NRO as before (title replacement, R held);
+  (3) afterwards run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>`: it copies the logs and any Atmosphere fatal
+  report and prints `GUARD:` (last `SIMS2_SWITCH_IPC_GUARD` line of `sims2-log.txt`), `FATAL:` (each report with its
+  mtime and tick) and `READING:` (the row of this table that applies; it is a reading, not a console verdict):
 
   | last `bounced` | ams.mitm fatal | meaning |
   |---|---|---|
@@ -257,8 +258,10 @@ failed receive makes the request vanish, and a pending cancel flag turns the nex
   | 0 | none | inconclusive: no window I/O happened yet |
 
   `refused>0` means another service still named the window: record `first_cmd`. The fatal report file name
-  `report_<hex>.bin` is the system tick at the abort (same 19.2 MHz counter as `tick`): `(report tick - last logged
-  tick) / 19200000` is the number of seconds between our last guard line and the abort.
+  `report_<hex>.bin` is the system tick at the abort (VERIFIED-SRC: `ams_environment.os.horizon.cpp` sets
+  `report_identifier = armGetSystemTick()` on the userland abort path, the same 19.2 MHz counter as `tick`), so
+  `FATAL:` prints the seconds between our last guard line and the abort. Ticks restart at every boot: a report that is
+  older than the last guard line (or more than 10 minutes later) is flagged as another boot, probably not this run.
 - Timeline check (INFERRED, event order, not timestamps): in the emulator baseline the first window failure comes
   right after `SIMS2_SWITCH_HEARTBEAT 2` and 655 of them precede the line where the console log of run `005609`
   ends (`0 background program linkers`), so the console had already done window I/O before it died.

@@ -76,6 +76,68 @@ class CollectHwLogsTest(unittest.TestCase):
             self.assertIn("SIMS2_CM_PROBE_MAP count=10 op=svcCreateCodeMemory result=0xce01", proc.stdout)
             self.assertIn("SIMS2_CM_PROBE_PARTIAL op=svcControlCodeMemory size=0xf000 result=0xce01", proc.stdout)
 
+    def _run(self, sd: Path, out_dir: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--sd", str(sd), "--out", str(out_dir)],
+            capture_output=True, text=True,
+        )
+
+    def _fake_sd(self, tmp_path: Path, log_text: str, report_names: tuple[str, ...] = ()) -> Path:
+        sd = tmp_path / "sd"
+        sims2 = sd / "switch" / "sims2"
+        sims2.mkdir(parents=True)
+        (sims2 / "sims2-log.txt").write_text(log_text, encoding="utf-8")
+        reports = sd / "atmosphere" / "fatal_errors"
+        reports.mkdir(parents=True)
+        for name in report_names:
+            (reports / name).write_bytes(b"AFE2")
+        return sd
+
+    def test_reports_the_last_guard_line_and_dates_the_fatal_report_against_it(self) -> None:
+        guard = (
+            "SIMS2_SWITCH_IPC_GUARD tick=1000 bounced=1 bytes=10 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+            "SIMS2_SWITCH_IPC_GUARD tick=19200000 bounced=7 bytes=70 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            sd = self._fake_sd(Path(tmp), guard, ("report_00000000036ee800.bin",))
+            proc = self._run(sd, out_dir)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue((out_dir / "atmosphere" / "fatal_errors" / "report_00000000036ee800.bin").is_file())
+            self.assertIn("GUARD:   tick=19200000 (1.0 s since boot) bounced=7 bytes=70 refused=0", proc.stdout)
+            self.assertIn("FATAL:   report_00000000036ee800.bin", proc.stdout)
+            self.assertIn("(3.0 s since boot)", proc.stdout)
+            self.assertIn("+2.0 s after the last GUARD line", proc.stdout)
+            self.assertIn("READING: bounced>0 and a fatal report", proc.stdout)
+
+    def test_reading_without_a_fatal_report_supports_the_cause_only_when_bounced(self) -> None:
+        bounced = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=3 bytes=30 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        idle = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=0 bytes=0 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            first = self._run(self._fake_sd(Path(tmp) / "a", bounced), Path(tmp) / "out-a")
+            second = self._run(self._fake_sd(Path(tmp) / "b", idle), Path(tmp) / "out-b")
+            self.assertIn("FATAL:   (none collected)", first.stdout)
+            self.assertIn("READING: bounced>0, no fatal report: supports the cause", first.stdout)
+            self.assertIn("READING: bounced=0, no fatal report: inconclusive", second.stdout)
+
+    def test_reading_with_a_fatal_report_and_no_window_io_refutes_it_for_that_run(self) -> None:
+        idle = "SIMS2_SWITCH_IPC_GUARD tick=5 bounced=0 bytes=0 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self._run(self._fake_sd(Path(tmp), idle, ("report_0000000000000010.bin",)), Path(tmp) / "out")
+            self.assertIn("READING: bounced=0 and a fatal report: died before any window I/O", proc.stdout)
+
+    def test_a_report_older_than_the_last_guard_line_is_flagged_as_another_boot(self) -> None:
+        late = "SIMS2_SWITCH_IPC_GUARD tick=1920000000 bounced=2 bytes=20 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self._run(self._fake_sd(Path(tmp), late, ("report_0000000000000010.bin",)), Path(tmp) / "out")
+            self.assertIn("likely another boot", proc.stdout)
+
+    def test_a_log_without_a_guard_line_says_so(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self._run(self._fake_sd(Path(tmp), "SIMS2_SWITCH_BUILD sha=abc dirty=0 built=x kind=m3\n"), Path(tmp) / "out")
+            self.assertIn("GUARD:   (none: build without the guard, or [debug] log = false)", proc.stdout)
+            self.assertIn("READING: no guard line: nothing to read", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

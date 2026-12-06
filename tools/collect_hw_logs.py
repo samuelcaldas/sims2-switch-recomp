@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import shutil
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG_NAMES = ("sims2-log.txt", "sims2-log.prev.txt", "sims2.log", "sims2-status.txt")
+# Atmosphere writes AFE2 reports (fatal_errors/report_<tick>.bin) and text reports (fatal_reports/*.log) to the SD.
+FATAL_REPORT_GLOBS = (("fatal_errors", "report_*.bin"), ("fatal_reports", "*.log"))
+GUARD_MARKER = "SIMS2_SWITCH_IPC_GUARD"
+GUARD_PATTERN = re.compile(r"SIMS2_SWITCH_IPC_GUARD tick=(\d+) bounced=(\d+) bytes=(\d+) refused=(\d+)")
+REPORT_TICK_PATTERN = re.compile(r"report_([0-9a-fA-F]{16})\.bin$")
+TICKS_PER_SECOND = 19_200_000  # armGetSystemTick(); the AFE2 report_identifier is the same counter
+SAME_BOOT_WINDOW_SECONDS = 600
 
 
 def sha256_file(path: Path) -> str:
@@ -39,6 +48,92 @@ def _copy_logs(sims2_dir: Path, out_dir: Path) -> int:
     if nro.is_file():
         (out_dir / "nro.sha256").write_text(f"{sha256_file(nro)}  sims2_m3.nro\n", encoding="utf-8")
     return copied
+
+
+@dataclass(frozen=True)
+class GuardLine:
+    tick: int
+    bounced: int
+    bytes_bounced: int
+    refused: int
+
+    def seconds_since_boot(self) -> float:
+        return self.tick / TICKS_PER_SECOND
+
+
+def last_guard_line(lines: list[str]) -> GuardLine | None:
+    """The last SIMS2_SWITCH_IPC_GUARD line of one run, in file order (ticks restart at every boot)."""
+    for line in reversed(lines):
+        match = GUARD_PATTERN.search(line)
+        if match:
+            tick, bounced, bytes_bounced, refused = (int(value) for value in match.groups())
+            return GuardLine(tick, bounced, bytes_bounced, refused)
+    return None
+
+
+def report_tick(report: Path) -> int | None:
+    match = REPORT_TICK_PATTERN.search(report.name)
+    return int(match.group(1), 16) if match else None
+
+
+def _copy_fatal_reports(sd_root: Path, out_dir: Path) -> list[Path]:
+    copied: list[Path] = []
+    for folder, pattern in FATAL_REPORT_GLOBS:
+        for source in sorted((sd_root / "atmosphere" / folder).glob(pattern)):
+            target = out_dir / "atmosphere" / folder / source.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied.append(target)
+    return copied
+
+
+def _describe_guard(guard: GuardLine | None) -> str:
+    if guard is None:
+        return "(none: build without the guard, or [debug] log = false)"
+    return (f"tick={guard.tick} ({guard.seconds_since_boot():.1f} s since boot) "
+            f"bounced={guard.bounced} bytes={guard.bytes_bounced} refused={guard.refused}")
+
+
+def _describe_report_timing(report: Path, guard: GuardLine | None) -> str:
+    tick = report_tick(report)
+    if tick is None:
+        return "no tick in the file name"
+    since_boot = f"tick={tick} ({tick / TICKS_PER_SECOND:.1f} s since boot)"
+    if guard is None:
+        return since_boot
+    delta = (tick - guard.tick) / TICKS_PER_SECOND
+    if delta < 0 or delta > SAME_BOOT_WINDOW_SECONDS:
+        return f"{since_boot}; {delta:+.1f} s vs the last GUARD line: likely another boot, probably not this run"
+    return f"{since_boot}; {delta:+.1f} s after the last GUARD line"
+
+
+def _describe_fatal(reports: list[Path], guard: GuardLine | None) -> list[str]:
+    if not reports:
+        return ["FATAL:   (none collected)"]
+    stamp = lambda report: datetime.fromtimestamp(report.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+    return [f"FATAL:   {report.name} | mtime {stamp(report)} | {_describe_report_timing(report, guard)}"
+            for report in reports]
+
+
+def _reading(guard: GuardLine | None, reports: list[Path]) -> str:
+    """The row of the verdict table in docs/sot/switch.md ("IPC buffer guard"); the console verdict is the owner's."""
+    if guard is None:
+        return "no guard line: nothing to read"
+    if guard.bounced > 0 and reports:
+        return "bounced>0 and a fatal report: the guard ran and the abort remains; window I/O is not the (only) trigger"
+    if reports:
+        return "bounced=0 and a fatal report: died before any window I/O; refuted for this run"
+    if guard.bounced > 0:
+        return "bounced>0, no fatal report: supports the cause (confirm the console showed no ams.mitm fatal screen)"
+    return "bounced=0, no fatal report: inconclusive (no window I/O yet)"
+
+
+def _print_guard_summary(lines: list[str], reports: list[Path]) -> None:
+    guard = last_guard_line(lines)
+    print(f"GUARD:   {_describe_guard(guard)}")
+    for line in _describe_fatal(reports, guard):
+        print(line)
+    print(f"READING: {_reading(guard, reports)}")
 
 
 def _read_log_lines(out_dir: Path) -> list[str]:
@@ -72,8 +167,12 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = args.out or (ROOT / "tmp" / "switch-hw-logs" / f"hw-run-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
     out_dir.mkdir(parents=True, exist_ok=True)
     copied = _copy_logs(sims2_dir, out_dir)
-    print(f"OK: collected {copied} log(s) into {out_dir}")
+    reports = _copy_fatal_reports(args.sd, out_dir)
+    print(f"OK: collected {copied} log(s) and {len(reports)} fatal report(s) into {out_dir}")
     _print_summary(_read_log_lines(out_dir))
+    current_run = out_dir / "sims2-log.txt"
+    current_lines = current_run.read_text(encoding="utf-8", errors="replace").splitlines() if current_run.is_file() else []
+    _print_guard_summary(current_lines, reports)
     return 0
 
 
