@@ -72,7 +72,7 @@ static void service(uint64_t now)
         audio_stall_released(&watchdog);
     /* audout holding its buffer stops SND's clock silently: give the guest the null sink instead. */
     if (device.queued && audio_stall_expired(&watchdog, now))
-        fallback(MAKERESULT(Module_Libnx, LibnxError_TimedOut));
+        fallback(MAKERESULT(Module_Libnx, LibnxError_Timeout));
     if (!source()->queued || device.queued || !audio_null_ready(&null_sink, now))
         return;
     audio_mix(&mixer, device.samples, OUTPUT_FRAMES);
