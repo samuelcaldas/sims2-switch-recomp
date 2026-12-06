@@ -109,6 +109,36 @@ def check_unprepared_worktree_abort(directory):
     assert aggregate.unprepared_worktree_reason(ready) is None
 
 
+SCRIPT_EXCLUSIVE = (
+    "import os, sys, time\n"
+    "lock = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shared.lock')\n"
+    "try:\n"
+    "    fd = os.open(lock, os.O_CREAT | os.O_EXCL)\n"
+    "except FileExistsError:\n"
+    "    print('shared build tree used concurrently'); sys.exit(1)\n"
+    "time.sleep(0.4)\n"
+    "os.close(fd); os.remove(lock)\n"
+    "print('exclusive ok')\n"
+)
+
+
+def check_shared_build_serial():
+    """Checks that write or read build/switch must not run in the parallel pool (m3_link vs m3_sweep race)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        checks = []
+        for index in range(4):
+            path = directory / ("shared_%d.py" % index)
+            path.write_text(SCRIPT_EXCLUSIVE)
+            checks.append(aggregate.Check(path, shared_build=True))
+        results = aggregate.run_checks(checks)
+        assert all(result.status == aggregate.PASS for result in results), results
+    names = {check.path.name: check for check in aggregate.discover_checks()}
+    for name in ("check_switch_m3_link.py", "check_switch_m3_sweep.py", "check_switch_m2_link.py",
+                 "check_switch_nro_icon.py", "check_switch_object_staleness.py"):
+        assert names[name].shared_build, name
+
+
 def main():
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
@@ -120,6 +150,7 @@ def main():
         check_unprepared_worktree_abort(directory)
     check_guards_with_base()
     check_discovery()
+    check_shared_build_serial()
     print("switch aggregate self-test OK")
 
 
