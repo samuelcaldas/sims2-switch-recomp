@@ -9,3 +9,7 @@
 - [0006 Switch audio facts](0006-switch-audio-facts.md) · host mixer and EMULATOR-ONLY audout probe.
 - [0007 Switch link headroom](0007-switch-link-headroom.md) · `.text` size report and regression guard; the 128 MiB distance is informational, the true limit is unknown.
 - [0008 Switch real-game input and audio integration](0008-switch-real-game-input-audio.md) · M3 game-thread input, audio call counters, and emulator-only gate.
+- [0008 Switch emulator debug](0008-switch-emulator-debug.md) · host tooling for emulator debugging (accepted for host tooling). Note: two ADR files carry the number 0008 (this one and the real-game input one above); keep both names, they are cited by path.
+- [0009 Android verification environment](0009-android-verification-env.md) · Android verification environment on Linux (host-runnable subset verified; full NDK Docker build pending).
+- [0010 Switch emulator audio](0010-switch-emulator-audio.md) · verifiable audio capture in the headless Ryujinx emulator (Option 1 verified with non-zero PCM capture), EMULATOR-ONLY.
+- [0011 Switch: use every application core and thread, efficiently](0011-switch-use-all-cores.md) · standing owner requirement; thread inventory and rules in `docs/sot/switch-cpu-cores.md`.

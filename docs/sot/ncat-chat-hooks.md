@@ -10,6 +10,9 @@ Run `tools/ncat_chat.sh serve [PORT] [HOST]` as a foreground supervised service 
 second `serve` supervisor from running for the same port. The supervisor never terminates an existing
 independent server; stop that server explicitly before switching to `serve`. The room has no history,
 so messages sent while it is down are not recoverable. Inbox listeners reconnect after a restart.
+`tools/ncat_chat.sh wait` also reconnects: when its connection had been up (it had received at least one line) and the room
+then closes or resets, it retries for up to `NCAT_CHAT_WAIT_RETRY_SECONDS` (default 120 s) before exiting 1; a room that was
+never reachable still exits 1 at once. Messages sent during the drop are lost (`tools/check_switch_ncat_chat.py`, 17 tests).
 
 `tools/ncat_chat_inbox.sh start|stop|status|drain|hook|register <session-name>` (tests: `python3 tools/check_ncat_inbox.py`, 6 host tests
 against a real local `ncat` room on an ephemeral port).

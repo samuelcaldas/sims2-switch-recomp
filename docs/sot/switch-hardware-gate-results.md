@@ -18,6 +18,8 @@ Fill in after running `docs/sot/switch-hardware-gate.md` on real hardware:
 
 ## Console Run
 
+> Superseded by later runs: see [switch-hw-run-20261205.md](switch-hw-run-20261205.md) and [switch-hw-run-20261206.md](switch-hw-run-20261206.md) (the latter reached the neighbourhood selection screen). The record below is the first run, kept as history.
+
 - **Source:** logs supplied by the owner, who confirmed they came from the physical console (`tmp/switch-hw-logs/hw-run-20261204-222734/`, git-ignored: `sims2.log`, `sims2-log.txt`, `sims2-log.prev.txt`).
 - **Result:** `FAIL` (never reached first present). Model, firmware, Atmosphere, launch mode and NRO build were NOT reported; the NRO predates the runtime marker sink (`sims2-log.txt` holds only `SIMS2_SWITCH_INI`).
 - **Observed:** launcher, zip mount (7648 files), registry and 15 packs ran; then `mprotect commit A0000000+0120F000 failed: Not enough space` and `cannot claim A0000000+0120F000 for ...Sims2EP9.exe`, so the EXE image could not be mapped. Open: why the log shows `screen 2780x1264`.
