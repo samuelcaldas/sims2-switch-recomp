@@ -14,10 +14,10 @@ def main() -> int:
     text = FILES.read_text(encoding="utf-8")
     body = re.search(r"static int sync_move_directory\(.*?\n}\n", text, re.S)
     assert body, "sync_move_directory not found"
-    assert re.search(r"#define VOID_DIRECTORY_FSYNC \(!VOID_PLATFORM_IS_SWITCH\)", text), "missing VOID_DIRECTORY_FSYNC policy"
-    guard = re.search(r"if \(!VOID_DIRECTORY_FSYNC\) return 0;", body.group(0))
-    assert guard, "sync_move_directory must return 0 when the platform cannot open directories"
-    assert body.group(0).index("if (!VOID_DIRECTORY_FSYNC)") < body.group(0).index("open("), "the guard must come before open()"
+    text_body = body.group(0)
+    switch_block = re.search(r"#if VOID_PLATFORM_IS_SWITCH\n.*?return 0;\n#endif\n", text_body, re.S)
+    assert switch_block, "sync_move_directory must return 0 under #if VOID_PLATFORM_IS_SWITCH"
+    assert text_body.index("#if VOID_PLATFORM_IS_SWITCH") < text_body.index("open("), "the guard must come before open()"
     print("OK: directory fsync skipped on Switch")
     return 0
 
