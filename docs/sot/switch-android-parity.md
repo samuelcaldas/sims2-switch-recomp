@@ -93,5 +93,10 @@ does (brief: `tmp/agent-prompts/codex-loading-stall.md`).
   so the present blit is not empty. Without the fallback, the screen was black and FRAME_STATS never fired.
 - **EA intro:** the stalled screen is the EA GAMES logo (owner, 2026-12-05). The game reaches the intro
   video, not the loading screen.
+- **"Stretched" image is not a geometry bug** (emulator job 20261205-221613-da5a05, docked 1920x1080). The game
+  creates two devices. The first requests an 800x600 backbuffer and presents at `(240,0,1440,1080)`, a correct
+  4:3 pillarbox from `s2r_fit`. The second requests 0x0 and gets the full 1920x1080. The pillarboxed frame
+  comes from the first device: the EA intro's streak frame, not a scaled-up UI texture. FRAME_STATS reports
+  w=1920 h=1080 with the same hash at frames 30, 120 and 600, so the intro does not advance (see Audio).
 - **Memory:** console code memory is capped at 10 live objects (Atmosphère `SlabCountKCodeMemory=10`), so
   the pool is 8 x 128 MiB.
