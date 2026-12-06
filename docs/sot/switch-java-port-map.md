@@ -232,7 +232,7 @@ correction.
 | P21..P27 | A left click, X right click, B back, Y key `P` (0x50), Plus settings, Minus help; fire on press only, no repeat (`:50-60`) | `handle_pressed` | TESTED |
 | P28 | clicks use the current pointer position | same | TESTED |
 | P29..P31 | D-pad up/left scroll +1, down/right -1, 150 ms debounce (`:70`) | `emit_scroll` | TESTED (149 ignored, 150 allowed, backwards time clamped) |
-| P32..P34 | handheld: no left-stick pointer, no A/X clicks (touch is the pointer); B, camera, D-pad still work | `pad_mapper_update` | TESTED; DEVIATION (owner input model) |
+| P32..P34 | handheld: the left stick moves the pointer and A/X click, exactly as docked (touch is a second pointer, as the gamepad pointer and touch coexist on Android); B, camera, D-pad as before | `pad_mapper_update` | TESTED; owner decision 2026-12-06 reverses the earlier handheld deviation (Joy-Con and Pro Controller must work in handheld) |
 | P35 | mode change resets acceleration | same | TESTED |
 | P36, P37 | `pad_mapper_release` forgets held buttons; invalid frames ignored | same | TESTED |
 | X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L1/R1 always turn the camera |
