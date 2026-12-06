@@ -28,6 +28,8 @@
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
 - [Owner-only pending items (Switch)](sot/owner-pending.md)
 - [Emulator error to-do list](sot/emulator-errors-todo.md): every error seen in the emulator log with severity, status and next step.
+- [Console runs 2026-12-06](sot/switch-hw-run-20261206.md): the IPC-guard NRO on the console, E10 confirmed, neighbourhood screen reached, input failure and its cause.
+- [Switch CPU cores and threads](sot/switch-cpu-cores.md): the requirement to use every core and thread of the console efficiently, thread inventory, rules, candidate work ([ADR 0011](adr/0011-switch-use-all-cores.md)).
 
 ## Switch Agent / Owner Quickstart
 
