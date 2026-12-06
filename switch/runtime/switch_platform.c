@@ -54,6 +54,11 @@ void void_android_frame_presented(void)
     switch_frame_stats_presented();
 }
 
+void void_android_frame_present_failed(uint32_t frame)
+{
+    switch_milestone_present_fail(frame);
+}
+
 /* s2r_renderer_failed calls this, then _exit(1): the STOP line must come first. */
 void void_android_renderer_failed(const char *reason, int device_lost, int recorded)
 {
