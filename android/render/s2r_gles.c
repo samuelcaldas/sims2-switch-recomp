@@ -1280,12 +1280,17 @@ static GLuint linker_compile(GLenum type, const char *src)
 }
 
 #if VOID_PLATFORM_IS_SWITCH
-/* switch-mesa may accept a share context without sharing objects: the first linker makes a shader and the
- * render thread asks whether it can see it (linkers_share_objects). Programs the linkers made would
- * otherwise name nothing here, and glUseProgram would raise GL_INVALID_VALUE on every draw (E4). */
+/* The emulator's contexts accept a share context without sharing objects (job 20261206-114221-35c9f2:
+ * glUseProgram of a linker's program raised GL_INVALID_VALUE on all 192 draws). The first linker makes a shader
+ * with a known source and the render thread reads that source back (linkers_share_objects). Comparing the id
+ * alone is not enough: unshared namespaces both start at 1, so glIsShader(1) is true on either side. */
+static const char linker_probe_source[] = "// s2r linker probe";
+
 static void linker_publish_probe(void)
 {
+    const char *text = linker_probe_source;
     GLuint shader = glCreateShader(GL_VERTEX_SHADER);
+    if (shader) glShaderSource(shader, 1, &text, NULL);
     glFinish();
     pthread_mutex_lock(&L.lock);
     L.probe = shader ? shader : (GLuint)-1;
@@ -1358,7 +1363,7 @@ static void *linker_main(void *arg)
 }
 
 #if VOID_PLATFORM_IS_SWITCH
-/* True when the render context sees the shader the first linker made (waits up to 5 s for the linker). */
+/* True when the render context reads back the source of the shader the first linker made (waits up to 5 s). */
 static int linkers_share_objects(void)
 {
     struct timespec limit;
@@ -1369,7 +1374,10 @@ static int linkers_share_objects(void)
     while (!L.probe && !timed_out) timed_out = pthread_cond_timedwait(&L.done, &L.lock, &limit);
     GLuint probe = L.probe;
     pthread_mutex_unlock(&L.lock);
-    return probe && probe != (GLuint)-1 && glIsShader(probe);
+    char seen[sizeof linker_probe_source] = "";
+    if (probe && probe != (GLuint)-1) glGetShaderSource(probe, sizeof seen, NULL, seen);
+    glGetError();                           /* an unshared name raised GL_INVALID_VALUE here: not a draw error */
+    return !strcmp(seen, linker_probe_source);
 }
 
 static void linkers_stop(void);

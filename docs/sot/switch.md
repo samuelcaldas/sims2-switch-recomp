@@ -111,6 +111,13 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   hash over RGBA bytes. `w` and `h` describe the window, not the sample. The default is false;
   a GL readback failure is reported as `error=gl`. If EGL reports zero surface dimensions, the
   GLES presenter falls back to the Switch window seam dimensions before drawing and capture.
+  Opt-in `[debug] async_link = true` (default false; the launcher exports `S2_ASYNC_LINK=1`, which the compat
+  `__system_property_get` turns into `debug.s2.asynclink` unset) lets the renderer link GL programs on up to
+  three background threads. Switch-mesa's EGL config has no pbuffer, so those contexts are surfaceless
+  (`EGL_KHR_surfaceless_context`), and the first linker makes a probe shader whose source text the render thread must read back
+  (an id match is not enough: unshared namespaces collide) before any job is queued; otherwise the linkers are stopped and programs link on the
+  render thread (one log line says why). Emulator-only evidence; the console effect is UNVERIFIED and the
+  option stays off while the ams.mitm abort is being isolated.
   This diagnostic is not evidence of a menu
   or of console behavior until an actual run is recorded.
   - M3 bring-up iterations (EMULATOR-ONLY, ADR 0004 "M3 bring-up iterations"):
