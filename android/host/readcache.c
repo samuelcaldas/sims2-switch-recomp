@@ -75,9 +75,16 @@ typedef struct {
     uint8_t *data;
 } rc_slot;
 
+#if VOID_PLATFORM_IS_SWITCH || defined(VOID_READCACHE_NO_FD_DUP)
+#define RC_REOPEN_PATH 1
+#endif
+
 typedef struct {                                 /* a file with dirty blocks */
     uint64_t key;                                /* 0 free */
     int fd;                                      /* a duplicate of a writer's descriptor */
+#ifdef RC_REOPEN_PATH
+    int borrowed;                                /* fd is the writer's own: never closed here (see ensure_entry) */
+#endif
     off_t size;                                  /* its size with the dirty bytes */
     off_t disk;                                  /* its size on disk (only write-back changes it) */
     char *path;
@@ -282,6 +289,9 @@ static void writeback(uint64_t key)
         if (!s->loaded) unindex(list[i]);        /* holds nothing else */
     }
     if (e->path) dircache_changed(e->path);
+#ifdef RC_REOPEN_PATH
+    if (!e->borrowed)
+#endif
     close(e->fd);
     free(e->path);
     memset(e, 0, sizeof *e);
@@ -336,17 +346,34 @@ static rc_file *ensure_entry(uint64_t key, int fd, const char *path)
         if (!dirty_files[i].key) e = &dirty_files[i];
     if (!e) { writeback_all(); e = &dirty_files[0]; }
     struct stat st;
-#if VOID_PLATFORM_IS_SWITCH || defined(VOID_READCACHE_NO_FD_DUP)
+#ifdef RC_REOPEN_PATH
     int copy = writeback_descriptor(path);
+    int borrowed = copy < 0;
+    if (borrowed) {
+        /* Horizon refuses a second write open of a file the game holds (the cache then stayed off and every
+         * WriteFile went to the SD card as a ~4 KB write). The writer's own descriptor serves instead: the
+         * game closes a handle only after void_readcache_flush_key (file_destroy), which ends the entry. */
+        static int reported;
+        if (!reported++) void_log("[files] block cache: %s is written through its writer's descriptor (reopening it failed: %s)",
+            path ? path : "?", strerror(errno));
+        copy = fd;
+    }
 #else
     int copy = fcntl(fd, F_DUPFD_CLOEXEC, 0);
 #endif
     if (copy < 0 || fstat(copy, &st)) {
+#ifdef RC_REOPEN_PATH
+        if (copy >= 0 && !borrowed) close(copy);
+#else
         if (copy >= 0) close(copy);
+#endif
         return NULL;
     }
     e->key = key;
     e->fd = copy;
+#ifdef RC_REOPEN_PATH
+    e->borrowed = borrowed;
+#endif
     e->size = e->disk = st.st_size;
     e->path = path ? strdup(path) : NULL;
     if (!flusher_started) {

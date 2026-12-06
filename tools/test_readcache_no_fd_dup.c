@@ -47,9 +47,35 @@ static void occupy_descriptor(int number)
     close(readonly);
 }
 
+/* E10: on the console the cache stayed off: its write-back descriptor is a second open of the path, and
+ * Horizon refuses a second write open of a file the game already holds (here: mode 0444 after the open),
+ * so every WriteFile of the game's copy phase went to the SD card as a ~4 KB write of ~1 ms. The writer's
+ * own descriptor must serve then; the game flushes the key before it closes the handle. */
+static void reopen_refused(const char *path)
+{
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0);
+    assert(chmod(path, 0444) == 0);
+    uint64_t key = void_readcache_key(path);
+    const char text[] = "copied by the game, 4 KB at a time";
+    assert(void_readcache_pwrite(fd, key, path, text, sizeof text, 0) == sizeof text);
+    assert(void_readcache_pwrite(fd, key, path, text, sizeof text, sizeof text) == sizeof text);
+    void_readcache_flush_key(key);                /* file_destroy: flush, then close */
+    close(fd);
+    char back[2 * sizeof text] = {0};
+    int check = open(path, O_RDONLY);
+    assert(check >= 0 && pread(check, back, sizeof back, 0) == (ssize_t)sizeof back);
+    close(check);
+    assert(!memcmp(back, text, sizeof text) && !memcmp(back + sizeof text, text, sizeof text));
+    assert(failed_write_backs == 0);
+    chmod(path, 0600);
+    unlink(path);
+    puts("PASS: write-back through the writer's descriptor when a second open is refused");
+}
+
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 3);
     const char *path = argv[1];
     occupy_descriptor(LIBNX_EOPNOTSUPP);
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
@@ -71,5 +97,6 @@ int main(int argc, char **argv)
     assert(fstat(LIBNX_EOPNOTSUPP, &other) == 0);   /* nobody else's descriptor was closed */
     unlink(path);
     puts("PASS: write-back without F_DUPFD");
+    reopen_refused(argv[2]);
     return 0;
 }
