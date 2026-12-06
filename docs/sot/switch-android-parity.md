@@ -1,0 +1,97 @@
+# Switch parity with Android: resolution, scaling, filters and audio
+
+The Switch port reuses the Android host (`android/host`, `android/render`). This page maps each display
+and audio option Android supports to how the Switch feeds it, and records what is still missing. Every
+Switch result here is EMULATOR-ONLY or UNVERIFIED unless a console run says otherwise.
+
+## Resolution and widescreen
+
+Android does not stretch a 4:3 image. The game runs at the phone's own aspect ratio, because The Sims 2
+accepts arbitrary resolutions:
+
+- `s2_game_resolution` (`android/host/sims2_settings.c`) takes the physical screen size from
+  `void_android_screen_size`. It keeps the aspect ratio and enforces a minimum of 800x600.
+- The interface is magnified by `ui_scale` (100..300%) through the game's own layout transform, without a
+  D3D Reset. The factor is bounded so the UI fits an 800x600 floor (800x360 with adaptive UI).
+- Letterbox or pillarbox bars appear only when the presented image has a different aspect. `s2r_fit`
+  (`android/render/s2r_present.c`) centres it. An example is the EA intro's fixed 800x600 device shown in
+  1280x720.
+
+On Switch, the screen is the active profile's `render_width` x `render_height`:
+
+| | Handheld default | Docked default | INI range |
+|---|---|---|---|
+| Screen | 1280x720 | 1920x1080 | 320x240..1280x720 handheld, ..1920x1080 docked |
+
+How the size reaches the game:
+
+1. The launcher exports the size as `S2_SCREEN_WIDTH`/`S2_SCREEN_HEIGHT` (`switch/launcher/apply_settings_libnx.c`).
+2. `switch_screen_size_from_env` parses it (`switch/runtime/switch_screen_size.c`). If the values are
+   absent or malformed, it falls back to 1280x720. It clamps to 320x240..1920x1080.
+3. `void_android_screen_size` returns that size.
+4. `void_android_window_acquire` resizes the default nwindow with `nwindowSetDimensions` before EGL
+   allocates buffers.
+5. EGL reports 0x0 for the nwindow, so `gl_present` falls back to the same size (`android/render/s2r_gles.c`).
+
+The size is read once, at startup: a dock change mid-run keeps the starting size, and VI scales it to the
+output. Before this, the host kept the Android phone default of 2780x1264 (hw-run-20261205-172437).
+
+## Render scale and filters
+
+| Android option | Source | Switch INI key (per mode) | Environment |
+|---|---|---|---|
+| Render scale 25..200% (Android launcher: 33..100%) | `render_scale` | `render_scale` | `S2_RENDER_SCALE` |
+| UI scale 100..300% | `ui_scale` | `ui_scale` | `S2_UI_SCALE` |
+| Frame-rate limit 0/15..240 | `fps_limit` | `fps_limit` | `S2_FPS_LIMIT` |
+| FSR 1 upscaler (EASU + RCAS 0.7578) | `render_upscaler` | `upscaler` | `PORT_OPTION_RENDER_UPSCALER` |
+| UI FSR 1 (interface through EASU) | `ui_fsr` | `ui_fsr` | `PORT_OPTION_UI_FSR` |
+| FXAA | `render_aa` | `aa` | `PORT_OPTION_RENDER_AA` |
+| MSAA 2x/4x | `render_msaa` | `msaa` | `PORT_OPTION_RENDER_MSAA` |
+| Adaptive UI | `adaptive_ui` | `adaptive_ui` | `PORT_OPTION_ADAPTIVE_UI` |
+| Minimal graphics preset | `minimal_startup` | `minimal_graphics` | `PORT_OPTION_MINIMAL_GRAPHICS` |
+
+Notes:
+
+- FSR 3.1 was removed on Android because it was too slow on phones. A profile that chose it keeps FSR 1.
+- For a console, the natural setting is `render_scale` below 100 with `upscaler = 1`. It renders fewer
+  3D pixels, and FSR 1 restores sharpness. Performance on the console is UNVERIFIED.
+- The applet event updates UI scale, frame cap and render scale live. The other options apply at startup.
+
+Each mode's profile IDs use a stride of 24. A static assert keeps every assignment inside the parser's
+64-bit duplicate set. The earlier bug, where `input_script` and `tone` shared ID 4, produced a false
+`duplicates=1`.
+
+## Audio
+
+Android (`android/host/audio.c`, `android/host/sims2_audio.c`) works like this:
+
+- The game mixes everything with EA's SND library, which is inside the EXE. Its DirectSound driver is
+  replaced by native code. SND renders stereo PCM16 into a FIFO, and an AAudio low-latency callback drains it.
+- The game's audio clock advances only while the FIFO is consumed. SND, and anything synchronised to
+  audio, waits on it.
+- When there is no output, a null sink consumes the FIFO at the output rate. This covers builds without a
+  device (`VOID_DESKTOP_TEST`, any build without `VOID_ANDROID_APP`), the reopen backoff after a failed
+  stream (20 ms to 2 s), and route loss. The sound is silent, but the clock keeps running. While the
+  activity is paused, nothing is consumed, on purpose.
+- `<userdata>/audio_fault` injects `disconnect`, `unavailable` or `stall` for testing.
+
+The Switch (`switch/audio/runtime_audio.c`) mixes into an audout device. It falls back to a null sink only
+when audout returns an **error**.
+
+The gap: if audout accepts a buffer and never releases it, `device.queued` stays true and nothing is
+consumed. SND's clock then stops without any error.
+
+The emulator run at gl frame 14400 logs a single `SIMS2_SWITCH_AUDIO sink=audout frames=512`, then only
+`wait`/`blocked_by` calls. This is the working hypothesis for the EA intro that never advances. It is
+UNVERIFIED until the device frame counter is measured past 512. The fix under way is a watchdog that falls
+back to the null sink when audout stops releasing buffers, the way Android's stalled-callback watchdog
+does (brief: `tmp/agent-prompts/codex-loading-stall.md`).
+
+## Other findings carried over
+
+- **0x0 surface:** Switch EGL reports a 0x0 surface. `gl_present` falls back to `void_android_screen_size`
+  so the present blit is not empty. Without the fallback, the screen was black and FRAME_STATS never fired.
+- **EA intro:** the stalled screen is the EA GAMES logo (owner, 2026-12-05). The game reaches the intro
+  video, not the loading screen.
+- **Memory:** console code memory is capped at 10 live objects (Atmosphère `SlabCountKCodeMemory=10`), so
+  the pool is 8 x 128 MiB.

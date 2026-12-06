@@ -20,6 +20,7 @@
 - [Switch link headroom](adr/0007-switch-link-headroom.md)
 - [Switch runtime input spike](sot/switch-java-port-map.md#runtime-input-probe-and-replay)
 - [Switch INI startup gate](sot/switch.md#ini-startup-gate)
+- [Switch parity with Android](sot/switch-android-parity.md): screen size, render/UI scale, FSR 1, FXAA, MSAA, audio clock and null sink.
 - [Docker Configuration (SoT)](sot/docker.md)
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
 - [Owner-only pending items (Switch)](sot/owner-pending.md)
