@@ -29,15 +29,17 @@ static void parser(void)
     assert(config.profiles[1].pointer_acceleration == 300 && config.input_script);
     assert(report.invalid == 1 && report.unknown == 1 && report.clamped == 2 && report.duplicates == 1);
     const char *debug_all = "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n"
-        "audio = false\nasync_link = true\nframe_profile = true\n";
+        "audio = false\nasync_link = true\nframe_profile = true\nthread_profile = true\n";
     launcher_config_defaults(&config);
     assert(config.audio);
     assert(ini_parse(&config, &report, debug_all, strlen(debug_all)) == INI_OK && report.duplicates == 0);
-    assert(report.unknown == 0 && !config.audio && config.async_link && config.frame_profile);
+    assert(report.unknown == 0 && !config.audio && config.async_link && config.frame_profile && config.thread_profile);
     launcher_config_defaults(&config);
-    assert(!config.async_link && !config.frame_profile);   /* E5: the per-frame profile is opt-in too */
+    assert(!config.async_link && !config.frame_profile && !config.thread_profile);   /* E5: the per-frame profile is opt-in too; R1: so is the per-thread one */
     const char *bad_profile = "[debug]\nframe_profile = sometimes\n";
     assert(ini_parse(&config, &report, bad_profile, strlen(bad_profile)) == INI_OK && report.invalid == 1 && !config.frame_profile);      /* E4: background program linkers are opt-in on Switch */
+    const char *bad_threads = "[debug]\nthread_profile = sometimes\n";
+    assert(ini_parse(&config, &report, bad_threads, strlen(bad_threads)) == INI_OK && report.invalid == 1 && !config.thread_profile);
     const char *bad_link = "[debug]\nasync_link = maybe\n";
     assert(ini_parse(&config, &report, bad_link, strlen(bad_link)) == INI_OK && report.invalid == 1 && !config.async_link);
     /* Android launcher parity: UI FSR 1, adaptive UI and minimal graphics per mode, every field of both modes

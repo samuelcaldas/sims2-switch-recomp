@@ -19,6 +19,7 @@ struct launcher_config {
     bool log, input_script, tone, cm_probe, frame_stats;
     bool audio; /* [debug] audio = false: null sink only, audout never opened */
     bool frame_profile; /* [debug] frame_profile = true: the port's own [s2r-frame] breakdown of slow frames, off by default */
+    bool thread_profile; /* [debug] thread_profile = true: one [thread-profile] line per 2 s with each thread's cores and CPU share, off by default */
     bool async_link; /* [debug] async_link = true: background GL program linkers (surfaceless contexts), off by default */
 };
 
