@@ -44,10 +44,10 @@ SDCARD_SIMS2 = "/tmp/ryu/sdcard/switch/sims2"
 ZIP_MOUNT = "/sdmc-zip/game.zip"
 ZIP_INDEX = "game.zmi"
 SDMC_CONFIG = ("sims2.ini", "input.txt")
-SCRIPT_ZIP = "ln -s %s %s/game.zip; " % (ZIP_MOUNT, SDCARD_SIMS2)
+SCRIPT_ZIP = "ln -sfn %s %s/game.zip; " % (ZIP_MOUNT, SDCARD_SIMS2)
 SCRIPT_HEAD = (
     "set -eu; mkdir -p /tmp/ryu/system; "
-    "ln -s /keys/prod.keys /tmp/ryu/system/prod.keys; "
+    "ln -sfn /keys/prod.keys /tmp/ryu/system/prod.keys; "
     "cp /work/app.nro /tmp/app.nro; "  # Ryujinx opens the NRO read-write
 )
 SCRIPT_SDMC = (
@@ -282,6 +282,15 @@ def dump_sdmc_from_host(sdcard_dir, log=None):
         log.flush()
 
 
+def clear_stale_sdcard_artifacts(sims2_dir: Path) -> None:
+    """Remove logs and symlinks from previous runs so reused sdcard_dir is idempotent."""
+    for name in ("sims2-log.txt", "sims2-log.prev.txt", "sims2.log", "sims2-status.txt",
+                 "sims2.ini", "input.txt", "game.zip", "game"):
+        target = sims2_dir / name
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+
+
 def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, soak=0, sdmc=None, archive=None, sdcard_dir=None, fresh_sdcard=False, hold_after_marker=0):
     if not Path(nro).is_file():
         raise ValueError("NRO must be an existing regular file: %s" % nro)
@@ -292,8 +301,10 @@ def run(context, image, nro, keys, timeout, marker=BOOT_MARKER, log_path=None, s
         if fresh_sdcard and sdcard_dir.exists():
             import shutil
             shutil.rmtree(sdcard_dir, ignore_errors=True)
-        (sdcard_dir / "switch" / "sims2").mkdir(parents=True, exist_ok=True)
-        for p in (sdcard_dir, sdcard_dir / "switch", sdcard_dir / "switch" / "sims2"):
+        sims2_dir = sdcard_dir / "switch" / "sims2"
+        sims2_dir.mkdir(parents=True, exist_ok=True)
+        clear_stale_sdcard_artifacts(sims2_dir)
+        for p in (sdcard_dir, sdcard_dir / "switch", sims2_dir):
             p.chmod(0o777)
     require_docker(context)
     name = "sims2-switch-emulator-%s" % uuid.uuid4().hex[:12]

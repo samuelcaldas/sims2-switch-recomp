@@ -304,7 +304,7 @@ def check_zip_mount():
     mounts = [arg for arg in command if arg.endswith(":/sdmc-zip/game.zip:ro")]
     assert mounts == ["/tmp/game.zip:/sdmc-zip/game.zip:ro"], mounts
     script = command[-1]
-    assert "ln -s /sdmc-zip/game.zip /tmp/ryu/sdcard/switch/sims2/game.zip" in script
+    assert "ln -sfn /sdmc-zip/game.zip /tmp/ryu/sdcard/switch/sims2/game.zip" in script
     assert script.index("sdmc-zip") < script.index("Ryujinx")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
