@@ -1,0 +1,32 @@
+"""Static wiring check: CREATE_NEW failures on the Switch SD are explained in the log and retried without O_EXCL.
+
+Console run 20261207-181918: 209,596 CreateFile(CREATE_NEW) calls for TempDBSegmentPackedFile_<n>.tmp all failed (no
+CREATE_NEW ever succeeded) and the game retried with a new name for 27 minutes. The per-path failure log never fired
+because every name was new. files.c now logs the errno of the first CREATE_NEW failures whatever the name, and on
+Switch retries a failed O_EXCL create of a name known to be absent without O_EXCL (libnx's O_EXCL path fails when the
+create call fails, the plain path goes on to open).
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECKS = (
+    ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*create_new_failure_note\(', "files.c must log CREATE_NEW failures by errno inside a Switch-only block"),
+    ("android/host/files.c", r'CREATE_NEW failed errno=%d', "the log line must carry the errno"),
+    ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*~O_EXCL', "the O_EXCL retry must be Switch-only"),
+    ("android/host/files.c", r'CREATE_NEW retried without O_EXCL', "the retry must be logged"),
+)
+
+
+def main() -> int:
+    for relative, pattern, message in CHECKS:
+        if not re.search(pattern, (ROOT / relative).read_text(encoding="utf-8"), re.S):
+            print("FAIL: %s: %s" % (relative, message))
+            return 1
+    print("OK: CREATE_NEW diagnostics and retry wiring")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

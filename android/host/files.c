@@ -1219,6 +1219,18 @@ static uint32_t create_file(const char *path, uint32_t access, uint32_t disposit
     return h;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* Console run 20261207-181918: every CreateFile(CREATE_NEW) failed (209,596 times, one unique name each), so the
+ * per-path report never fired. The errno of the first few is what says why. */
+static void create_new_failure_note(const char *host, int err, unsigned oflags)
+{
+    static unsigned noted;
+    if (noted >= 12u) return;
+    ++noted;
+    void_log("[files] CREATE_NEW failed errno=%d (%s) oflags=%08x path=%s", err, strerror(err), oflags, host);
+}
+#endif
+
 static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_t disposition, uint32_t flags)
 {
     if (!path || !*path) { void_set_last_error(ERROR_PATH_NOT_FOUND_); return WIN_INVALID_HANDLE; }
@@ -1337,6 +1349,20 @@ static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_
         if (saving) --neighborhood_inflight;
         errno = e;
     }
+#if VOID_PLATFORM_IS_SWITCH
+    if (fd < 0 && !lazy && disposition == CREATE_NEW_) {
+        int first_error = errno;
+        create_new_failure_note(host, first_error, (unsigned)oflags);
+        /* libnx fails an O_EXCL open when its create call fails; the plain O_CREAT path goes on and opens. The name
+         * was known absent, so a retry without O_EXCL keeps CREATE_NEW's meaning. */
+        if (first_error != EEXIST && !exists) {
+            errno = 0;
+            fd = open(host, oflags & ~O_EXCL, 0664);
+            void_log("[files] CREATE_NEW retried without O_EXCL: %s (errno=%d)", fd >= 0 ? "opened" : "failed", fd >= 0 ? 0 : errno);
+            if (fd < 0) errno = first_error;
+        }
+    }
+#endif
     if (fd < 0 && !lazy) {
         int e = errno;
         uint32_t code = void_errno_to_win32(e);
