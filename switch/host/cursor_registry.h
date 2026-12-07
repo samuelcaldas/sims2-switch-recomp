@@ -59,6 +59,9 @@ uint32_t cursor_registry_current(const struct cursor_registry *registry);
 /* ShowCursor(show != 0 increments, else decrements); returns the new counter. */
 int32_t cursor_registry_show(struct cursor_registry *registry, int show);
 
+/* 1 when the ShowCursor counter is >= 0 (the cursor is shown as far as the game is concerned). */
+int cursor_registry_visible(const struct cursor_registry *registry);
+
 /* 1 and fills *out and rgba (CURSOR_REGISTRY_PIXEL_BYTES is always enough) when a cursor should be drawn. */
 int cursor_registry_overlay(const struct cursor_registry *registry, uint64_t now_ms, struct cursor_overlay *out,
                             uint8_t *rgba);

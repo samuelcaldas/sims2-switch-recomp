@@ -84,6 +84,11 @@ int32_t cursor_registry_show(struct cursor_registry *registry, int show)
     return registry->show_counter;
 }
 
+int cursor_registry_visible(const struct cursor_registry *registry)
+{
+    return registry->show_counter >= 0;
+}
+
 int cursor_registry_overlay(const struct cursor_registry *registry, uint64_t now_ms, struct cursor_overlay *out,
                             uint8_t *rgba)
 {

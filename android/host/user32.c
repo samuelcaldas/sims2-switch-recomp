@@ -9,6 +9,10 @@
 #include "sims2_cs_drag.h"
 #endif
 #include "sims2_settings.h"
+#if VOID_PLATFORM_IS_SWITCH
+#include "cursor_registry.h"
+#include "zip_files.h"
+#endif
 #include <strings.h>
 #include <time.h>
 
@@ -1179,15 +1183,109 @@ WINAPI_EXPORT(U32, SetCursorPos, 2)
     return 1;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* The game loads its own cursors from files and selects them with SetCursor (docs/sot/switch.md, "original
+ * cursors"). The registry keeps the pictures; the renderer draws the current one through s2_cursor_overlay.
+ * cursor_lock is a leaf mutex: nothing else is taken while it is held. */
+#define CURSOR_LOG_LIMIT 64u
+static struct cursor_registry cursors;
+static pthread_mutex_t cursor_lock = PTHREAD_MUTEX_INITIALIZER;
+static int cursors_ready;
+static unsigned cursor_log_count[6];
+
+static uint64_t cursor_now_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
+}
+
+/* Caller holds cursor_lock. */
+static void cursors_prepare(void)
+{
+    if (!cursors_ready)
+        cursor_registry_init(&cursors);
+    cursors_ready = 1;
+}
+
+/* The first CURSOR_LOG_LIMIT calls of each cursor API are logged: the console run then shows what the game asks for. */
+static int cursor_should_log(unsigned api)
+{
+    return cursor_log_count[api]++ < CURSOR_LOG_LIMIT;
+}
+
+/* 1 and the current picture when a cursor should be drawn; rgba holds CURSOR_REGISTRY_PIXEL_BYTES. */
+int s2_cursor_overlay(struct cursor_overlay *out, uint8_t *rgba)
+{
+    int wanted;
+    pthread_mutex_lock(&cursor_lock);
+    cursors_prepare();
+    wanted = cursor_registry_overlay(&cursors, cursor_now_ms(), out, rgba);
+    pthread_mutex_unlock(&cursor_lock);
+    return wanted;
+}
+
+static uint32_t load_cursor_file(uint32_t path_va)
+{
+    char *name = void_astr_utf8(path_va);
+    char *host = name ? void_path_to_host(name) : NULL;
+    size_t size = 0;
+    uint8_t *bytes = host ? s2_read_file(host, &size) : NULL;
+    struct cursor_image image;
+    enum cursor_image_status status = bytes ? cursor_image_decode(bytes, size, &image) : CURSOR_IMAGE_TRUNCATED;
+    uint32_t handle = 0;
+    if (status == CURSOR_IMAGE_OK) {
+        pthread_mutex_lock(&cursor_lock);
+        cursors_prepare();
+        handle = cursor_registry_add(&cursors, &image);
+        pthread_mutex_unlock(&cursor_lock);
+        if (!handle)
+            cursor_image_release(&image);
+    }
+    if (cursor_should_log(0))
+        void_log("[cursor] LoadCursorFromFileA %s -> handle=%08x (read=%s decode=%d bytes=%zu)", name ? name : "(null)",
+                 handle, bytes ? "yes" : "no", (int)status, size);
+    free(bytes);
+    free(host);
+    free(name);
+    return handle;
+}
+#endif
+
 static int cursor_count;
 WINAPI_EXPORT(U32, ShowCursor, 1)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    int32_t counter;
+    pthread_mutex_lock(&cursor_lock);
+    cursors_prepare();
+    counter = cursor_registry_show(&cursors, ARG(0) != 0);
+    pthread_mutex_unlock(&cursor_lock);
+    if (cursor_should_log(1))
+        void_log("[cursor] ShowCursor(%u) -> %d", (unsigned)ARG(0), (int)counter);
+    return (uint32_t)counter;
+#else
     cursor_count += ARG(0) ? 1 : -1;
     return (uint32_t)cursor_count;
+#endif
 }
 
 WINAPI_EXPORT(U32, ClipCursor, 1) { return 1; }
-WINAPI_EXPORT(U32, SetCursor, 1) { return 0x00020001u; }
+WINAPI_EXPORT(U32, SetCursor, 1)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    uint32_t previous;
+    pthread_mutex_lock(&cursor_lock);
+    cursors_prepare();
+    previous = cursor_registry_set_current(&cursors, ARG(0), cursor_now_ms());
+    pthread_mutex_unlock(&cursor_lock);
+    if (cursor_should_log(2))
+        void_log("[cursor] SetCursor(%08x) previous=%08x", (unsigned)ARG(0), (unsigned)previous);
+    return previous;
+#else
+    return 0x00020001u;
+#endif
+}
 WINAPI_EXPORT(U32, GetKeyState, 1)
 {
     uint32_t vk = ARG(0) & 0xFFu;
@@ -1552,12 +1650,49 @@ WINAPI_EXPORT(U32, ChangeClipboardChain, 2) { return 1; }
 
 /* Cursors and icons: opaque handles (the touch port draws no OS cursor). */
 static uint32_t next_cursor = 0x00070001u;
-WINAPI_EXPORT(U32, LoadImageA, 6) { return next_cursor++; }
+WINAPI_EXPORT(U32, LoadImageA, 6)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    if (cursor_should_log(3))
+        void_log("[cursor] LoadImageA type=%u (stub handle)", (unsigned)ARG(2));
+#endif
+    return next_cursor++;
+}
 WINAPI_EXPORT(U32, LoadImageW, 6) { return next_cursor++; }
-WINAPI_EXPORT(U32, CreateCursor, 7) { return next_cursor++; }
-WINAPI_EXPORT(U32, LoadCursorFromFileA, 1) { return next_cursor++; }
-WINAPI_EXPORT(U32, CreateIconIndirect, 1) { return next_cursor++; }
-WINAPI_EXPORT(U32, DestroyCursor, 1) { return 1; }
+WINAPI_EXPORT(U32, CreateCursor, 7)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    if (cursor_should_log(4))
+        void_log("[cursor] CreateCursor %ux%u (stub handle)", (unsigned)ARG(3), (unsigned)ARG(4));
+#endif
+    return next_cursor++;
+}
+WINAPI_EXPORT(U32, LoadCursorFromFileA, 1)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    return load_cursor_file(ARG(0));
+#else
+    return next_cursor++;
+#endif
+}
+WINAPI_EXPORT(U32, CreateIconIndirect, 1)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    if (cursor_should_log(5))
+        void_log("[cursor] CreateIconIndirect (stub handle)");
+#endif
+    return next_cursor++;
+}
+WINAPI_EXPORT(U32, DestroyCursor, 1)
+{
+#if VOID_PLATFORM_IS_SWITCH
+    pthread_mutex_lock(&cursor_lock);
+    cursors_prepare();
+    cursor_registry_remove(&cursors, ARG(0));
+    pthread_mutex_unlock(&cursor_lock);
+#endif
+    return 1;
+}
 WINAPI_EXPORT(U32, DestroyIcon, 1) { return 1; }
 WINAPI_EXPORT(U32, GetIconInfo, 2)
 {
@@ -1570,8 +1705,16 @@ WINAPI_EXPORT(U32, GetCursorInfo, 1)
     uint32_t out = ARG(0);
     uint32_t x, y;
     void_input_cursor(&x, &y);
+#if VOID_PLATFORM_IS_SWITCH
+    pthread_mutex_lock(&cursor_lock);
+    cursors_prepare();
+    MEM32(out + 4) = cursor_registry_visible(&cursors) ? 1u : 0u; /* CURSOR_SHOWING from the counter */
+    MEM32(out + 8) = cursor_registry_current(&cursors) ? cursor_registry_current(&cursors) : 0x00020001u;
+    pthread_mutex_unlock(&cursor_lock);
+#else
     MEM32(out + 4) = 1;                      /* CURSOR_SHOWING */
     MEM32(out + 8) = 0x00020001u;
+#endif
     MEM32(out + 12) = (uint32_t)x;
     MEM32(out + 16) = (uint32_t)y;
     return 1;

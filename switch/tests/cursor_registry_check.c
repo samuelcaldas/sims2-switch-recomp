@@ -138,7 +138,9 @@ static void show_cursor_follows_the_win32_counter_and_hides_the_overlay_below_ze
     cursor_registry_init(&registry);
     handle = cursor_registry_add(&registry, &image);
     cursor_registry_set_current(&registry, handle, 0);
+    CHECK(cursor_registry_visible(&registry));
     CHECK_EQ(cursor_registry_show(&registry, 0), -1); /* hide: counter 0 -> -1 */
+    CHECK(!cursor_registry_visible(&registry));
     CHECK_EQ(cursor_registry_overlay(&registry, 0, &overlay, pixels), 0);
     CHECK_EQ(cursor_registry_show(&registry, 0), -2);
     CHECK_EQ(cursor_registry_show(&registry, 1), -1);
