@@ -3,6 +3,7 @@
 - [Nintendo Switch source of truth](sot/switch.md): architecture summary, how to run each check, known gaps.
 - [Rules for porting the Android Java layer to Switch](sot/switch-java-port-rules.md): scope, hard rules, input model, adb-free debugging, deliverables.
 - [Test queue (tools/tq.py)](sot/test-queue.md): one worker runs builds, emulator runs and check suites and returns pre-processed results; the protocol for Claude Code, Codex and Antigravity.
+- [ncat chat hooks](sot/ncat-chat-hooks.md): persistent inbox, CLI hook behavior, Codex wakeups and conversation-history reader.
 - [Switch port map (Java layer to C)](sot/switch-java-port-map.md): JNI contract, characterization tables, parity and test coverage per component.
 - [Switch port design spec](superpowers/specs/2026-12-03-nintendo-switch-port-design.md)
 - [Switch INI startup and deferred launcher design spec](superpowers/specs/2026-12-03-switch-launcher-design.md)

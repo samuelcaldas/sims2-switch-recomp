@@ -165,6 +165,7 @@ class InboxTest(unittest.TestCase):
             queued = Path(self.directory) / "queued"
             if queued.exists():
                 self.assertIn("queue --thread test-thread --resume", queued.read_text())
+                self.assertIn("ncat_codex_history.py read alice", queued.read_text())
                 self.assertIn("wake up", self.drain_until(1)[0])
                 return
             time.sleep(0.1)
