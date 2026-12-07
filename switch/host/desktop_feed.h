@@ -21,6 +21,7 @@
 struct desktop_feed {
     struct hid_desktop_tracker tracker;
     unsigned logged_sources; /* desktop_source bits already logged */
+    unsigned last_sources;   /* desktop_source bits that produced an event in the latest run */
 };
 
 /* Zero-initialise `feed` before the first call. `log_line` receives a NUL-terminated line. */
