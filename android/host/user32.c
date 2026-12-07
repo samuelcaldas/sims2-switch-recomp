@@ -1253,9 +1253,9 @@ static uint32_t load_cursor_file(uint32_t path_va)
 #endif
 
 static int cursor_count;
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, ShowCursor, 1)
 {
-#if VOID_PLATFORM_IS_SWITCH
     int32_t counter;
     pthread_mutex_lock(&cursor_lock);
     cursors_prepare();
@@ -1264,16 +1264,19 @@ WINAPI_EXPORT(U32, ShowCursor, 1)
     if (cursor_should_log(1))
         void_log("[cursor] ShowCursor(%u) -> %d", (unsigned)ARG(0), (int)counter);
     return (uint32_t)counter;
+}
 #else
+WINAPI_EXPORT(U32, ShowCursor, 1)
+{
     cursor_count += ARG(0) ? 1 : -1;
     return (uint32_t)cursor_count;
-#endif
 }
+#endif
 
 WINAPI_EXPORT(U32, ClipCursor, 1) { return 1; }
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, SetCursor, 1)
 {
-#if VOID_PLATFORM_IS_SWITCH
     uint32_t previous;
     pthread_mutex_lock(&cursor_lock);
     cursors_prepare();
@@ -1282,10 +1285,10 @@ WINAPI_EXPORT(U32, SetCursor, 1)
     if (cursor_should_log(2))
         void_log("[cursor] SetCursor(%08x) previous=%08x", (unsigned)ARG(0), (unsigned)previous);
     return previous;
-#else
-    return 0x00020001u;
-#endif
 }
+#else
+WINAPI_EXPORT(U32, SetCursor, 1) { return 0x00020001u; }
+#endif
 WINAPI_EXPORT(U32, GetKeyState, 1)
 {
     uint32_t vk = ARG(0) & 0xFFu;
@@ -1650,49 +1653,57 @@ WINAPI_EXPORT(U32, ChangeClipboardChain, 2) { return 1; }
 
 /* Cursors and icons: opaque handles (the touch port draws no OS cursor). */
 static uint32_t next_cursor = 0x00070001u;
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, LoadImageA, 6)
 {
-#if VOID_PLATFORM_IS_SWITCH
     if (cursor_should_log(3))
         void_log("[cursor] LoadImageA type=%u (stub handle)", (unsigned)ARG(2));
-#endif
     return next_cursor++;
 }
+#else
+WINAPI_EXPORT(U32, LoadImageA, 6) { return next_cursor++; }
+#endif
 WINAPI_EXPORT(U32, LoadImageW, 6) { return next_cursor++; }
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, CreateCursor, 7)
 {
-#if VOID_PLATFORM_IS_SWITCH
     if (cursor_should_log(4))
         void_log("[cursor] CreateCursor %ux%u (stub handle)", (unsigned)ARG(3), (unsigned)ARG(4));
-#endif
     return next_cursor++;
 }
+#else
+WINAPI_EXPORT(U32, CreateCursor, 7) { return next_cursor++; }
+#endif
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, LoadCursorFromFileA, 1)
 {
-#if VOID_PLATFORM_IS_SWITCH
     return load_cursor_file(ARG(0));
-#else
-    return next_cursor++;
-#endif
 }
+#else
+WINAPI_EXPORT(U32, LoadCursorFromFileA, 1) { return next_cursor++; }
+#endif
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, CreateIconIndirect, 1)
 {
-#if VOID_PLATFORM_IS_SWITCH
     if (cursor_should_log(5))
         void_log("[cursor] CreateIconIndirect (stub handle)");
-#endif
     return next_cursor++;
 }
+#else
+WINAPI_EXPORT(U32, CreateIconIndirect, 1) { return next_cursor++; }
+#endif
+#if VOID_PLATFORM_IS_SWITCH
 WINAPI_EXPORT(U32, DestroyCursor, 1)
 {
-#if VOID_PLATFORM_IS_SWITCH
     pthread_mutex_lock(&cursor_lock);
     cursors_prepare();
     cursor_registry_remove(&cursors, ARG(0));
     pthread_mutex_unlock(&cursor_lock);
-#endif
     return 1;
 }
+#else
+WINAPI_EXPORT(U32, DestroyCursor, 1) { return 1; }
+#endif
 WINAPI_EXPORT(U32, DestroyIcon, 1) { return 1; }
 WINAPI_EXPORT(U32, GetIconInfo, 2)
 {

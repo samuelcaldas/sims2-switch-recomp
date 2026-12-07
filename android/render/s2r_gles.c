@@ -20,6 +20,8 @@ void switch_frame_stats_capture(int width, int height) __attribute__((weak));
  * (game_input.c). Weak so a link without them draws no cursor. */
 int s2_cursor_overlay(struct cursor_overlay *out, uint8_t *rgba) __attribute__((weak));
 bool switch_game_input_cursor_shown(void) __attribute__((weak));
+void void_input_screen_size(int *w, int *h) __attribute__((weak)); /* input.c is not in the renderer probe */
+void void_input_cursor(uint32_t *x, uint32_t *y) __attribute__((weak));
 #endif
 #include "s2r_spec.h"
 #include <EGL/egl.h>
@@ -2433,7 +2435,8 @@ static void draw_cursor_overlay(int32_t window_w, int32_t window_h, int32_t x, i
     uint32_t cursor_x = 0, cursor_y = 0;
     int game_w = 0, game_h = 0;
     float scale, left, bottom;
-    if (!s2_cursor_overlay || !switch_game_input_cursor_shown || !switch_game_input_cursor_shown()) return;
+    if (!s2_cursor_overlay || !switch_game_input_cursor_shown || !void_input_cursor || !void_input_screen_size ||
+        !switch_game_input_cursor_shown()) return;
     if (w <= 0 || h <= 0 || !s2_cursor_overlay(&overlay, rgba) || !cursor_gl_prepare()) return;
     void_input_screen_size(&game_w, &game_h);
     if (game_w <= 0 || game_h <= 0) return;
