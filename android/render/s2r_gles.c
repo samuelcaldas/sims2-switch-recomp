@@ -2535,6 +2535,12 @@ static void draw_calib_marks(int32_t window_w, int32_t window_h, int32_t x, int3
     clear_rect(window_w - MARK, window_h - MARK, MARK, MARK, 0, 1, 0);
     clear_rect(0, 0, MARK, MARK, 0, 0, 1);
     clear_rect(window_w - MARK, 0, MARK, MARK, 1, 1, 0);
+    /* TICK: orange 4x24 px ticks every 120 window pixels along the top and the left edge (the scale, even when the
+     * screenshot cuts the window); tools/calib_marks.py fits a line through them */
+    for (int32_t at = 120; at + 4 <= window_w; at += 120)
+        clear_rect(at, window_h - 24, 4, 24, 1, 0.5f, 0);
+    for (int32_t at = 120; at + 4 <= window_h; at += 120)
+        clear_rect(0, window_h - at - 4, 24, 4, 1, 0.5f, 0);
     glDisable(GL_SCISSOR_TEST);
     G.raster_valid = 0;
     gl_check("calib marks");

@@ -13,56 +13,71 @@ sys.path.insert(0, str(ROOT / "tools"))
 import calib_marks as cm  # noqa: E402
 
 
-def synthetic(render=(14, 35, 1280, 720), fit=(300, 120, 1000, 650), size=(1280, 720), frame=True):
-    """A screenshot: grey menu, the window at render, corner squares, magenta window frame, cyan fit frame."""
+def synthetic(origin=(14, 36), scale=0.683, size=(1280, 720), ticks=True, corner=True):
+    """A cropped screenshot: the window starts at origin, is drawn at scale pixels per window pixel and is cut by the screen."""
     rgb = np.full((size[1], size[0], 3), 32, np.uint8)
-    left, top, right, bottom = render
-    rgb[top:bottom, left:right] = (1, 35, 62)
-    if frame:
-        for name, (x, y) in {"tl": (left, top), "tr": (right - cm.MARK_SIZE, top), "bl": (left, bottom - cm.MARK_SIZE),
-                             "br": (right - cm.MARK_SIZE, bottom - cm.MARK_SIZE)}.items():
-            rgb[y:y + cm.MARK_SIZE, x:x + cm.MARK_SIZE] = cm.CORNER_COLORS[name]
-        fl, ft, fr, fb = fit
-        rgb[ft, fl:fr] = rgb[fb - 1, fl:fr] = cm.FIT_FRAME_COLOR
-        rgb[ft:fb, fl] = rgb[ft:fb, fr - 1] = cm.FIT_FRAME_COLOR
+    ox, oy = origin
+    rgb[oy:, ox:] = (1, 35, 62)
+    if corner:
+        side = max(2, round(cm.MARK_SIZE * scale))
+        rgb[oy:oy + side, ox:ox + side] = cm.CORNER_COLORS["tl"]
+    if ticks:
+        thick = max(2, round(cm.TICK_WIDTH * scale))
+        for k in range(1, 16):
+            x = round(ox + k * cm.TICK_PITCH * scale)
+            if x + thick < size[0]:
+                rgb[oy:oy + round(cm.TICK_LENGTH * scale), x:x + thick] = cm.TICK_COLOR
+        for k in range(1, 9):
+            y = round(oy + k * cm.TICK_PITCH * scale)
+            if y + thick < size[1]:
+                rgb[y:y + thick, ox:ox + round(cm.TICK_LENGTH * scale)] = cm.TICK_COLOR
     return rgb
 
 
 class CalibMarksTest(unittest.TestCase):
-    def test_render_area_is_the_outer_edge_of_the_corner_squares(self):
-        box = cm.find_render_area(synthetic())
-        self.assertEqual((box.left, box.top, box.right, box.bottom), (14, 35, 1280, 720))
+    def test_origin_is_the_top_left_square(self):
+        calibration = cm.calibrate(synthetic())
+        self.assertAlmostEqual(calibration.origin_x, 14, delta=0.6)
+        self.assertAlmostEqual(calibration.origin_y, 36, delta=0.6)
 
-    def test_fit_frame(self):
-        box = cm.find_fit_frame(synthetic())
-        self.assertEqual((box.left, box.top, box.right, box.bottom), (300, 120, 1000, 650))
+    def test_scale_from_the_ticks_even_when_the_window_is_cropped(self):
+        calibration = cm.calibrate(synthetic(scale=0.683))
+        self.assertAlmostEqual(calibration.scale_x, 0.683, delta=0.003)
+        self.assertAlmostEqual(calibration.scale_y, 0.683, delta=0.003)
 
-    def test_panel_mapping_of_the_render_area_corners_and_centre(self):
-        render = cm.find_render_area(synthetic())
-        self.assertEqual(cm.to_panel(render, 14, 35), (0.0, 0.0))
-        self.assertEqual(cm.to_panel(render, 1280, 720), (1280.0, 720.0))
-        self.assertAlmostEqual(cm.to_panel(render, 647, 377.5)[0], 640.0)
-        self.assertAlmostEqual(cm.to_panel(render, 647, 377.5)[1], 360.0)
+    def test_another_scale(self):
+        self.assertAlmostEqual(cm.calibrate(synthetic(scale=0.5)).scale_x, 0.5, delta=0.004)
 
-    def test_game_point_goes_through_the_fit_frame(self):
-        fit = cm.find_fit_frame(synthetic())
-        self.assertEqual(cm.game_to_pixel(fit, 0, 0), (300.0, 120.0))
-        self.assertEqual(cm.game_to_pixel(fit, 960, 540), (650.0, 385.0))
+    def test_game_point_to_panel_is_the_window_fraction(self):
+        calibration = cm.calibrate(synthetic())
+        fit = cm.Fit(0, 0, 1920, 1080)
+        self.assertEqual(cm.game_to_panel(fit, 960, 540), (640.0, 360.0))
+        self.assertEqual(cm.game_to_panel(fit, 0, 0), (0.0, 0.0))
+        self.assertAlmostEqual(cm.game_to_panel(cm.Fit(240, 0, 1440, 1080), 960, 540)[0], 640.0)
+        self.assertIs(type(calibration.origin_x), float)
+
+    def test_pixel_to_panel_uses_origin_and_scale(self):
+        calibration = cm.calibrate(synthetic(scale=0.683))
+        panel_x, panel_y = cm.pixel_to_panel(calibration, 14 + 960 * 0.683, 36 + 540 * 0.683)
+        self.assertAlmostEqual(panel_x, 640.0, delta=1.5)
+        self.assertAlmostEqual(panel_y, 360.0, delta=1.5)
 
     def test_no_marks_is_an_error_not_a_guess(self):
         with self.assertRaises(cm.CalibrationError):
-            cm.find_render_area(synthetic(frame=False))
+            cm.calibrate(synthetic(ticks=False, corner=False))
+        with self.assertRaises(cm.CalibrationError):
+            cm.calibrate(synthetic(ticks=False))
 
-    def test_tolerates_slight_colour_shift_and_a_one_pixel_blur(self):
-        rgb = synthetic().astype(int) + 9
-        self.assertEqual(cm.find_render_area(np.clip(rgb, 0, 255).astype(np.uint8)).width, 1266)
+    def test_tolerates_slight_colour_shift(self):
+        shifted = np.clip(synthetic().astype(int) + 9, 0, 255).astype(np.uint8)
+        self.assertAlmostEqual(cm.calibrate(shifted).scale_x, 0.683, delta=0.004)
 
     def test_cli_on_a_png(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "shot.png"
             Image.fromarray(synthetic()).save(path)
-            self.assertEqual(cm.main([str(path), "--pixel", "647", "377.5"]), 0)
-            Image.fromarray(synthetic(frame=False)).save(path)
+            self.assertEqual(cm.main([str(path), "--game", "960", "540"]), 0)
+            Image.fromarray(synthetic(ticks=False, corner=False)).save(path)
             self.assertEqual(cm.main([str(path)]), 1)
 
 
@@ -73,6 +88,7 @@ WIRING = (
     ("switch/launcher/apply_settings_libnx.c", r'set_integer\("S2_CALIB_MARKS",\s*config->calib_marks\)', "exports S2_CALIB_MARKS"),
     ("android/render/s2r_gles.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*draw_calib_marks[^#]*#endif', "draws marks inside a Switch-only block"),
     ("android/render/s2r_gles.c", r'getenv\("S2_CALIB_MARKS"\)', "reads S2_CALIB_MARKS"),
+    ("android/render/s2r_gles.c", r'draw_calib_marks.*?TICK:', "draws the scale ticks"),
 )
 
 
