@@ -128,6 +128,12 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   time of the GL backend's uploads, draws and previous present against the rest of the frame), for every frame
   over 100 ms. Use wall time: in the emulator the thread CPU clock can exceed the frame itself. It is the way to
   say what the port costs per frame on the console; the owner turns it on in `sims2.ini` for a hardware run.
+  Opt-in `[debug] calib_marks = true` (default false; `S2_CALIB_MARKS=1`) draws, over every frame, an 8x8 square in each
+  window corner (top-left red = the origin), orange 4x24 px ticks every 120 window pixels on the top and left edges, a
+  magenta frame on the window edge and a cyan frame on the fit rectangle. `tools/calib_marks.py SCREENSHOT.png --game X Y`
+  reads origin and scale from the ticks (the emulator window is larger than the 1280x720 Xvfb, so corners alone are not
+  enough) and prints the panel pixel an input-script touch needs. Measured in the emulator (job 9fc4bc): window 1305x734
+  px on the screenshot, origin (14,35), scale 0.6797, so the neighbourhood Play button is panel (611,514). EMULATOR-ONLY.
   This diagnostic is not evidence of a menu
   or of console behavior until an actual run is recorded.
   Opt-in `[debug] thread_profile = true` (default false; the launcher exports `S2_THREAD_PROFILE=1`; R1 of

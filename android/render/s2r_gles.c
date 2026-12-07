@@ -2496,6 +2496,58 @@ static void draw_cursor_overlay(int32_t window_w, int32_t window_h, int32_t x, i
 }
 #endif
 
+#if VOID_PLATFORM_IS_SWITCH
+/* [debug] calib_marks (S2_CALIB_MARKS=1): the window's four corners get an 8x8 square (top-left red, top-right green,
+ * bottom-left blue, bottom-right yellow), its edge a 1 px magenta frame and the fit rectangle a 1 px cyan frame, so a
+ * screenshot yields exact touch points (tools/calib_marks.py keeps the same colours). Plain scissored clears: no shader. */
+static void clear_rect(int32_t x, int32_t y, int32_t w, int32_t h, float r, float g, float b)
+{
+    if (w <= 0 || h <= 0) return;
+    glScissor(x, y, w, h);
+    glClearColor(r, g, b, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+}
+
+static void clear_frame(int32_t x, int32_t y, int32_t w, int32_t h, float r, float g, float b)
+{
+    clear_rect(x, y, w, 1, r, g, b);
+    clear_rect(x, y + h - 1, w, 1, r, g, b);
+    clear_rect(x, y, 1, h, r, g, b);
+    clear_rect(x + w - 1, y, 1, h, r, g, b);
+}
+
+static void draw_calib_marks(int32_t window_w, int32_t window_h, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    enum { MARK = 8 };
+    static int enabled = -1;
+    if (enabled < 0) {
+        const char *requested = getenv("S2_CALIB_MARKS");
+        enabled = requested && !strcmp(requested, "1");
+    }
+    if (!enabled || window_w < 2 * MARK || window_h < 2 * MARK) return;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glEnable(GL_SCISSOR_TEST);
+    clear_frame(0, 0, window_w, window_h, 1, 0, 1);
+    clear_frame(x, y, w, h, 0, 1, 1);
+    /* GL origin is bottom-left: the top-left square sits at y = window_h - MARK */
+    clear_rect(0, window_h - MARK, MARK, MARK, 1, 0, 0);
+    clear_rect(window_w - MARK, window_h - MARK, MARK, MARK, 0, 1, 0);
+    clear_rect(0, 0, MARK, MARK, 0, 0, 1);
+    clear_rect(window_w - MARK, 0, MARK, MARK, 1, 1, 0);
+    /* TICK: orange 4x24 px ticks every 120 window pixels along the top and the left edge (the scale, even when the
+     * screenshot cuts the window); tools/calib_marks.py fits a line through them */
+    for (int32_t at = 120; at + 4 <= window_w; at += 120)
+        clear_rect(at, window_h - 24, 4, 24, 1, 0.5f, 0);
+    for (int32_t at = 120; at + 4 <= window_h; at += 120)
+        clear_rect(0, window_h - at - 4, 24, 4, 1, 0.5f, 0);
+    glDisable(GL_SCISSOR_TEST);
+    G.raster_valid = 0;
+    gl_check("calib marks");
+}
+
+#endif
+
 /* The launcher's filters into output-size images (s2r_filter.c, d3d9_filter.c's order): each pass
  * a full-screen strip reading the previous result; the last image goes to the window pass. 0 when a
  * program is missing (the scene is shown unfiltered). */
@@ -2665,6 +2717,7 @@ static void gl_present(s2r_device *d)
 #if VOID_PLATFORM_IS_SWITCH
     if (switch_frame_stats_capture) switch_frame_stats_capture(sw, sh);
     draw_cursor_overlay(sw, sh, x, y, w, h);
+    draw_calib_marks(sw, sh, x, y, w, h);
 #endif
     if (G.swap_applied != 1) { eglSwapInterval(G.display, 1); G.swap_applied = 1; }
     frames_close();
