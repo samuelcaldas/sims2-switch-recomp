@@ -338,7 +338,8 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
 - Guest trap / E12 facts: the Switch-only state dump now includes the one-slot icall record, guest words at [0],
   [4], [0x23], [0x24], the page-table view of page 0, words around EBP, and the vtable slot `+0x14` of the
   object at `[ebp+0x0C]`. A Switch-only `A09B4D20` probe logs E12 resource-key dwords, RIID, temporary object/vtable,
-  QueryInterface target, and AL on entry/return, with in-flight facts on trap; iotrace is flushed on trap.
+  QueryInterface target, and AL on entry/return, with in-flight facts on trap; its QueryInterface observer checks
+  RIID at `esp+0`, `esp+4`, and `esp+8`, and logs the matching slot; iotrace is flushed on trap.
   Implementation: `android/host/core.c`, `switch/host/trap_facts.{c,h}`, host check `trap_facts_check.c`.
   This is diagnostic instrumentation for the M2 spike and does not change guest behavior. The first console run
   with trap facts (`hw-run-20261206-184614`) showed `[ebp+0x5C]=0` and `FFFFFFFF` in guest page 0

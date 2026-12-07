@@ -16,9 +16,15 @@
 #include <stdint.h>
 
 #define TRAP_FACTS_LINE_BYTES 256
+#define TRAP_FACTS_RIID_STACK_SLOT_NONE UINT32_MAX
 
 /* Reads one guest word; returns 1 and fills *value, or 0 when the address is not readable. */
 typedef int (*trap_facts_reader)(void *user, uint32_t address, uint32_t *value);
+/* Reads one stack word at a byte offset; returns 1 and fills *value, or 0 when unreadable. */
+typedef int (*trap_facts_stack_reader)(void *user, uint32_t offset, uint32_t *value);
+
+/* Find a RIID among the plausible GetResource QueryInterface stack slots (0, 4, and 8). */
+uint32_t trap_facts_find_riid_stack_slot(trap_facts_stack_reader reader, void *user, uint32_t riid);
 
 enum trap_facts_resource_phase {
     TRAP_FACTS_RESOURCE_ENTRY,

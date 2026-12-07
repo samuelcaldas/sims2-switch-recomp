@@ -51,6 +51,7 @@ def main():
                     "thread_profile_format.c"])
     syntax_check_runtime_binding()
     require_build_wiring()
+    require_e12_query_riid_observer()
 
 
 def syntax_check_runtime_binding():
@@ -87,6 +88,15 @@ def require_build_wiring():
     if "include app.mk" not in makefile or "$(wildcard app/*.c)" not in app_mk:
         sys.exit("switch/Makefile must include app.mk, which must build switch/app")
     require_desktop_wiring()
+
+
+def require_e12_query_riid_observer():
+    """The GetResource observer accepts and records every plausible QueryInterface RIID stack slot."""
+    core = (host.ROOT / "android/host/core.c").read_text(encoding="utf-8")
+    required = ("trap_facts_find_riid_stack_slot(", "riid-slot=esp+%u")
+    absent = [word for word in required if word not in core]
+    if absent:
+        sys.exit("android/host/core.c lacks the E12 QueryInterface RIID slot observer: " + ", ".join(absent))
 
 
 if __name__ == "__main__":

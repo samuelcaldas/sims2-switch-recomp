@@ -11,6 +11,23 @@ struct fake_guest {
     int count;
 };
 
+struct fake_stack {
+    uint32_t word[3];
+    int readable[3];
+};
+
+static int read_stack_word(void *user, uint32_t offset, uint32_t *value)
+{
+    const struct fake_stack *stack = user;
+    if (offset > 8 || (offset & 3u))
+        return 0;
+    uint32_t slot = offset / 4;
+    if (!stack->readable[slot])
+        return 0;
+    *value = stack->word[slot];
+    return 1;
+}
+
 static int read_word(void *user, uint32_t address, uint32_t *value)
 {
     const struct fake_guest *guest = user;
@@ -123,6 +140,31 @@ static void get_resource_facts_mark_missing_temporary_and_key_unreadable(void)
     CHECK(strcmp(line, "[trap-facts] get-resource phase=in-flight key=unreadable,unreadable,unreadable,unreadable riid=AC8A7A29 tmp=none vtable=none qi=none al=pending out=unreadable") == 0);
 }
 
+static void query_interface_riid_is_found_in_each_supported_stack_slot(void)
+{
+    static const uint32_t offsets[] = {0, 4, 8};
+    const uint32_t riid = 0xAC8A7A29u;
+    for (uint32_t slot = 0; slot < sizeof offsets / sizeof offsets[0]; ++slot) {
+        struct fake_stack stack = {.word = {0x11111111u, 0x22222222u, 0x33333333u}, .readable = {1, 1, 1}};
+        stack.word[slot] = riid;
+        CHECK_EQ(trap_facts_find_riid_stack_slot(read_stack_word, &stack, riid), offsets[slot]);
+    }
+}
+
+static void query_interface_riid_skips_unreadable_words_and_uses_first_match(void)
+{
+    struct fake_stack stack = {.word = {0xAC8A7A29u, 0xAC8A7A29u, 0x33333333u}, .readable = {0, 1, 1}};
+    CHECK_EQ(trap_facts_find_riid_stack_slot(read_stack_word, &stack, 0xAC8A7A29u), 4u);
+    stack.readable[0] = 1;
+    CHECK_EQ(trap_facts_find_riid_stack_slot(read_stack_word, &stack, 0xAC8A7A29u), 0u);
+    stack.word[0] = 0x11111111u;
+    stack.word[1] = 0x22222222u;
+    CHECK_EQ(trap_facts_find_riid_stack_slot(read_stack_word, &stack, 0xAC8A7A29u),
+             TRAP_FACTS_RIID_STACK_SLOT_NONE);
+    CHECK_EQ(trap_facts_find_riid_stack_slot(NULL, &stack, 0xAC8A7A29u),
+             TRAP_FACTS_RIID_STACK_SLOT_NONE);
+}
+
 static void negative_offsets_print_with_a_minus_sign(void)
 {
     struct fake_guest guest = {0};
@@ -182,6 +224,8 @@ int main(void)
     vtable_slot_marks_unreadable_links_and_does_not_wrap();
     get_resource_facts_join_key_temporary_object_and_result();
     get_resource_facts_mark_missing_temporary_and_key_unreadable();
+    query_interface_riid_is_found_in_each_supported_stack_slot();
+    query_interface_riid_skips_unreadable_words_and_uses_first_match();
     negative_offsets_print_with_a_minus_sign();
     a_base_near_the_top_of_the_address_space_does_not_wrap();
     bad_arguments_and_tiny_buffers_write_nothing_out_of_bounds();

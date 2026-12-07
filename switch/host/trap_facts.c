@@ -7,12 +7,26 @@
 #define LOW_MEMORY_WORDS 4
 
 static const uint32_t low_memory_addresses[LOW_MEMORY_WORDS] = {0x0u, 0x4u, 0x23u, 0x24u};
+static const uint32_t riid_stack_offsets[] = {0u, 4u, 8u};
 
 struct cursor {
     char *line;
     size_t capacity;
     size_t used;
 };
+
+uint32_t trap_facts_find_riid_stack_slot(trap_facts_stack_reader reader, void *user, uint32_t riid)
+{
+    uint32_t value;
+    if (!reader)
+        return TRAP_FACTS_RIID_STACK_SLOT_NONE;
+    for (size_t index = 0; index < sizeof riid_stack_offsets / sizeof riid_stack_offsets[0]; ++index) {
+        uint32_t offset = riid_stack_offsets[index];
+        if (reader(user, offset, &value) && value == riid)
+            return offset;
+    }
+    return TRAP_FACTS_RIID_STACK_SLOT_NONE;
+}
 
 static void append_text(struct cursor *cursor, const char *format, uint32_t first, uint32_t second)
 {

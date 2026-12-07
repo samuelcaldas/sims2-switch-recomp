@@ -151,6 +151,12 @@ static int e12_stack_word(uint32_t offset, uint32_t *value)
     return dump_guest_word(NULL, g_esp + offset, value);
 }
 
+static int e12_read_stack_word(void *user, uint32_t offset, uint32_t *value)
+{
+    (void)user;
+    return e12_stack_word(offset, value);
+}
+
 static void e12_get_resource_probe(void)
 {
     uint32_t key_address, riid, output_address, type;
@@ -448,15 +454,17 @@ recomp_func_t void_resolve(uint32_t va)
     }
     if (__builtin_expect(trace_n > 0, 0)) ++g_dispatch_gen;   /* traced targets: see every call */
 #if VOID_PLATFORM_IS_SWITCH
-    if (e12_resource_probe.active && g_cur_func == E12_GET_RESOURCE_VA) {
-        uint32_t iid;
-        if (e12_stack_word(4, &iid) && iid == e12_resource_probe.facts.riid) {
+    if (e12_resource_probe.active && !e12_resource_probe.facts.qi_seen && g_cur_func == E12_GET_RESOURCE_VA) {
+        uint32_t riid_offset = trap_facts_find_riid_stack_slot(
+            e12_read_stack_word, NULL, e12_resource_probe.facts.riid);
+        if (riid_offset != TRAP_FACTS_RIID_STACK_SLOT_NONE) {
             e12_resource_probe.facts.tmp = g_ecx;
             e12_resource_probe.facts.tmp_seen = 1;
             e12_resource_probe.facts.qi_target = va;
             e12_resource_probe.facts.qi_seen = 1;
             e12_resource_probe.facts.vtable_readable =
                 dump_guest_word(NULL, g_ecx, &e12_resource_probe.facts.vtable);
+            void_log("[e12-resource] QueryInterface riid-slot=esp+%u", riid_offset);
         }
     }
 #endif
