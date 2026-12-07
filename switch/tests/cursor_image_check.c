@@ -128,7 +128,7 @@ static void damaged_files_are_refused_without_a_crash(void)
     CHECK_EQ(cursor_image_decode(cursor.bytes, 0, &image), CURSOR_IMAGE_BAD_HEADER);
     CHECK_EQ(cursor_image_decode(cursor.bytes, 5, &image), CURSOR_IMAGE_TRUNCATED);
     CHECK_EQ(cursor_image_decode(cursor.bytes, cursor.used - 1, &image), CURSOR_IMAGE_TRUNCATED);
-    cursor.bytes[2] = 1; /* an icon, not a cursor */
+    cursor.bytes[2] = 3; /* neither an icon nor a cursor */
     CHECK_EQ(cursor_image_decode(cursor.bytes, cursor.used, &image), CURSOR_IMAGE_BAD_HEADER);
     cursor.bytes[2] = 2;
     cursor.bytes[4] = 0; /* zero entries */
@@ -136,6 +136,23 @@ static void damaged_files_are_refused_without_a_crash(void)
     cursor.bytes[4] = 1;
     cursor.bytes[22 + 14] = 7; /* bits per pixel the decoder does not support */
     CHECK_EQ(cursor_image_decode(cursor.bytes, cursor.used, &image), CURSOR_IMAGE_UNSUPPORTED);
+}
+
+/* The game's movein.cur is an icon file (type 1) with a .cur name; Windows loads it as a cursor. Its entry has no
+ * hotspot (the fields are planes and bit count, 0 there), so the hotspot is the top-left corner. */
+static void an_icon_file_named_cur_loads_with_the_hotspot_at_the_corner(void)
+{
+    struct builder cursor;
+    struct cursor_image image;
+    const uint8_t xor_rows[8] = {0};
+    const uint8_t and_rows[8] = {0};
+    build_cur(&cursor, 2, 2, 1, 1, 1, black_white, 2, xor_rows, sizeof xor_rows, and_rows, sizeof and_rows);
+    cursor.bytes[2] = 1;
+    cursor.bytes[10] = 1; cursor.bytes[12] = 1; /* planes and bits as many icon files carry them */
+    CHECK_EQ(cursor_image_decode(cursor.bytes, cursor.used, &image), CURSOR_IMAGE_OK);
+    CHECK_EQ(image.frames[0].hotspot_x, 0);
+    CHECK_EQ(image.frames[0].hotspot_y, 0);
+    cursor_image_release(&image);
 }
 
 static void a_hotspot_outside_the_image_is_refused(void)
@@ -237,6 +254,7 @@ int main(void)
     eight_bit_cursors_use_the_palette_and_the_and_mask_for_transparency();
     thirty_two_bit_cursors_keep_their_alpha();
     damaged_files_are_refused_without_a_crash();
+    an_icon_file_named_cur_loads_with_the_hotspot_at_the_corner();
     a_hotspot_outside_the_image_is_refused();
     an_oversized_image_is_refused();
     animated_cursors_decode_every_frame_and_follow_their_timing();

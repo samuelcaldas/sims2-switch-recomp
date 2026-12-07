@@ -215,10 +215,11 @@ static enum cursor_image_status decode_cur(const struct view *file, struct curso
 {
     const uint8_t *entry = file->bytes + CUR_HEADER_BYTES;
     struct view image;
-    uint32_t length, offset;
+    uint32_t length, offset, kind;
     if (file->size < CUR_HEADER_BYTES + CUR_ENTRY_BYTES)
         return CURSOR_IMAGE_TRUNCATED;
-    if (read16(file->bytes) != 0 || read16(file->bytes + 2) != 2)
+    kind = read16(file->bytes + 2);
+    if (read16(file->bytes) != 0 || (kind != 1 && kind != 2))
         return CURSOR_IMAGE_BAD_HEADER;
     if (read16(file->bytes + 4) == 0)
         return CURSOR_IMAGE_NO_FRAMES;
@@ -228,7 +229,9 @@ static enum cursor_image_status decode_cur(const struct view *file, struct curso
         return CURSOR_IMAGE_TRUNCATED;
     image.bytes = file->bytes + offset;
     image.size = length;
-    return fill_frame(&image, read16(entry + 4), read16(entry + 6), frame);
+    /* an icon file (type 1) has planes and bit count where a cursor has its hotspot: Windows loads it with the
+     * hotspot at the corner (the game ships movein.cur like that) */
+    return fill_frame(&image, kind == 2 ? read16(entry + 4) : 0, kind == 2 ? read16(entry + 6) : 0, frame);
 }
 
 static enum cursor_image_status decode_single(const struct view *file, struct cursor_image *out)

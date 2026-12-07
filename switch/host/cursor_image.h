@@ -2,7 +2,7 @@
  *
  * Purpose: the original game loads about 60 cursors with LoadCursorFromFileA from real files (123 .cur and one
  * animated .ani ship with it); the Switch host has to turn those bytes into pictures the renderer can draw.
- * Rules: pure and host-tested, no game file in the tests. Supported: cursors (type 2) with 1, 8 or 32 bits per
+ * Rules: pure and host-tested, no game file in the tests. Supported: cursors (type 2) and icon files named .cur (type 1, hotspot at the corner, as Windows loads the game's movein.cur) with 1, 8 or 32 bits per
  * pixel and uncompressed (BI_RGB) data, the first directory entry only; animated cursors (RIFF ACON) whose
  * frames are such cursors. Monochrome pixels follow the AND/XOR table: (0,0) black, (0,1) white, (1,0)
  * transparent, (1,1) "invert the screen"; invert pixels are drawn white and the transparent pixels touching one
