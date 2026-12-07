@@ -47,7 +47,7 @@ def check_ini_key():
     require("switch/launcher/ini_parse.c", r"thread_profile = false", "the default ini must list thread_profile = false")
     require("switch/launcher/ini_values.c", r'"thread_profile"\)\)\s*return \(struct ini_assignment\)\{11, boolean\(value, &config->thread_profile\)\}',
             "[debug] thread_profile must be parsed as assignment id 11")
-    require("switch/launcher/ini_values.c", r"PROFILE_ID_OFFSET = 12", "PROFILE_ID_OFFSET must move past the new id (11)")
+    require("switch/launcher/ini_values.c", r"PROFILE_ID_OFFSET = 13", "PROFILE_ID_OFFSET must move past the new id (12, calib_marks)")
     require("switch/launcher/apply_settings_libnx.c", r'set_integer\("S2_THREAD_PROFILE",\s*config->thread_profile\)',
             "launcher must export S2_THREAD_PROFILE")
 
