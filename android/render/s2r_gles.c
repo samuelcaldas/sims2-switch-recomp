@@ -2435,12 +2435,29 @@ static void draw_cursor_overlay(int32_t window_w, int32_t window_h, int32_t x, i
     uint32_t cursor_x = 0, cursor_y = 0;
     int game_w = 0, game_h = 0;
     float scale, left, bottom;
-    if (!s2_cursor_overlay || !switch_game_input_cursor_shown || !void_input_cursor || !void_input_screen_size ||
-        !switch_game_input_cursor_shown()) return;
-    if (w <= 0 || h <= 0 || !s2_cursor_overlay(&overlay, rgba) || !cursor_gl_prepare()) return;
+    static unsigned frames, reported_skips, reported_draws;
+    ++frames;
+    if (!s2_cursor_overlay || !switch_game_input_cursor_shown || !void_input_cursor || !void_input_screen_size) {
+        if (reported_skips++ < 2) LOGGL("cursor overlay: a link seam is missing (overlay=%d shown=%d)", s2_cursor_overlay != NULL,
+            switch_game_input_cursor_shown != NULL);
+        return;
+    }
+    /* what the emulator run needs to see: why nothing is drawn, once per frame bucket of 600 (about 10 s) */
+    if (!switch_game_input_cursor_shown() || w <= 0 || h <= 0 || !s2_cursor_overlay(&overlay, rgba)) {
+        if (frames % 600u == 1u && reported_skips++ < 12)
+            LOGGL("cursor overlay: not drawn at frame %u (input shows it=%d, game wants a cursor=%d)", frames,
+                (int)switch_game_input_cursor_shown(), (int)(w > 0 && h > 0 && s2_cursor_overlay(&overlay, rgba)));
+        return;
+    }
+    if (!cursor_gl_prepare()) return;
     void_input_screen_size(&game_w, &game_h);
     if (game_w <= 0 || game_h <= 0) return;
     void_input_cursor(&cursor_x, &cursor_y);
+    if (reported_draws < 4 || frames % 600u == 0u) {
+        ++reported_draws;
+        LOGGL("cursor overlay: frame %u drew %ux%u at input %u,%u (game %dx%d, window %dx%d, fit %d,%d %dx%d)", frames,
+            overlay.width, overlay.height, cursor_x, cursor_y, game_w, game_h, window_w, window_h, x, y, w, h);
+    }
     if (cursor_gl.serial != overlay.serial || !cursor_gl.uploaded) {
         bind_unit_texture(24, GL_TEXTURE_2D, cursor_gl.texture);
         set_active_unit(24);
