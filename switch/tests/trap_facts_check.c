@@ -57,6 +57,72 @@ static void words_around_a_base_cover_the_requested_offsets(void)
     CHECK(strcmp(line, "[trap-facts] ebp=00001000 +58=000000AA +5C=00000000 +60=unreadable") == 0);
 }
 
+static void e12_resource_key_object_and_group_are_printable(void)
+{
+    struct fake_guest guest = {0};
+    char line[TRAP_FACTS_LINE_BYTES];
+    const int32_t offsets[] = {-0x1C, -0x18, -0x14, -0x10, 0x0C, 0x50};
+    put(&guest, 0x1000 - 0x1C, 0xAC8A7A2Eu);
+    put(&guest, 0x1000 - 0x18, 0x12345678u);
+    put(&guest, 0x1000 - 0x14, 1u);
+    put(&guest, 0x1000 - 0x10, 0u);
+    put(&guest, 0x1000 + 0x0C, 0x3000u);
+    put(&guest, 0x1000 + 0x50, 0x00000023u);
+    CHECK(trap_facts_words(line, sizeof line, "ebp-e12", 0x1000, offsets,
+                           sizeof offsets / sizeof offsets[0], read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] ebp-e12=00001000 -1C=AC8A7A2E -18=12345678 -14=00000001 -10=00000000 +C=00003000 +50=00000023") == 0);
+}
+
+static void vtable_slot_reports_the_frame_object_and_method(void)
+{
+    struct fake_guest guest = {0};
+    char line[TRAP_FACTS_LINE_BYTES];
+    put(&guest, 0x1000 + 0x0C, 0x3000u);
+    put(&guest, 0x3000, 0x4000u);
+    put(&guest, 0x4000 + 0x14, 0xA04799B0u);
+    CHECK(trap_facts_vtable_slot(line, sizeof line, "ebp", 0x1000, 0x0C, 0x14, read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] vtable-slot ebp +C=00003000 object=00003000 vtable=00004000 +14=A04799B0") == 0);
+}
+
+static void vtable_slot_marks_unreadable_links_and_does_not_wrap(void)
+{
+    struct fake_guest guest = {0};
+    char line[TRAP_FACTS_LINE_BYTES];
+    CHECK(trap_facts_vtable_slot(line, sizeof line, "ebp", 0x1000, 0x0C, 0x14, read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] vtable-slot ebp +C=unreadable object=unreadable vtable=unreadable +14=unreadable") == 0);
+    CHECK(trap_facts_vtable_slot(line, sizeof line, "ebp", 0xFFFFFFF8u, 0x0C, 0x14, read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] vtable-slot ebp +C=unreadable object=unreadable vtable=unreadable +14=unreadable") == 0);
+}
+
+static void get_resource_facts_join_key_temporary_object_and_result(void)
+{
+    struct fake_guest guest = {0};
+    char line[TRAP_FACTS_LINE_BYTES];
+    struct trap_facts_resource_call call = {
+        .key_address = 0x5000u, .riid = 0xAC8A7A29u, .tmp = 0x3000u, .vtable = 0x4000u,
+        .qi_target = 0xA0B47770u, .al = 0, .output = 0, .phase = TRAP_FACTS_RESOURCE_RETURN,
+        .tmp_seen = 1, .vtable_readable = 1, .qi_seen = 1, .al_valid = 1, .output_readable = 1,
+    };
+    put(&guest, 0x5000u, 0xAC8A7A2Eu);
+    put(&guest, 0x5004u, 0x12345678u);
+    put(&guest, 0x5008u, 1u);
+    put(&guest, 0x500Cu, 0u);
+    CHECK(trap_facts_get_resource(line, sizeof line, &call, read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] get-resource phase=return key=AC8A7A2E,12345678,00000001,00000000 riid=AC8A7A29 tmp=00003000 vtable=00004000 qi=A0B47770 al=00 out=00000000") == 0);
+}
+
+static void get_resource_facts_mark_missing_temporary_and_key_unreadable(void)
+{
+    struct fake_guest guest = {0};
+    char line[TRAP_FACTS_LINE_BYTES];
+    struct trap_facts_resource_call call = {
+        .key_address = 0xFFFFFFFCu, .riid = 0xAC8A7A29u, .tmp_seen = 0, .vtable_readable = 0,
+        .qi_seen = 0, .output_readable = 0, .al = 1, .phase = TRAP_FACTS_RESOURCE_IN_FLIGHT,
+    };
+    CHECK(trap_facts_get_resource(line, sizeof line, &call, read_word, &guest) > 0);
+    CHECK(strcmp(line, "[trap-facts] get-resource phase=in-flight key=unreadable,unreadable,unreadable,unreadable riid=AC8A7A29 tmp=none vtable=none qi=none al=pending out=unreadable") == 0);
+}
+
 static void negative_offsets_print_with_a_minus_sign(void)
 {
     struct fake_guest guest = {0};
@@ -111,6 +177,11 @@ int main(void)
     the_icall_record_names_both_ends();
     low_memory_facts_print_each_word_or_unreadable();
     words_around_a_base_cover_the_requested_offsets();
+    e12_resource_key_object_and_group_are_printable();
+    vtable_slot_reports_the_frame_object_and_method();
+    vtable_slot_marks_unreadable_links_and_does_not_wrap();
+    get_resource_facts_join_key_temporary_object_and_result();
+    get_resource_facts_mark_missing_temporary_and_key_unreadable();
     negative_offsets_print_with_a_minus_sign();
     a_base_near_the_top_of_the_address_space_does_not_wrap();
     bad_arguments_and_tiny_buffers_write_nothing_out_of_bounds();

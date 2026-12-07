@@ -383,6 +383,7 @@ int void_files_init(const char *game_root, const char *data_root);
 int void_files_flush_on_exit(void);
 void void_files_neighborhood_save_result(int success);
 void void_files_flush_for_pause(void);
+void void_files_trace_flush(void);
 void void_files_overlay(const char *dir);
 const char *void_overlay_path(const char *windows_path);
 uint32_t void_cwd_get(char *out, uint32_t cap);

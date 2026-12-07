@@ -132,6 +132,73 @@ void_fn void_dispatch_find(uint32_t va)
     }
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+#define E12_GET_RESOURCE_VA 0xA09B4D20u
+#define E12_GET_RESOURCE_TYPE 0xAC8A7A2Eu
+#define E12_GET_RESOURCE_IID 0xAC8A7A29u
+static void_fn e12_get_resource_real;
+static struct {
+    int active;
+    uint32_t output_address;
+    struct trap_facts_resource_call facts;
+} e12_resource_probe;
+static int dump_guest_word(void *user, uint32_t address, uint32_t *value);
+
+static int e12_stack_word(uint32_t offset, uint32_t *value)
+{
+    if (g_esp > 0xFFFFFFFCu - offset)
+        return 0;
+    return dump_guest_word(NULL, g_esp + offset, value);
+}
+
+static void e12_get_resource_probe(void)
+{
+    uint32_t key_address, riid, output_address, type;
+    char line[TRAP_FACTS_LINE_BYTES];
+    if (!e12_stack_word(4, &key_address) || !e12_stack_word(8, &riid) ||
+        !e12_stack_word(12, &output_address) || !dump_guest_word(NULL, key_address, &type) ||
+        type != E12_GET_RESOURCE_TYPE || riid != E12_GET_RESOURCE_IID) {
+        e12_get_resource_real();
+        return;
+    }
+    e12_resource_probe.active = 1;
+    e12_resource_probe.output_address = output_address;
+    e12_resource_probe.facts = (struct trap_facts_resource_call){
+        .key_address = key_address,
+        .riid = riid,
+        .phase = TRAP_FACTS_RESOURCE_ENTRY,
+    };
+    trap_facts_get_resource(line, sizeof line, &e12_resource_probe.facts, dump_guest_word, NULL);
+    void_log("%s ppv-slot=%08X", line, output_address);
+    /* Force the indirect QueryInterface in GetResource through void_resolve once so its ECX object
+     * and vtable can be captured. No guest register, argument, or return value is changed. */
+    ++g_dispatch_gen;
+    e12_get_resource_real();
+    if (!e12_resource_probe.active)
+        return;
+    e12_resource_probe.facts.phase = TRAP_FACTS_RESOURCE_RETURN;
+    e12_resource_probe.facts.al = g_eax;
+    e12_resource_probe.facts.al_valid = 1;
+    e12_resource_probe.facts.output_readable =
+        dump_guest_word(NULL, output_address, &e12_resource_probe.facts.output);
+    trap_facts_get_resource(line, sizeof line, &e12_resource_probe.facts, dump_guest_word, NULL);
+    void_log("%s ppv-slot=%08X", line, output_address);
+    e12_resource_probe.active = 0;
+}
+
+static void e12_install_get_resource_probe(void)
+{
+    void_fn original = void_dispatch_find(E12_GET_RESOURCE_VA);
+    if (!original || original == e12_get_resource_probe) {
+        void_log("[e12-resource] GetResource probe unavailable target=%08X", E12_GET_RESOURCE_VA);
+        return;
+    }
+    e12_get_resource_real = original;
+    void_dispatch_add(E12_GET_RESOURCE_VA, e12_get_resource_probe);
+    void_log("[e12-resource] GetResource probe installed target=%08X", E12_GET_RESOURCE_VA);
+}
+#endif
+
 void void_dispatch_image(uint32_t lo, uint32_t hi)
 {
     if (image_count < 64) { image_lo[image_count] = lo; image_hi[image_count] = hi; ++image_count; }
@@ -150,6 +217,9 @@ void void_dispatch_init(void)
             void_fatal("dispatch table not strictly sorted at %u", i);
         void_dispatch_add(recomp_dispatch_table[i].address, recomp_dispatch_table[i].func);
     }
+#if VOID_PLATFORM_IS_SWITCH
+    e12_install_get_resource_probe();
+#endif
     void_log("[void] dispatch: %u lifted entries", recomp_dispatch_count);
 }
 
@@ -377,6 +447,19 @@ recomp_func_t void_resolve(uint32_t va)
         if (count_thunks) ++g_dispatch_gen;   /* every call has to come here to be counted */
     }
     if (__builtin_expect(trace_n > 0, 0)) ++g_dispatch_gen;   /* traced targets: see every call */
+#if VOID_PLATFORM_IS_SWITCH
+    if (e12_resource_probe.active && g_cur_func == E12_GET_RESOURCE_VA) {
+        uint32_t iid;
+        if (e12_stack_word(4, &iid) && iid == e12_resource_probe.facts.riid) {
+            e12_resource_probe.facts.tmp = g_ecx;
+            e12_resource_probe.facts.tmp_seen = 1;
+            e12_resource_probe.facts.qi_target = va;
+            e12_resource_probe.facts.qi_seen = 1;
+            e12_resource_probe.facts.vtable_readable =
+                dump_guest_word(NULL, g_ecx, &e12_resource_probe.facts.vtable);
+        }
+    }
+#endif
     uint32_t slot = resolve_slot(va);
     if (__builtin_expect(resolve_cache[slot].va == va && va, 1)) return (recomp_func_t)resolve_cache[slot].fn;
 #if VOID_PLATFORM_IS_SWITCH
@@ -466,16 +549,27 @@ static int dump_low_word(void *user, uint32_t address, uint32_t *value)
 
 static void dump_trap_facts(void)
 {
-    static const int32_t frame_offsets[] = {-8, -4, 0, 4, 8, 0x58, 0x5C, 0x60, 0x64, 0x68};
+    static const int32_t key_offsets[] = {-0x1C, -0x18, -0x14, -0x10};
+    static const int32_t frame_offsets[] = {-8, -4, 0, 4, 8, 0x0C, 0x50, 0x58, 0x5C, 0x60, 0x64, 0x68};
     char line[TRAP_FACTS_LINE_BYTES];
     uint32_t slot = ICALL_TRACE_SIZE - 1;
     trap_facts_icall(line, sizeof line, g_icall_from[slot], g_icall_trace[slot]);
     void_log("%s", line);
     trap_facts_low_memory(line, sizeof line, dump_low_word, NULL);
     void_log("%s vm_readable_page0=%d", line, void_vm_readable(0, 4));
+    trap_facts_words(line, sizeof line, "ebp-key", g_ebp, key_offsets, sizeof key_offsets / sizeof key_offsets[0],
+                     dump_guest_word, NULL);
+    void_log("%s", line);
     trap_facts_words(line, sizeof line, "ebp", g_ebp, frame_offsets, sizeof frame_offsets / sizeof frame_offsets[0],
                      dump_guest_word, NULL);
     void_log("%s", line);
+    trap_facts_vtable_slot(line, sizeof line, "ebp", g_ebp, 0x0C, 0x14, dump_guest_word, NULL);
+    void_log("%s", line);
+    if (e12_resource_probe.active) {
+        e12_resource_probe.facts.phase = TRAP_FACTS_RESOURCE_IN_FLIGHT;
+        trap_facts_get_resource(line, sizeof line, &e12_resource_probe.facts, dump_guest_word, NULL);
+        void_log("%s ppv-slot=%08X", line, e12_resource_probe.output_address);
+    }
 }
 #endif
 
@@ -514,6 +608,7 @@ void void_dump_state(const char *why)
     if (used) void_log("%s", line);
 #if VOID_PLATFORM_IS_SWITCH
     dump_trap_facts();
+    void_files_trace_flush();
 #endif
     void_log_flush();
 }
