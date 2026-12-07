@@ -11,7 +11,7 @@ const char launcher_default_ini[] =
     "ui_scale = 100\nfps_limit = 30\n\n"
     "[docked]\npointer = sticks\npointer_accel = 1.0\nrender_width = 1920\nrender_height = 1080\n"
     "render_scale = 100\nupscaler = 0\nui_scale = 100\nfps_limit = 60\n\n"
-    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\naudio = true\nasync_link = false\nframe_profile = false\nthread_profile = false\n";
+    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\naudio = true\nasync_link = false\nframe_profile = false\nthread_profile = false\ncalib_marks = false\n";
 
 void launcher_config_defaults(struct launcher_config *config)
 {

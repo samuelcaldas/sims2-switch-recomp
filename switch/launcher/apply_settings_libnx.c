@@ -89,5 +89,6 @@ void launcher_apply_initial_settings(const struct launcher_config *config)
     set_integer("S2_ASYNC_LINK", config->async_link);
     set_integer("S2_FRAME_PROFILE", config->frame_profile);
     set_integer("S2_THREAD_PROFILE", config->thread_profile);
+    set_integer("S2_CALIB_MARKS", config->calib_marks);
     set_integer("S2_LANGUAGE", (int)language_id(config->language));
 }
