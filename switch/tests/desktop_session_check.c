@@ -397,12 +397,14 @@ static void the_first_event_of_each_device_is_logged_once(void)
     desktop_feed_run(&feed, &snapshot, &rig.session, collect_line);
     CHECK_EQ(feed_lines.count, 1);
     expect_line(0, DESKTOP_FEED_FIRST_KEYBOARD);
+    CHECK_EQ(feed.last_sources, DESKTOP_SOURCE_KEYBOARD); /* the sources of the latest run, for the cursor policy */
     snapshot = raw_read(100, 0, 0, DESKTOP_USAGE_A);
     desktop_feed_run(&feed, &snapshot, &rig.session, collect_line);
     snapshot = raw_read(101, 4, 0, 0); /* the key is lifted and the mouse moves */
     desktop_feed_run(&feed, &snapshot, &rig.session, collect_line);
     CHECK_EQ(feed_lines.count, 2);
     expect_line(1, DESKTOP_FEED_FIRST_MOUSE);
+    CHECK((feed.last_sources & DESKTOP_SOURCE_MOUSE) != 0);
     snapshot = raw_read(102, 7, 0, DESKTOP_USAGE_A);
     desktop_feed_run(&feed, &snapshot, &rig.session, collect_line);
     CHECK_EQ(feed_lines.count, 2);

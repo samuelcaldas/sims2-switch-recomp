@@ -13,7 +13,7 @@ MOJO_NAMES := mojoshader mojoshader_common mojoshader_assembler mojoshader_prepr
     mojoshader_lexer mojoshader_profile_common mojoshader_profile_glsl \
     mojoshader_profile_d3d mojoshader_profile_bytecode
 RENDER_OBJECTS := $(addprefix $(OBJECT_DIR)/,$(addsuffix .o,$(RENDERER_NAMES) $(D3D_NAMES) $(MOJO_NAMES)))
-APP_CFLAGS += -Irender -I$(D3D_DIR) -I$(RENDERER_DIR) -Irender/include -include render/platform_seams.h -I$(MOJO_DIR) -I$(OUTPUT_DIR) -DVOID_GUEST_BASE_RUNTIME
+APP_CFLAGS += -Ihost -Irender -I$(D3D_DIR) -I$(RENDERER_DIR) -Irender/include -include render/platform_seams.h -I$(MOJO_DIR) -I$(OUTPUT_DIR) -DVOID_GUEST_BASE_RUNTIME
 MOJO_FLAGS := -DMOJOSHADER_FLIP_RENDERTARGET -DMOJOSHADER_DEPTH_CLIPPING \
     -DSUPPORT_PROFILE_HLSL=0 -DSUPPORT_PROFILE_ARB1=0 -DSUPPORT_PROFILE_ARB1_NV=0 \
     -DSUPPORT_PROFILE_METAL=0 -DSUPPORT_PROFILE_SPIRV=0 -DSUPPORT_PROFILE_GLSPIRV=0 \

@@ -12,7 +12,16 @@
 #include "s2r_internal.h"
 #if VOID_PLATFORM_IS_SWITCH
 #include "platform_seams.h"
+#include "cursor_registry.h"
+#include "../host/input.h"
+#include <stdbool.h>
 void switch_frame_stats_capture(int width, int height) __attribute__((weak));
+/* The original cursor: the picture the game selected (user32.c) and whether the player is not on the touch screen
+ * (game_input.c). Weak so a link without them draws no cursor. */
+int s2_cursor_overlay(struct cursor_overlay *out, uint8_t *rgba) __attribute__((weak));
+bool switch_game_input_cursor_shown(void) __attribute__((weak));
+void void_input_screen_size(int *w, int *h) __attribute__((weak)); /* input.c is not in the renderer probe */
+void void_input_cursor(uint32_t *x, uint32_t *y) __attribute__((weak));
 #endif
 #include "s2r_spec.h"
 #include <EGL/egl.h>
@@ -2375,6 +2384,118 @@ static int shader_present(GLuint image, uint32_t image_w, uint32_t image_h, int3
     return 1;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* The game's own cursor on top of the finished frame (docs/sot/switch.md, "original cursors"). The game selects
+ * Windows cursors from files (LoadCursorFromFileA + SetCursor); there is no OS cursor on the Switch, so the
+ * picture is drawn here: one textured quad after the frame stats capture (the capture hash does not depend on
+ * the pointer). Own program and sampler, texture unit 24 (game draws use 4..23, unit 31 is the upload scratch).
+ * The position is in the game's input space (void_input_cursor), scaled by the present fit; the window's rows go
+ * up, so the quad's Y is flipped. */
+static struct {
+    GLuint program, vao, texture, sampler;
+    GLint image_loc, rect_loc, window_loc;
+    uint64_t serial;
+    int ready, failed, uploaded;
+} cursor_gl;
+
+static int cursor_gl_prepare(void)
+{
+    static const char *vs_src = "#version 300 es\n"
+        "uniform highp vec4 rect;uniform highp vec2 window;out highp vec2 uv;\n"
+        "void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1);uv=vec2(p.x,1.0-p.y);"
+        "gl_Position=vec4(((rect.xy+p*rect.zw)/window)*2.0-1.0,0,1);}";
+    static const char *fs_src = "#version 300 es\nprecision highp float;\n"
+        "uniform highp sampler2D image;in highp vec2 uv;layout(location=0)out vec4 color;\n"
+        "void main(){color=texture(image,uv);}";
+    GLuint prog;
+    if (cursor_gl.ready) return 1;
+    if (cursor_gl.failed) return 0;
+    prog = link_program(vs_src, fs_src);
+    if (!prog) { cursor_gl.failed = 1; LOGGL("cursor overlay program failed: no cursor is drawn"); return 0; }
+    cursor_gl.program = prog;
+    cursor_gl.image_loc = glGetUniformLocation(prog, "image");
+    cursor_gl.rect_loc = glGetUniformLocation(prog, "rect");
+    cursor_gl.window_loc = glGetUniformLocation(prog, "window");
+    glGenVertexArrays(1, &cursor_gl.vao);
+    glGenTextures(1, &cursor_gl.texture);
+    glGenSamplers(1, &cursor_gl.sampler);
+    glSamplerParameteri(cursor_gl.sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glSamplerParameteri(cursor_gl.sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glSamplerParameteri(cursor_gl.sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(cursor_gl.sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    cursor_gl.ready = 1;
+    return 1;
+}
+
+/* The fit rectangle (x, y, w, h) is the one the frame was presented into, in window pixels with y up. */
+static void draw_cursor_overlay(int32_t window_w, int32_t window_h, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    static uint8_t rgba[CURSOR_REGISTRY_PIXEL_BYTES];
+    struct cursor_overlay overlay;
+    uint32_t cursor_x = 0, cursor_y = 0;
+    int game_w = 0, game_h = 0;
+    float scale, left, bottom;
+    static unsigned frames, reported_skips, reported_draws;
+    ++frames;
+    if (!s2_cursor_overlay || !switch_game_input_cursor_shown || !void_input_cursor || !void_input_screen_size) {
+        if (reported_skips++ < 2) LOGGL("cursor overlay: a link seam is missing (overlay=%d shown=%d)", s2_cursor_overlay != NULL,
+            switch_game_input_cursor_shown != NULL);
+        return;
+    }
+    /* what the emulator run needs to see: why nothing is drawn, once per frame bucket of 600 (about 10 s) */
+    if (!switch_game_input_cursor_shown() || w <= 0 || h <= 0 || !s2_cursor_overlay(&overlay, rgba)) {
+        if (frames % 600u == 1u && reported_skips++ < 12)
+            LOGGL("cursor overlay: not drawn at frame %u (input shows it=%d, game wants a cursor=%d)", frames,
+                (int)switch_game_input_cursor_shown(), (int)(w > 0 && h > 0 && s2_cursor_overlay(&overlay, rgba)));
+        return;
+    }
+    if (!cursor_gl_prepare()) return;
+    void_input_screen_size(&game_w, &game_h);
+    if (game_w <= 0 || game_h <= 0) return;
+    void_input_cursor(&cursor_x, &cursor_y);
+    if (reported_draws < 4 || frames % 600u == 0u) {
+        ++reported_draws;
+        LOGGL("cursor overlay: frame %u drew %ux%u at input %u,%u (game %dx%d, window %dx%d, fit %d,%d %dx%d)", frames,
+            overlay.width, overlay.height, cursor_x, cursor_y, game_w, game_h, window_w, window_h, x, y, w, h);
+    }
+    if (cursor_gl.serial != overlay.serial || !cursor_gl.uploaded) {
+        bind_unit_texture(24, GL_TEXTURE_2D, cursor_gl.texture);
+        set_active_unit(24);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)overlay.width, (GLsizei)overlay.height, 0, GL_RGBA,
+            GL_UNSIGNED_BYTE, rgba);
+        cursor_gl.serial = overlay.serial;
+        cursor_gl.uploaded = 1;
+    }
+    scale = (float)w / (float)game_w;
+    left = (float)x + ((float)cursor_x * (float)w / (float)game_w) - (float)overlay.hotspot_x * scale;
+    bottom = (float)y + (float)h - ((float)cursor_y * (float)h / (float)game_h) -
+        (float)(overlay.height - (uint32_t)overlay.hotspot_y) * scale;
+    bind_unit_texture(24, GL_TEXTURE_2D, cursor_gl.texture);
+    glBindSampler(24, cursor_gl.sampler);
+    G.sampler_unit[24] = cursor_gl.sampler;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glViewport(0, 0, window_w, window_h);
+    glUseProgram(cursor_gl.program);
+    G.cur_program = cursor_gl.program;
+    glUniform1i(cursor_gl.image_loc, 24);
+    glUniform4f(cursor_gl.rect_loc, left, bottom, (float)overlay.width * scale, (float)overlay.height * scale);
+    glUniform2f(cursor_gl.window_loc, (float)window_w, (float)window_h);
+    glBindVertexArray(cursor_gl.vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(G.vao);
+    glBindSampler(24, 0);
+    G.sampler_unit[24] = 0;
+    glDisable(GL_BLEND);
+    G.raster_valid = 0;
+    gl_check("cursor overlay");
+}
+#endif
+
 /* The launcher's filters into output-size images (s2r_filter.c, d3d9_filter.c's order): each pass
  * a full-screen strip reading the previous result; the last image goes to the window pass. 0 when a
  * program is missing (the scene is shown unfiltered). */
@@ -2543,6 +2664,7 @@ static void gl_present(s2r_device *d)
             (uint32_t)w == image_w && (uint32_t)h == image_h ? GL_NEAREST : GL_LINEAR);
 #if VOID_PLATFORM_IS_SWITCH
     if (switch_frame_stats_capture) switch_frame_stats_capture(sw, sh);
+    draw_cursor_overlay(sw, sh, x, y, w, h);
 #endif
     if (G.swap_applied != 1) { eglSwapInterval(G.display, 1); G.swap_applied = 1; }
     frames_close();

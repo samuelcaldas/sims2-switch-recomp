@@ -5,6 +5,7 @@
 #include <string.h>
 #include <switch.h>
 
+#include "cursor_visibility.h"
 #include "desktop_feed.h"
 #include "input.h"
 #include "input_applet.h"
@@ -25,6 +26,7 @@ struct game_input_state {
     struct input_script script;
     struct input_world_context world_context;
     struct desktop_feed desktop;
+    struct cursor_visibility cursor;
     FILE *script_file;
     unsigned logged_events;
     bool script_done, script_failed;
@@ -34,6 +36,7 @@ static struct game_input_state game_input;
 /* Outside game_input: the game thread may still call switch_game_input_frame while it is torn down. */
 static struct input_pump input_pump;
 static atomic_bool pump_running;
+static atomic_bool cursor_shown;
 
 static void emit(const char *line)
 {
@@ -165,6 +168,9 @@ static void input_tick(void *user)
     report_new_touch_calls(before);
     /* USB mouse and keyboard: live input only, after the report (its pointer-intent calls are not touch events) */
     if (!game_input.script_file) desktop_feed_tick(&game_input.desktop, hid_libnx_read_desktop, &game_input.session, emit);
+    cursor_visibility_observe(&game_input.cursor, &frame, game_input.desktop.last_sources,
+                              game_input.session.mapper.deadzone);
+    atomic_store(&cursor_shown, cursor_visibility_shown(&game_input.cursor));
 }
 
 static bool start_pump(const struct launcher_config *config)
@@ -181,6 +187,11 @@ static bool start_pump(const struct launcher_config *config)
 }
 
 /* Called by the game thread at every present: it only counts (replay pacing) and never waits. */
+bool switch_game_input_cursor_shown(void)
+{
+    return atomic_load(&cursor_shown);
+}
+
 void switch_game_input_frame(void)
 {
     if (atomic_load(&pump_running)) input_pump_present(&input_pump);
@@ -189,6 +200,7 @@ void switch_game_input_frame(void)
 void switch_game_input_stop(void)
 {
     atomic_store(&pump_running, false);
+    atomic_store(&cursor_shown, false);
     input_pump_stop(&input_pump);
     input_session_release_desktop(&game_input.session);
     if (game_input.script_file) fclose(game_input.script_file);

@@ -17,7 +17,8 @@ void desktop_feed_run(struct desktop_feed *feed, const struct hid_desktop_snapsh
 {
     struct desktop_frame frame;
     hid_desktop_to_frame(&feed->tracker, snapshot, &frame);
-    log_first_use(feed, input_session_update_desktop(session, &frame), log_line);
+    feed->last_sources = input_session_update_desktop(session, &frame);
+    log_first_use(feed, feed->last_sources, log_line);
 }
 
 void desktop_feed_tick(struct desktop_feed *feed, void (*read)(struct hid_desktop_snapshot *snapshot),
