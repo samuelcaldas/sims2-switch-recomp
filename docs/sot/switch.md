@@ -392,7 +392,9 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   the game holds open answers `ERROR_ACCESS_DENIED`, as Windows does. When `userdata/rename_selftest` exists (emulator SD
   card only, never on the console), three `MoveFileEx` cases run through `move_file_ex` before the first guest create
   (`[files] rename selftest …`). `tools/check_switch_rename_replace.py` fails on a bare `rename(` in any Switch source.
-  Emulator and console results: pending.
+  `tools/rename_replace_run_report.py --label <run> --log <log> --userdata <dir> [--prev-log <sims2-log.prev.txt>]` gives a
+  run's verdict (report in `tmp/rename_replace_run_report/<run>.txt`); on main's emulator SD card (old build) it says FAIL:
+  `registry.txt` 274 B, `registry.txt.tmp` left, no replacement logged. Emulator and console results: pending.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
