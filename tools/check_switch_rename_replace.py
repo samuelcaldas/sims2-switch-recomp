@@ -62,6 +62,8 @@ CHECKS = (
     ("switch/launcher/file_log.c", r"\(void\)rename_replace\(path, prev\);", "the log rotation replaces the previous log"),
     ("switch/host/file_system_posix.c", r"#include \"rename_replace\.h\"", "file_system_posix.c includes the helper"),
     ("switch/host/file_system_posix.c", r"if \(rename_replace\(temp, full\) == 0\)", "write_atomic replaces its file"),
+    ("switch/render/probe_services.c", r"int void_switch_rename_replace\(const char \*from, const char \*to\)\s*\{[^}]*rename_replace\(",
+     "the GLES probe (switch/render/renderer.mk) links d3d9_shader.c without files.c, so it defines the Switch rename itself"),
 )
 
 

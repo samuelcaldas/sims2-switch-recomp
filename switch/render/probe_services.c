@@ -5,6 +5,7 @@
 #include "hud.h"
 #include "input.h"
 #include "zip_files.h"
+#include "rename_replace.h"
 
 const s2_window_binding s2_base_window_binding;
 s2_window_state s2_base_window_state;
@@ -12,6 +13,8 @@ const char *void_root_dir(void) { return ""; }
 const char *void_data_dir(void) { return ""; }
 char *void_path_to_host(const char *path) { (void)path; return NULL; }
 uint8_t *s2_read_file(const char *path, size_t *size) { (void)path; *size = 0; return NULL; }
+/* host.h maps void_rename_replace here on Switch; the game defines it in files.c, which this probe does not link. */
+int void_switch_rename_replace(const char *from, const char *to) { return rename_replace(from, to); }
 int s2_fps_limit(void) { return 0; }
 int s2_render_scale(void) { return 100; }
 int s2_ui_fsr(void) { return 0; }
