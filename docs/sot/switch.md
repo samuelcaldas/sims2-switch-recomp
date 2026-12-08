@@ -369,7 +369,7 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   buffered, never a readcache-backed path). A handle written since its last sync is synced before it closes, because the
   save, pause and exit syncs skip a handle with no descriptor. The next use reopens it through the lazy path without
   `O_TRUNC`, `O_CREAT` or `O_EXCL`. A release that fails leaves the handle open and it is not retried (`[files] handle cap kept <path> open`).
-  `[files] handle cap live=… released=… reopened=…` is logged every 15 ticks. UNVERIFIED on console.
+  `[files] handle cap live=… released=… reopened=…` is logged every 15 ticks. Built as `b0bfac1` (NRO `663b1953`, copied to the SD 2026-12-08 with a matching readback). UNVERIFIED on console.
   Earlier, `hw-run-20261206-191946` (before these lines) said: the next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
   50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
   `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most). Console run `hw-run-20261206-191946` printed none of these lines: the opens did not fail, so the
