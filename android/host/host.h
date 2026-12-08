@@ -358,6 +358,9 @@ int void_handle_close(uint32_t handle);
 uint32_t void_handle_dup(uint32_t handle);
 void_object *void_object_new(int kind, size_t extra);
 void void_object_release(void_object *object);
+#if VOID_PLATFORM_IS_SWITCH
+uint32_t void_object_refs(void_object *object);
+#endif
 /* Waits (handles), returning WAIT_OBJECT_0+i / WAIT_TIMEOUT / WAIT_FAILED. */
 uint32_t void_wait(int count, const uint32_t *handles, int wait_all, uint32_t timeout_ms);
 void void_object_signal(void_object *object);

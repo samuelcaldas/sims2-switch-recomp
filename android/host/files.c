@@ -512,6 +512,13 @@ typedef struct file_t {
     int cache_wrote;      /* wrote into readcache.c's blocks: written back when closed */
     const zm_entry *zip_entry;
     struct file_t *file_next;
+#if VOID_PLATFORM_IS_SWITCH
+    void_object *owner;   /* the guest handle's object: its reference count shows whether an operation is in flight */
+    uint64_t opened_seq;  /* when the descriptor was last opened */
+    int released;         /* closed by the descriptor cap: the next lazy open is a reopen */
+    int unsynced;         /* written since the last sync: a release syncs the descriptor before it closes it */
+    int release_failed;   /* a release failed: the handle stays open and is not picked again */
+#endif
 } file_t;
 
 #define WBUF_CAP (256u << 10)
@@ -520,6 +527,10 @@ static file_t *live_files;            /* machine held; identities follow renamed
 static int file_handles_ready;        /* published by the first guest file open */
 static uint32_t fs_live_handles;
 static uint32_t fs_peak_handles;
+#if VOID_PLATFORM_IS_SWITCH
+static uint64_t fd_open_seq;          /* order of descriptor opens: the oldest idle one is released first */
+static uint32_t fd_released_count, fd_reopened_count;
+#endif
 static pthread_mutex_t zip_copy_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void fs_fd_opened(void)
@@ -733,6 +744,9 @@ JNIEXPORT jboolean JNICALL Java_org_sims2_port_GameActivity_nativeNeighborhoodBa
 static int file_flush(file_t *f)
 {
     if (!f || !f->wlen) return 0;
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     VSTAT_BEGIN(start);
     uint32_t done = 0;
     int rc = 0;
@@ -991,6 +1005,10 @@ static uint32_t file_handle(int fd, char *host_path, int std_stream)
     file_t *f = (file_t *)o->data;
     f->fd = fd;
     if (fd >= 0 && !std_stream) fs_fd_opened();
+#if VOID_PLATFORM_IS_SWITCH
+    f->owner = o;
+    if (fd >= 0 && !std_stream) f->opened_seq = ++fd_open_seq;
+#endif
     f->std_stream = std_stream;
     f->host_path = host_path;
     if (f->host_path) {
@@ -1050,6 +1068,81 @@ static int files_lazy_open(void)
     }
     return state == 1;
 }
+
+#if VOID_PLATFORM_IS_SWITCH
+/* Console run 20261208-124428: the native descriptor count rose from 21 to 502 through lazy opens of about 500 game
+ * .package files, which the game keeps open for the whole session. The next create failed (FS 2-5024) at 502 and every
+ * create failed after it. Idle descriptors above the cap are closed here and reopened by the next use (the lazy path). */
+#define SWITCH_FD_CAP 128u
+
+/* Game packages only: they are the handles the console run kept open (about 500 .package files under userdata). */
+static int file_is_package(const char *path)
+{
+    const char *name = strrchr(path, '/');
+    const char *extension = name ? strrchr(name, '.') : NULL;
+    return extension && !strcasecmp(extension, ".package");
+}
+
+/* Only a handle with no operation in flight and no duplicate (the guest handle is the one reference) may be released. */
+static int file_releasable(file_t *f, file_t *keep)
+{
+    if (f == keep || f->fd < 0 || f->std_stream || f->is_dir || f->zip_entry || f->path_key || f->release_failed) return 0;
+    if (!f->host_path || !f->owner || f->werr) return 0;
+    if (!file_is_package(f->host_path)) return 0;
+    return void_object_refs(f->owner) == 1;
+}
+
+/* Closes the descriptor but keeps the handle: the position moves to lazy_pos and the truncating flags are dropped, so
+ * the reopen does not truncate. Returns 0, or the errno that keeps the handle open; *step names the call that failed.
+ * Nothing here opens the path: libnx's stat opens the file again, and on the console that failed with EIO for every
+ * package held open for writing. */
+static int file_release_descriptor(file_t *f, const char **step)
+{
+    *step = "flush";
+    if (f->wlen && file_flush(f)) return f->werr ? f->werr : EIO;
+    /* The durability paths (save, pause, exit) skip a handle with no descriptor, so a closed handle must already be synced. */
+    *step = "sync";
+    if (f->unsynced) {
+        int error = sync_file_data(f->fd, NULL);
+        if (error) return error;
+    }
+    f->unsynced = 0;
+    *step = "seek";
+    off_t at = lseek(f->fd, 0, SEEK_CUR);
+    if (at < 0) return errno;
+    file_unlist(f);
+    close(f->fd);
+    fs_fd_closed();
+    f->fd = -1;
+    f->lazy_pos = at;
+    f->lazy_flags &= ~(O_TRUNC | O_CREAT | O_EXCL);
+    f->lazy = 1;
+    if (f->writable) { dircache_writer(f->host_path, -1); f->writable = 0; }
+    f->released = 1;
+    return 0;
+}
+
+/* Releases the oldest releasable descriptors until the count is back at the cap (keep is never released). A handle whose
+ * release fails stays open and is not picked again, so one stuck handle cannot hold the cap off. */
+static void files_trim_descriptors(file_t *keep)
+{
+    while (__atomic_load_n(&fs_live_handles, __ATOMIC_RELAXED) > SWITCH_FD_CAP) {
+        file_t *victim = NULL;
+        for (file_t *f = live_files; f; f = f->file_next)
+            if (file_releasable(f, keep) && (!victim || f->opened_seq < victim->opened_seq)) victim = f;
+        if (!victim) return;
+        const char *step = "none";
+        int error = file_release_descriptor(victim, &step);
+        if (error) {
+            victim->release_failed = 1;
+            void_log("[files] handle cap kept %s open: release failed at %s (%s, raw_result=0x%08x)",
+                victim->host_path, step, strerror(error), switch_fs_last_result());
+            continue;
+        }
+        fd_released_count++;
+    }
+}
+#endif
 
 /* Open a lazy handle's descriptor (machine held; released meanwhile).
  * Returns 0, or -1 with errno set. */
@@ -1113,6 +1206,11 @@ static int file_open_now(file_t *f, uint32_t h)
         }
         f->fd = fd;
         fs_fd_opened();
+#if VOID_PLATFORM_IS_SWITCH
+        f->opened_seq = ++fd_open_seq;
+        if (f->released) { fd_reopened_count++; f->released = 0; }
+        files_trim_descriptors(f);
+#endif
         f->lazy = 0;
         if ((flags & O_ACCMODE) != O_RDONLY) {
             f->writable = 1;
@@ -1219,8 +1317,86 @@ static uint32_t create_file(const char *path, uint32_t access, uint32_t disposit
     return h;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* Console run 20261207-181918: every CreateFile(CREATE_NEW) failed (209,596 times, one unique name each), so the
+ * per-path report never fired. The errno of the first few is what says why. */
+static void create_new_failure_note(const char *host, int err, unsigned oflags)
+{
+    static unsigned noted;
+    if (noted >= 12u) return;
+    ++noted;
+    uint32_t raw = switch_fs_last_result();
+    void_log("[files] CREATE_NEW failed errno=%d (%s) oflags=%08x raw_result=0x%08x module=%u description=%u path=%s",
+        err, strerror(err), oflags, raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, host);
+}
+
+/* Once per boot: a plain create in the same folder and one in userdata/Temp, to tell a folder-level refusal from a
+ * name-level one. Each control removes the file it created. */
+static void create_new_controls(const char *host)
+{
+    static int create_new_controls_done;
+    if (create_new_controls_done) return;
+    create_new_controls_done = 1;
+    const char *slash = strrchr(host, '/');
+    char same_dir[2048], temp_dir[2048];
+    if (slash) {
+        snprintf(same_dir, sizeof same_dir, "%.*s/void_probe_create_new.txt", (int)(slash - host), host);
+        void_log("[files] CREATE_NEW control same-folder create raw_result=0x%08x path=%s",
+            switch_fs_probe_create(same_dir), same_dir);
+    }
+    snprintf(temp_dir, sizeof temp_dir, "%s/Temp/void_probe_create_new.txt", data_root);
+    void_log("[files] CREATE_NEW control userdata-temp create raw_result=0x%08x path=%s",
+        switch_fs_probe_create(temp_dir), temp_dir);
+}
+
+static void create_probe_note(const char *label, uint32_t raw, const char *path)
+{
+    void_log("[files] CREATE probe %s raw_result=0x%08x module=%u description=%u path=%s",
+        label, raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, path);
+}
+
+/* Once per boot, before the first guest create: a fresh name, a name that already exists (create call only, never
+ * deleted) and a name whose folder is missing. Shows whether Horizon refuses every create or only some of them. */
+static void create_boot_probes(void)
+{
+    static int done;
+    if (done || !data_root[0]) return;
+    done = 1;
+    char fresh[2048], existing[2048], missing[2048];
+    snprintf(fresh, sizeof fresh, "%s/Temp/void_probe_boot.txt", data_root);
+    snprintf(existing, sizeof existing, "%s/registry.txt", data_root);
+    snprintf(missing, sizeof missing, "%s/Temp/void_probe_no_such_dir/void_probe.txt", data_root);
+    create_probe_note("boot new name", switch_fs_probe_create(fresh), fresh);
+    create_probe_note("boot existing name (create only)", switch_fs_probe_create_existing(existing), existing);
+    create_probe_note("boot missing parent", switch_fs_probe_create(missing), missing);
+}
+
+/* Called from the iostat tick: the handle cap line every 15 ticks. The create probe that also ran here every 2 s was
+ * removed once the console confirmed the E13 fix (hw-run-20261208-184150). */
+void void_files_switch_tick(void)
+{
+    static unsigned ticks;
+    if (!data_root[0]) return;
+    if (ticks++ % 15) return;
+    uint32_t live = 0, peak = 0;
+    void_fs_handle_stats(&live, &peak);
+    void_log("[files] handle cap live=%u peak=%u cap=%u released=%u reopened=%u", live, peak, SWITCH_FD_CAP, fd_released_count, fd_reopened_count);
+}
+
+/* Called right after a failed reopen in readcache.c, on the same thread, so the Result is that open's. */
+void void_files_switch_reopen_note(const char *path)
+{
+    uint32_t raw = switch_fs_last_result();
+    void_log("[files] reopen probe raw_result=0x%08x module=%u description=%u path=%s",
+        raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, path ? path : "?");
+}
+#endif
+
 static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_t disposition, uint32_t flags)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    create_boot_probes();
+#endif
     if (!path || !*path) { void_set_last_error(ERROR_PATH_NOT_FOUND_); return WIN_INVALID_HANDLE; }
     if (!strncasecmp(path, "\\\\.\\", 4) || !strcasecmp(path, "CONOUT$") || !strcasecmp(path, "CONIN$")) {
         void_log("[void] CreateFile(%s): device paths are not supported", path);
@@ -1337,6 +1513,21 @@ static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_
         if (saving) --neighborhood_inflight;
         errno = e;
     }
+#if VOID_PLATFORM_IS_SWITCH
+    if (fd < 0 && !lazy && disposition == CREATE_NEW_) {
+        int first_error = errno;
+        create_new_failure_note(host, first_error, (unsigned)oflags);
+        create_new_controls(host);
+        /* libnx fails an O_EXCL open when its create call fails; the plain O_CREAT path goes on and opens. The name
+         * was known absent, so a retry without O_EXCL keeps CREATE_NEW's meaning. */
+        if (first_error != EEXIST && !exists) {
+            errno = 0;
+            fd = open(host, oflags & ~O_EXCL, 0664);
+            void_log("[files] CREATE_NEW retried without O_EXCL: %s (errno=%d)", fd >= 0 ? "opened" : "failed", fd >= 0 ? 0 : errno);
+            if (fd < 0) errno = first_error;
+        }
+    }
+#endif
     if (fd < 0 && !lazy) {
         int e = errno;
         uint32_t code = void_errno_to_win32(e);
@@ -1542,6 +1733,9 @@ WINAPI_EXPORT(K32, WriteFile, 5)
         }
     }
     if (f->wlen && file_flush(f)) { void_set_last_error(void_errno_to_win32(f->werr)); f->werr = 0; return 0; }
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     ssize_t put;
     VSTAT_BEGIN(start);
     if (overlapped) {
@@ -1700,6 +1894,9 @@ WINAPI_EXPORT(K32, SetEndOfFile, 1)
         ? void_readcache_set_end(f->fd, f->path_key, f->host_path, pos) : 1;
     IOTRACE("E %08X %lld %d\n", ARG(0), (long long)pos, kept);
     if (!kept) { f->cache_wrote = 1; return 1; }
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     int error = write_back_released(f->fd, f->path_key, pos);
     if (error) { void_set_last_error(void_errno_to_win32(error)); return 0; }
     return 1;
@@ -2341,6 +2538,9 @@ WINAPI_EXPORT(K32, CreateFileMappingA, 6)
                 written_key = f->path_key;
                 if (written_key) void_readcache_changed_key(written_key);
             }
+#if VOID_PLATFORM_IS_SWITCH
+            if ((protect & 0xFFu) == 0x04u || (protect & 0xFFu) == 0x40u) f->unsynced = 1;
+#endif
             fd = dup(f->fd);
             struct stat st;
             if (fd < 0 || fstat(fd, &st)) {
