@@ -3028,6 +3028,7 @@ static void rename_selftest(void)
     char flag[1100], source[1100], target[1100];
     snprintf(flag, sizeof flag, "%s/rename_selftest", data_root);
     if (access(flag, F_OK)) return;
+    uint32_t game_error = void_get_last_error();   /* the game's first CreateFile runs right after this */
     const char *source_windows = RENAME_SELFTEST_WINDOWS "source.txt", *target_windows = RENAME_SELFTEST_WINDOWS "target.txt";
     snprintf(source, sizeof source, "%s/Temp/void_rename_selftest_source.txt", data_root);
     snprintf(target, sizeof target, "%s/Temp/void_rename_selftest_target.txt", data_root);
@@ -3048,6 +3049,7 @@ static void rename_selftest(void)
     if (!unlink(source)) dircache_removed(source);
     if (!unlink(target)) dircache_removed(target);
     void_log("[files] rename selftest: %d of 3 cases passed (%s)", passed, passed == 3 ? "PASS" : "FAIL");
+    void_set_last_error(game_error);
 }
 #endif
 
