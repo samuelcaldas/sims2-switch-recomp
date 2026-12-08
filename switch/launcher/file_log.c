@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "file_log.h"
+#include "../host/rename_replace.h"   /* by path: the M3 NRO and the host checks compile this file without -Ihost */
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -101,7 +102,7 @@ static void rotate_prev(const char *path)
         snprintf(prev, sizeof(prev), "%.*s.prev.txt", (int)(len - 4), path);
     else
         snprintf(prev, sizeof(prev), "%s.prev", path);
-    (void)rename(path, prev);
+    (void)rename_replace(path, prev);   /* libnx's rename keeps an existing .prev: the first rotated log stayed */
 }
 
 int file_log_open_posix(struct file_log *log, const char *path)

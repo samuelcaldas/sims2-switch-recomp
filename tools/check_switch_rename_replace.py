@@ -1,0 +1,105 @@
+"""Static wiring check: Switch code that saves a file by renaming over the old one uses rename_replace.
+
+Purpose:
+    libnx's rename never replaces an existing target (the FS service answers PathAlreadyExists, errno EEXIST). The
+    console (hw-run-20261208-184150) and every emulator SD card kept registry.txt at its first save, with each later
+    save left in registry.txt.tmp, and sims2-log.prev.txt kept the first rotated log. switch/host/rename_replace.h
+    replaces the target safely; this check keeps every rename the Switch build compiles on it:
+    - no bare rename( call in a source the Switch runtime, the M3 NRO or the launcher compiles, apart from ALLOWED;
+    - the android/host save paths call void_rename_replace, which host.h maps to rename everywhere but Switch, so the
+      desktop and Android builds stay token-for-token the same (tools/check_switch_m3_identity.py);
+    - the Switch file layer refuses MoveFileEx(REPLACE_EXISTING) over a file the game holds open (Windows answers
+      ERROR_ACCESS_DENIED) and runs a self-test of the export path when userdata/rename_selftest exists;
+    - the registry load restores a replace cut short.
+    The helper's behaviour is tested on the host by switch/tests/rename_replace_check.c (check_switch_host_layer.py).
+
+Inputs: none (reads the sources under the repo root). Environment: none.
+Output: one OK or FAIL line on stdout; exit status 0 or 1.
+Example: python3 tools/check_switch_rename_replace.py
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+BARE_RENAME = re.compile(r"(?<![\w.>])rename\s*\(")
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+# path relative to the repo root -> (bare rename calls allowed, why)
+ALLOWED = {
+    "switch/host/file_system_posix.c": (1, "move_file is a no-replace API: it answers FILE_EXISTS before renaming"),
+}
+CHECKS = (
+    ("android/host/host.h", r"#if VOID_PLATFORM_IS_SWITCH\s*\nint void_switch_rename_replace\(const char \*from, const char \*to\);\s*\n"
+     r"int void_switch_rename_recover\(const char \*path, const char \*temp\);\s*\n#define void_rename_replace void_switch_rename_replace\s*\n"
+     r"#else\s*\n#define void_rename_replace rename\s*\n#endif", "host.h maps void_rename_replace to the Switch helper, and to rename elsewhere"),
+    ("android/host/files.c", r"#if VOID_PLATFORM_IS_SWITCH\n#include \"switch_hooks.h\"\n#include \"open_failures.h\"\n#include \"rename_replace.h\"\n#endif",
+     "files.c includes the helper on Switch only"),
+    ("android/host/files.c", r"int void_switch_rename_replace\(const char \*from, const char \*to\)\s*\{[^}]*rename_replace_with\(",
+     "the Switch wrapper runs the helper"),
+    ("android/host/files.c", r"rename replaced an existing file", "the wrapper logs the first replacements"),
+    ("android/host/files.c", r"rename %s -> %s failed: errno=%d \(%s\) raw_result=0x%08x", "the wrapper logs failures with the Horizon result"),
+    ("android/host/files.c", r"int void_switch_rename_recover\(const char \*path, const char \*temp\)\s*\{[^}]*rename_replace_recover\(",
+     "the Switch recovery runs the helper"),
+    ("android/host/files.c", r"if \(ok\) ok = !void_rename_replace\(temp, marker\);", "the neighbourhood session marker replaces its file"),
+    ("android/host/files.c", r"if \(void_rename_replace\(a, b\)\) void_set_last_error\(void_errno_to_win32\(errno\)\);", "move_file replaces through the helper"),
+    ("android/host/files.c", r"#if VOID_PLATFORM_IS_SWITCH\n\s*if \(exists && replace_target_open\(b\)\) goto done;\n#endif",
+     "move_file refuses a replace over a file the game holds open, on Switch only"),
+    ("android/host/files.c", r"static int replace_target_open\(const char \*host\)\s*\{.*?ERROR_ACCESS_DENIED_", "the refusal answers ERROR_ACCESS_DENIED"),
+    ("android/host/files.c", r"\"%s/rename_selftest\"", "the MoveFileEx self-test is gated by userdata/rename_selftest"),
+    ("android/host/files.c", r"static void rename_selftest\(void\)\s*\{.*?move_file_ex\(", "the self-test goes through move_file_ex, as MoveFileExA does"),
+    ("android/host/files.c", r"#if VOID_PLATFORM_IS_SWITCH\n\s*create_boot_probes\(\);\n\s*rename_selftest\(\);\n#endif",
+     "the self-test runs before the first guest create, on Switch only"),
+    ("android/host/registry.c", r"void_rename_replace\(tmp, store_path\);", "registry saves replace registry.txt"),
+    ("android/host/registry.c", r"#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_switch_rename_recover\(store_path, ", "the registry load restores a replace cut short, on Switch only"),
+    ("android/host/d3d9_shader.c", r"if \(!ok \|\| void_rename_replace\(partial, marker\)\) unlink\(partial\);", "the program cache marker replaces its file"),
+    ("android/host/d3d9_shader.c", r"if \(ok && void_rename_replace\(temp, path\) == 0\)", "a program cache entry replaces its file"),
+    ("android/host/zip_files.c", r"if \(!result && void_rename_replace\(temporary, host\)\)", "a zip entry copy replaces its file"),
+    ("android/host/sims2_settings.c", r"if \(ok\) ok = void_rename_replace\(temporary, props_path\) == 0;", "the UI scale props file is replaced"),
+    ("android/host/sims2_settings.c", r"if \(saved_options\) saved_options = void_rename_replace\(temporary, path\) == 0;", "the saved options file is replaced"),
+    ("switch/launcher/file_log.c", r"#include \"\.\./host/rename_replace\.h\"", "file_log.c includes the helper by a path every build finds"),
+    ("switch/launcher/file_log.c", r"\(void\)rename_replace\(path, prev\);", "the log rotation replaces the previous log"),
+    ("switch/host/file_system_posix.c", r"#include \"rename_replace\.h\"", "file_system_posix.c includes the helper"),
+    ("switch/host/file_system_posix.c", r"if \(rename_replace\(temp, full\) == 0\)", "write_atomic replaces its file"),
+)
+
+
+def switch_sources():
+    """Every C source a Switch build compiles: the runtime list of build_switch_runtime.py plus all of switch/."""
+    import build_switch_runtime
+    runtime = [path for path in build_switch_runtime.runtime_sources() if "reference" not in path.parts]
+    switch = [path for path in (ROOT / "switch").rglob("*.c") if "tests" not in path.relative_to(ROOT).parts]
+    return sorted(set(runtime) | set(switch))
+
+
+def bare_renames():
+    """FAIL lines for bare rename( calls, comments ignored, outside ALLOWED."""
+    failures = []
+    for path in switch_sources():
+        relative = path.relative_to(ROOT).as_posix()
+        found = len(BARE_RENAME.findall(COMMENTS.sub("", path.read_text(encoding="utf-8", errors="replace"))))
+        allowed, why = ALLOWED.get(relative, (0, ""))
+        if found != allowed:
+            failures.append("%s: %d bare rename( call(s), %d allowed%s" % (relative, found, allowed, " (%s)" % why if why else ""))
+    return failures
+
+
+def wiring():
+    """FAIL lines for missing wiring."""
+    return ["%s: %s" % (relative, message) for relative, pattern, message in CHECKS
+            if not re.search(pattern, (ROOT / relative).read_text(encoding="utf-8"), re.S)]
+
+
+def main() -> int:
+    failures = bare_renames() + wiring()
+    for failure in failures:
+        print("FAIL: " + failure)
+    if failures:
+        return 1
+    print("OK: Switch renames over an existing file go through rename_replace (%d sources scanned)" % len(switch_sources()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

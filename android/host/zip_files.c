@@ -159,7 +159,7 @@ int s2_zip_copy(const zm_entry *e, const char *host)
     if (!result && fsync(fd)) result = -1;
     int error = errno;
     if (close(fd) && !result) { result = -1; error = errno; }
-    if (!result && rename(temporary, host)) { result = -1; error = errno; }
+    if (!result && void_rename_replace(temporary, host)) { result = -1; error = errno; }
     if (result) unlink(temporary);
     errno = error;
     return result;

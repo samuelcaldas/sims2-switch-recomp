@@ -1179,7 +1179,7 @@ static int persist_ui_scale(int scale)
         size_t length = strlen(text);
         ok = fwrite(text, 1, length, f) == length && !fflush(f) && !fsync(fileno(f));
         if (fclose(f)) ok = 0;
-        if (ok) ok = rename(temporary, props_path) == 0;
+        if (ok) ok = void_rename_replace(temporary, props_path) == 0;
         if (!ok) remove(temporary);
     }
     free(text);
@@ -1358,7 +1358,7 @@ static int apply_minimal_graphics(int on, int resume)
                 if (known[i] && fprintf(f, "%s %u\n", minimal_options[i].name, before[i]) > 0) ++count;
             saved_options = count && !ferror(f) && !fflush(f) && !fsync(fileno(f));
             if (fclose(f)) saved_options = 0;
-            if (saved_options) saved_options = rename(temporary, path) == 0;
+            if (saved_options) saved_options = void_rename_replace(temporary, path) == 0;
             if (!saved_options) remove(temporary);
         }
     } else if (!on) {

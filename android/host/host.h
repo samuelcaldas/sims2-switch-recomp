@@ -393,6 +393,16 @@ int void_cwd_set(const char *windows_path);
 uint32_t void_errno_to_win32(int e);
 int void_file_host_fd(uint32_t handle);
 void void_fs_handle_stats(uint32_t *live, uint32_t *peak);
+/* rename() for a save that replaces an existing file. libnx's rename never replaces (EEXIST): on Switch the call goes
+ * through switch/host/rename_replace.h (files.c), elsewhere it is rename itself, token for token. The recovery puts
+ * back a file whose replace a crash cut short (0 nothing to do, 1 done, -1 failed). */
+#if VOID_PLATFORM_IS_SWITCH
+int void_switch_rename_replace(const char *from, const char *to);
+int void_switch_rename_recover(const char *path, const char *temp);
+#define void_rename_replace void_switch_rename_replace
+#else
+#define void_rename_replace rename
+#endif
 
 /* -------------------------------------------------------------- time */
 uint64_t void_now_100ns(void);       /* FILETIME epoch */

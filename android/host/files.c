@@ -16,6 +16,7 @@
 #if VOID_PLATFORM_IS_SWITCH
 #include "switch_hooks.h"
 #include "open_failures.h"
+#include "rename_replace.h"
 #endif
 #include <dirent.h>
 #include <errno.h>
@@ -619,7 +620,7 @@ static int neighborhood_marker(const char *state)
     int size = snprintf(text, sizeof text, "state=%s\n", state);
     int ok = write(fd, text, (size_t)size) == size && !fsync(fd);
     if (close(fd)) ok = 0;
-    if (ok) ok = !rename(temp, marker);
+    if (ok) ok = !void_rename_replace(temp, marker);
     if (!ok) unlink(temp);
     return ok;
 }
@@ -1390,12 +1391,45 @@ void void_files_switch_reopen_note(const char *path)
     void_log("[files] reopen probe raw_result=0x%08x module=%u description=%u path=%s",
         raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, path ? path : "?");
 }
+
+/* void_rename_replace on Switch (host.h): the saves that rename a .tmp over the old file (registry.txt, the program
+ * cache, settings files, MoveFileEx with MOVEFILE_REPLACE_EXISTING). libnx's rename never replaces, so this goes
+ * through switch/host/rename_replace.h. The first replacements and failures are logged; a failure carries the Horizon
+ * result of the last failed fs call. */
+int void_switch_rename_replace(const char *from, const char *to)
+{
+    static unsigned replaced_notes, failure_notes;
+    int result = rename_replace_with(rename_replace_libc(), from, to);
+    if (result == RENAME_REPLACE_REPLACED && __atomic_fetch_add(&replaced_notes, 1u, __ATOMIC_RELAXED) < 8u)
+        void_log("[files] rename replaced an existing file: %s", to);
+    if (result != RENAME_REPLACE_FAILED) return 0;
+    int error = errno;
+    if (__atomic_fetch_add(&failure_notes, 1u, __ATOMIC_RELAXED) < 16u)
+        void_log("[files] rename %s -> %s failed: errno=%d (%s) raw_result=0x%08x", from ? from : "?", to ? to : "?",
+            error, strerror(error), switch_fs_last_result());
+    errno = error;
+    return -1;
+}
+
+/* Before a file saved through void_rename_replace is read: puts back the file a cut-short replace left missing. */
+int void_switch_rename_recover(const char *path, const char *temp)
+{
+    int result = rename_replace_recover(path, temp);
+    int error = errno;
+    if (result > 0) void_log("[files] rename recovery restored %s after a cut-short replace", path);
+    if (result < 0) void_log("[files] rename recovery of %s failed: errno=%d (%s)", path, error, strerror(error));
+    errno = error;
+    return result;
+}
+
+static void rename_selftest(void);
 #endif
 
 static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_t disposition, uint32_t flags)
 {
 #if VOID_PLATFORM_IS_SWITCH
     create_boot_probes();
+    rename_selftest();
 #endif
     if (!path || !*path) { void_set_last_error(ERROR_PATH_NOT_FOUND_); return WIN_INVALID_HANDLE; }
     if (!strncasecmp(path, "\\\\.\\", 4) || !strcasecmp(path, "CONOUT$") || !strcasecmp(path, "CONIN$")) {
@@ -2037,6 +2071,23 @@ static int sync_move_directory(const char *path, uint64_t *ns)
     return error;
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* MoveFileEx(MOVEFILE_REPLACE_EXISTING) over a file the game still holds: Windows refuses with ERROR_ACCESS_DENIED (the
+ * game opens without FILE_SHARE_DELETE). On Switch the replace sets the old file aside and deletes it, so a handle
+ * kept on it would lose its file, or reopen the new one if its descriptor was released: refused like Windows. */
+static int replace_target_open(const char *host)
+{
+    static int reported;
+    for (file_t *f = live_files; f; f = f->file_next) {
+        if (!f->host_path || strcmp(f->host_path, host)) continue;
+        if (!reported++) void_log("[files] MoveFileEx replace refused: %s is open (ERROR_ACCESS_DENIED)", host);
+        void_set_last_error(ERROR_ACCESS_DENIED_);
+        return 1;
+    }
+    return 0;
+}
+#endif
+
 static uint32_t move_file(const char *from, const char *to, int replace)
 {
     VSTAT_BEGIN(start);
@@ -2057,6 +2108,9 @@ static uint32_t move_file(const char *from, const char *to, int replace)
             goto done;
         }
         if (exists && !strcmp(a, b)) { ok = 1; goto done; }
+#if VOID_PLATFORM_IS_SWITCH
+        if (exists && replace_target_open(b)) goto done;
+#endif
         size_t prefix = strlen(a);
         for (file_t *f = live_files; f; f = f->file_next)
             if (!strncmp(f->host_path, a, prefix) && (!f->host_path[prefix] || f->host_path[prefix] == '/')) ++count;
@@ -2111,7 +2165,7 @@ static uint32_t move_file(const char *from, const char *to, int replace)
                 log_sync_failure_once(&source_sync_failed, "rename source fsync", error);
             }
         }
-        if (rename(a, b)) void_set_last_error(void_errno_to_win32(errno));
+        if (void_rename_replace(a, b)) void_set_last_error(void_errno_to_win32(errno));
         else {
             ok = 1;
             if (sync_move) {
@@ -2930,6 +2984,72 @@ WINAPI_EXPORT(K32, MoveFileExA, 3)
     free(a); free(b);
     return r;
 }
+
+#if VOID_PLATFORM_IS_SWITCH
+/* Self-test of MoveFileEx on the Switch file system, through move_file_ex as the MoveFileExA export calls it. It runs
+ * once, before the first guest create, only when userdata/rename_selftest exists (put on the emulator SD card; never
+ * on the console), and touches only its own two files in userdata/Temp. One log line per case and a summary. */
+#define RENAME_SELFTEST_WINDOWS "C:\\Users\\Player\\AppData\\Local\\Temp\\void_rename_selftest_"
+
+static int rename_selftest_write(const char *host, const char *text)
+{
+    FILE *f = fopen(host, "w");
+    if (!f) return 0;
+    int ok = fputs(text, f) >= 0;
+    if (fclose(f)) ok = 0;
+    dircache_created(host, 0);
+    return ok;
+}
+
+static int rename_selftest_holds(const char *host, const char *text)
+{
+    char got[16] = {0};
+    FILE *f = fopen(host, "r");
+    if (!f) return 0;
+    int ok = fgets(got, sizeof got, f) != NULL;
+    fclose(f);
+    return ok && !strcmp(got, text);
+}
+
+static int rename_selftest_case(const char *label, uint32_t ok, uint32_t want_ok, uint32_t want_error, int files_ok)
+{
+    uint32_t error = ok ? 0 : void_get_last_error();
+    int pass = ok == want_ok && (want_ok || error == want_error) && files_ok;
+    void_log("[files] rename selftest %s: ok=%u error=%u (want ok=%u error=%u) files=%s -> %s",
+        label, ok, error, want_ok, want_ok ? 0u : want_error, files_ok ? "as expected" : "WRONG", pass ? "PASS" : "FAIL");
+    return pass;
+}
+
+static void rename_selftest(void)
+{
+    static int done;
+    if (done || !data_root[0]) return;
+    done = 1;
+    char flag[1100], source[1100], target[1100];
+    snprintf(flag, sizeof flag, "%s/rename_selftest", data_root);
+    if (access(flag, F_OK)) return;
+    const char *source_windows = RENAME_SELFTEST_WINDOWS "source.txt", *target_windows = RENAME_SELFTEST_WINDOWS "target.txt";
+    snprintf(source, sizeof source, "%s/Temp/void_rename_selftest_source.txt", data_root);
+    snprintf(target, sizeof target, "%s/Temp/void_rename_selftest_target.txt", data_root);
+    int passed = 0;
+    int ready = rename_selftest_write(target, "old") && rename_selftest_write(source, "new");
+    uint32_t ok = ready && move_file_ex(source_windows, target_windows, 1u);
+    passed += rename_selftest_case("replace a closed target", ok, 1u, 0u,
+        rename_selftest_holds(target, "new") && access(source, F_OK) != 0);
+    ready = rename_selftest_write(source, "newer");
+    ok = ready && move_file_ex(source_windows, target_windows, 0u);
+    passed += rename_selftest_case("no replace flag", ok, 0u, ERROR_ALREADY_EXISTS_,
+        rename_selftest_holds(target, "new") && rename_selftest_holds(source, "newer"));
+    uint32_t handle = create_file(target_windows, GENERIC_READ_, OPEN_EXISTING_, 0);
+    ok = handle != WIN_INVALID_HANDLE && move_file_ex(source_windows, target_windows, 1u);
+    passed += rename_selftest_case("replace a target held open", ok, 0u, ERROR_ACCESS_DENIED_,
+        handle != WIN_INVALID_HANDLE && rename_selftest_holds(target, "new") && rename_selftest_holds(source, "newer"));
+    if (handle != WIN_INVALID_HANDLE) void_handle_close(handle);
+    if (!unlink(source)) dircache_removed(source);
+    if (!unlink(target)) dircache_removed(target);
+    void_log("[files] rename selftest: %d of 3 cases passed (%s)", passed, passed == 3 ? "PASS" : "FAIL");
+}
+#endif
 
 /* The data root's file system answers for drive C:. */
 static void disk_space(uint64_t *free_bytes, uint64_t *total_bytes)
