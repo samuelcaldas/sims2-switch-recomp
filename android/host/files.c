@@ -1093,18 +1093,21 @@ static int file_releasable(file_t *f, file_t *keep)
 }
 
 /* Closes the descriptor but keeps the handle: the position moves to lazy_pos and the truncating flags are dropped, so
- * the reopen does not truncate. Returns 0, or the errno that keeps the handle open. */
-static int file_release_descriptor(file_t *f)
+ * the reopen does not truncate. Returns 0, or the errno that keeps the handle open; *step names the call that failed.
+ * Nothing here opens the path: libnx's stat opens the file again, and on the console that failed with EIO for every
+ * package held open for writing. */
+static int file_release_descriptor(file_t *f, const char **step)
 {
-    struct stat st;
-    if (stat(f->host_path, &st)) return errno;
+    *step = "flush";
     if (f->wlen && file_flush(f)) return f->werr ? f->werr : EIO;
     /* The durability paths (save, pause, exit) skip a handle with no descriptor, so a closed handle must already be synced. */
+    *step = "sync";
     if (f->unsynced) {
         int error = sync_file_data(f->fd, NULL);
         if (error) return error;
     }
     f->unsynced = 0;
+    *step = "seek";
     off_t at = lseek(f->fd, 0, SEEK_CUR);
     if (at < 0) return errno;
     file_unlist(f);
@@ -1128,10 +1131,12 @@ static void files_trim_descriptors(file_t *keep)
         for (file_t *f = live_files; f; f = f->file_next)
             if (file_releasable(f, keep) && (!victim || f->opened_seq < victim->opened_seq)) victim = f;
         if (!victim) return;
-        int error = file_release_descriptor(victim);
+        const char *step = "none";
+        int error = file_release_descriptor(victim, &step);
         if (error) {
             victim->release_failed = 1;
-            void_log("[files] handle cap kept %s open: release failed (%s)", victim->host_path, strerror(error));
+            void_log("[files] handle cap kept %s open: release failed at %s (%s, raw_result=0x%08x)",
+                victim->host_path, step, strerror(error), switch_fs_last_result());
             continue;
         }
         fd_released_count++;

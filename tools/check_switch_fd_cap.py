@@ -6,6 +6,11 @@ raw_result=0x00274002 (FS 5024) in the same tick, and every create failed after 
 reopen path that bounds the count: an idle package descriptor is closed and reopened on its next use (the lazy path),
 and it is never reopened with O_TRUNC, O_CREAT or O_EXCL.
 
+Console run 20261208-172641 (build b0bfac1): every release failed with I/O error (480 of 480), so the count stayed at
+502. The release called stat() on the path; libnx's stat opens the file again, and that open is refused while the
+handle is open for writing. The release therefore never touches the path, and a failed release logs the step and the
+raw Horizon Result.
+
 Run: python3 tools/check_switch_fd_cap.py   (exit 0 when every wiring point is present)
 """
 import re
@@ -29,17 +34,32 @@ CHECKS = (
     ("android/host/files.c", r'f->release_failed\) return 0;', "a handle whose release failed is not picked again"),
     ("android/host/files.c", r'victim->release_failed = 1;\s*void_log\([^;]*;\s*continue;', "the trim moves on to the next handle after a failed release"),
     ("android/host/files.c", r'static void files_trim_descriptors\(file_t \*keep\)', "the trim closes idle descriptors down to the cap"),
-    ("android/host/files.c", r'static int file_release_descriptor\(file_t \*f\)', "a release returns the handle to the lazy state"),
+    ("android/host/files.c", r'static int file_release_descriptor\(file_t \*f, const char \*\*step\)', "a release reports the step that failed"),
+    ("android/host/files.c", r'release failed at %s \(%s, raw_result=0x%08x\)', "a failed release logs the step and the raw Horizon Result"),
     ("android/host/files.c", r'lazy_flags &= ~\(O_TRUNC \| O_CREAT \| O_EXCL\)', "a released handle reopens without truncating or creating"),
     ("android/host/files.c", r'void_object_refs\(f->owner\) == 1', "only a handle with no operation in flight and no duplicate is released"),
     ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*files_trim_descriptors\(f\);', "the trim runs from the Switch-only lazy open"),
     ("android/host/files.c", r'handle cap live=%u peak=%u cap=%u released=%u reopened=%u', "the cap state is logged periodically"),
+)
+# (file, function body, forbidden pattern, message): the body must exist and must not contain the pattern.
+FORBIDDEN = (
+    (
+        "android/host/files.c",
+        r'static int file_release_descriptor\(file_t \*f, const char \*\*step\)\s*\{.*?\n\}\n',
+        r'\bstat\s*\(',
+        "a release never opens the path again (a second open of a handle held for writing is refused)",
+    ),
 )
 
 
 def main() -> int:
     for relative, pattern, message in CHECKS:
         if not re.search(pattern, (ROOT / relative).read_text(encoding="utf-8"), re.S):
+            print("FAIL: %s: %s" % (relative, message))
+            return 1
+    for relative, scope, pattern, message in FORBIDDEN:
+        body = re.search(scope, (ROOT / relative).read_text(encoding="utf-8"), re.S)
+        if not body or re.search(pattern, body.group(0)):
             print("FAIL: %s: %s" % (relative, message))
             return 1
     print("OK: Switch native descriptor cap wiring")
