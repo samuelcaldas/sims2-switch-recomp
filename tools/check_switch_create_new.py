@@ -5,6 +5,10 @@ CREATE_NEW ever succeeded) and the game retried with a new name for 27 minutes. 
 because every name was new. files.c now logs the errno of the first CREATE_NEW failures whatever the name, and on
 Switch retries a failed O_EXCL create of a name known to be absent without O_EXCL (libnx's O_EXCL path fails when the
 create call fails, the plain path goes on to open).
+
+Console run 20261208-184150 confirmed the E13 fix (build 4aef781). The owner then asked to remove the create probe that
+ran every iostat tick (it created and deleted userdata/Temp/void_probe_tick.txt every 2 s). The tick hook stays, for the
+handle cap line; FORBIDDEN keeps the probe from coming back.
 """
 import re
 import sys
@@ -29,17 +33,25 @@ CHECKS = (
     ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*create_boot_probes\(\);', "the boot probes run Switch-only, before the first guest create"),
     ("android/host/files.c", r'create_probe_note\("boot missing parent"', "the boot probes log a missing-parent create"),
     ("android/host/files.c", r'create_probe_note\("boot existing name', "the boot probes log a create on an existing name"),
-    ("android/host/files.c", r'void void_files_switch_tick_probe\(void\)', "the tick probe is exported for iostat"),
-    ("android/host/files.c", r'CREATE tick probe raw_result=0x%08x was=0x%08x', "the tick probe logs only when the Result changes"),
+    ("android/host/files.c", r'void void_files_switch_tick\(void\)', "the iostat tick hook is exported (handle cap line)"),
     ("android/host/files.c", r'void void_files_switch_reopen_note\(const char \*path\)', "the reopen note is exported for readcache"),
-    ("android/host/iostat.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_files_switch_tick_probe\(\);', "iostat ticks the create probe on Switch only"),
+    ("android/host/iostat.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_files_switch_tick\(\);', "iostat calls the tick hook on Switch only"),
     ("android/host/readcache.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_files_switch_reopen_note\(', "readcache logs the raw Result of a failed reopen on Switch only"),
+)
+FORBIDDEN = (
+    ("android/host/files.c", r'void_probe_tick', "the 2 s create probe file is gone (owner, after the E13 fix)"),
+    ("android/host/files.c", r'CREATE tick probe', "the 2 s create probe log is gone (owner, after the E13 fix)"),
+    ("android/host/iostat.c", r'void_files_switch_tick_probe', "iostat no longer calls the create probe"),
 )
 
 
 def main() -> int:
     for relative, pattern, message in CHECKS:
         if not re.search(pattern, (ROOT / relative).read_text(encoding="utf-8"), re.S):
+            print("FAIL: %s: %s" % (relative, message))
+            return 1
+    for relative, pattern, message in FORBIDDEN:
+        if re.search(pattern, (ROOT / relative).read_text(encoding="utf-8")):
             print("FAIL: %s: %s" % (relative, message))
             return 1
     print("OK: CREATE_NEW diagnostics and retry wiring")

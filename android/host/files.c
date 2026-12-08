@@ -1371,26 +1371,16 @@ static void create_boot_probes(void)
     create_probe_note("boot missing parent", switch_fs_probe_create(missing), missing);
 }
 
-/* Called from the iostat tick: a fresh create in userdata/Temp, logged only when its Result changes, so one console run
- * shows when creates start to fail next to the other I/O. A probe file that was created is deleted again. */
-void void_files_switch_tick_probe(void)
+/* Called from the iostat tick: the handle cap line every 15 ticks. The create probe that also ran here every 2 s was
+ * removed once the console confirmed the E13 fix (hw-run-20261208-184150). */
+void void_files_switch_tick(void)
 {
-    static uint32_t last_raw;
-    static int seen;
     static unsigned ticks;
     if (!data_root[0]) return;
-    if (ticks++ % 15 == 0) {
-        uint32_t live = 0, peak = 0;
-        void_fs_handle_stats(&live, &peak);
-        void_log("[files] handle cap live=%u peak=%u cap=%u released=%u reopened=%u", live, peak, SWITCH_FD_CAP, fd_released_count, fd_reopened_count);
-    }
-    char path[2048];
-    snprintf(path, sizeof path, "%s/Temp/void_probe_tick.txt", data_root);
-    uint32_t raw = switch_fs_probe_create(path);
-    if (seen && raw == last_raw) return;
-    void_log("[files] CREATE tick probe raw_result=0x%08x was=0x%08x path=%s", raw, last_raw, path);
-    seen = 1;
-    last_raw = raw;
+    if (ticks++ % 15) return;
+    uint32_t live = 0, peak = 0;
+    void_fs_handle_stats(&live, &peak);
+    void_log("[files] handle cap live=%u peak=%u cap=%u released=%u reopened=%u", live, peak, SWITCH_FD_CAP, fd_released_count, fd_reopened_count);
 }
 
 /* Called right after a failed reopen in readcache.c, on the same thread, so the Result is that open's. */

@@ -20,7 +20,7 @@ void void_files_trace_flush(void);   /* files.c */
 #include <unistd.h>
 
 #if VOID_PLATFORM_IS_SWITCH
-void void_files_switch_tick_probe(void);
+void void_files_switch_tick(void);
 #endif
 
 typedef struct { _Atomic uint64_t calls, ns, bytes; } counter_t;
@@ -158,7 +158,7 @@ static void *reporter(void *arg)
         uint64_t hits, misses;
         void_readcache_stats(&hits, &misses);
 #if VOID_PLATFORM_IS_SWITCH
-        void_files_switch_tick_probe();
+        void_files_switch_tick();
 #endif
         if (at < cap && (hits != last_hits || misses != last_misses))
             at += snprintf(line + at, (size_t)(cap - at), " | rcache hit %llu miss %llu",
