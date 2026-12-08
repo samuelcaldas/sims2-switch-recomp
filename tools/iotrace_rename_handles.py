@@ -11,7 +11,8 @@ Purpose:
 Inputs:
     iotrace        path to an iotrace.log (letters: O open, M lazy host open, R read, W write, C cached read,
                    S seek/size, E end of file, N rename; see android/host/files.c)
-    --out PATH     report file (default: tmp/iotrace_rename_handles/<UTC timestamp>.txt under the repo root)
+    --out PATH     report file (default: tmp/iotrace_rename_handles/<folder of the iotrace>.txt under the repo root,
+                   for example 20261208-184150.txt, so each console run keeps its own report)
     --max N        uses listed per handle (default 5)
 
 Environment: none.
@@ -23,7 +24,6 @@ Example:
     python3 tools/iotrace_rename_handles.py tmp/switch-logs-after-run/20261208-184150/iotrace.log
 """
 import argparse
-import datetime
 import pathlib
 import sys
 
@@ -116,11 +116,11 @@ def report_rename(out, opens, uses, rename, max_uses):
     return reopens
 
 
-def default_out():
-    """tmp/iotrace_rename_handles/<UTC timestamp>.txt under the repo root."""
+def default_out(trace):
+    """tmp/iotrace_rename_handles/<folder of the iotrace>.txt under the repo root (deterministic per input)."""
     root = pathlib.Path(__file__).resolve().parent.parent
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    return root / "tmp" / "iotrace_rename_handles" / f"{stamp}.txt"
+    name = trace.resolve().parent.name or trace.stem
+    return root / "tmp" / "iotrace_rename_handles" / f"{name}.txt"
 
 
 def main():
@@ -133,7 +133,7 @@ def main():
     if not trace.is_file():
         sys.exit(f"no such iotrace: {trace}")
     opens, renames, uses = read_trace(trace)
-    out_path = pathlib.Path(args.out) if args.out else default_out()
+    out_path = pathlib.Path(args.out) if args.out else default_out(trace)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     total_reopens = 0
     with open(out_path, "w", encoding="utf-8") as out:
