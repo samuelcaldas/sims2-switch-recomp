@@ -862,6 +862,18 @@ void void_object_release(void_object *o)
     }
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* References held on the object: the guest handle, each operation in flight, and each duplicate. */
+uint32_t void_object_refs(void_object *object)
+{
+    if (!object) return 0;
+    pthread_mutex_lock(&handle_lock);
+    uint32_t refs = (uint32_t)object->refs;
+    pthread_mutex_unlock(&handle_lock);
+    return refs;
+}
+#endif
+
 uint32_t void_handle_new(void_object *o)
 {
     pthread_mutex_lock(&handle_lock);

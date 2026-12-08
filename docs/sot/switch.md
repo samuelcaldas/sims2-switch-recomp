@@ -359,6 +359,17 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   name, an existing name with create only, a missing parent), `[files] CREATE tick probe ...` (every iostat tick, a
   create in `userdata/Temp`, logged only when its Result changes) and `[files] reopen probe ...` (the Result of a failed
   block-cache reopen). Diagnostics only; UNVERIFIED on console.
+  Run `hw-run-20261208-124428` (NRO `c53dc5c2`): the boot probes worked (new name `0x0`; existing name `PathAlreadyExists`,
+  FS 2; missing parent `PathNotFound`, FS 1), and the tick probe worked until the native descriptor count
+  (`SIMS2_SWITCH_FS open=`, the M3 heartbeat in `sims2-log.txt`) reached 502. Then every create failed with `0x00274002`
+  (FS 5024). The count was 21 until about 300 and rose through about 500 lazy opens (`M` lines, 499 distinct game
+  `.package` files, flags `0x40002`) that the game keeps open. The `settings.dat` reopen error is `TargetLocked` (FS 7).
+  The SD had 9.8 GB free. Candidate fix (`tools/check_switch_fd_cap.py` checks the wiring): `SWITCH_FD_CAP = 128`;
+  `files_trim_descriptors` closes idle `.package` descriptors above the cap (no operation in flight, no duplicate, nothing
+  buffered, never a readcache-backed path). A handle written since its last sync is synced before it closes, because the
+  save, pause and exit syncs skip a handle with no descriptor. The next use reopens it through the lazy path without
+  `O_TRUNC`, `O_CREAT` or `O_EXCL`. A release that fails leaves the handle open and it is not retried (`[files] handle cap kept <path> open`).
+  `[files] handle cap live=… released=… reopened=…` is logged every 15 ticks. UNVERIFIED on console.
   Earlier, `hw-run-20261206-191946` (before these lines) said: the next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
   50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
   `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most). Console run `hw-run-20261206-191946` printed none of these lines: the opens did not fail, so the

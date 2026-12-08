@@ -358,13 +358,11 @@ static rc_file *ensure_entry(uint64_t key, int fd, const char *path)
          * WriteFile went to the SD card as a ~4 KB write). The writer's own descriptor serves instead: the
          * game closes a handle only after void_readcache_flush_key (file_destroy), which ends the entry. */
         static int reported;
-        if (!reported++) {
-            void_log("[files] block cache: %s is written through its writer's descriptor (reopening it failed: %s)",
-                path ? path : "?", strerror(errno));
+        if (!reported++) void_log("[files] block cache: %s is written through its writer's descriptor (reopening it failed: %s)",
+            path ? path : "?", strerror(errno));
 #if VOID_PLATFORM_IS_SWITCH
-            void_files_switch_reopen_note(path);
+        if (reported == 1) void_files_switch_reopen_note(path);
 #endif
-        }
         copy = fd;
     }
 #else

@@ -512,6 +512,13 @@ typedef struct file_t {
     int cache_wrote;      /* wrote into readcache.c's blocks: written back when closed */
     const zm_entry *zip_entry;
     struct file_t *file_next;
+#if VOID_PLATFORM_IS_SWITCH
+    void_object *owner;   /* the guest handle's object: its reference count shows whether an operation is in flight */
+    uint64_t opened_seq;  /* when the descriptor was last opened */
+    int released;         /* closed by the descriptor cap: the next lazy open is a reopen */
+    int unsynced;         /* written since the last sync: a release syncs the descriptor before it closes it */
+    int release_failed;   /* a release failed: the handle stays open and is not picked again */
+#endif
 } file_t;
 
 #define WBUF_CAP (256u << 10)
@@ -520,6 +527,10 @@ static file_t *live_files;            /* machine held; identities follow renamed
 static int file_handles_ready;        /* published by the first guest file open */
 static uint32_t fs_live_handles;
 static uint32_t fs_peak_handles;
+#if VOID_PLATFORM_IS_SWITCH
+static uint64_t fd_open_seq;          /* order of descriptor opens: the oldest idle one is released first */
+static uint32_t fd_released_count, fd_reopened_count;
+#endif
 static pthread_mutex_t zip_copy_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void fs_fd_opened(void)
@@ -733,6 +744,9 @@ JNIEXPORT jboolean JNICALL Java_org_sims2_port_GameActivity_nativeNeighborhoodBa
 static int file_flush(file_t *f)
 {
     if (!f || !f->wlen) return 0;
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     VSTAT_BEGIN(start);
     uint32_t done = 0;
     int rc = 0;
@@ -991,6 +1005,10 @@ static uint32_t file_handle(int fd, char *host_path, int std_stream)
     file_t *f = (file_t *)o->data;
     f->fd = fd;
     if (fd >= 0 && !std_stream) fs_fd_opened();
+#if VOID_PLATFORM_IS_SWITCH
+    f->owner = o;
+    if (fd >= 0 && !std_stream) f->opened_seq = ++fd_open_seq;
+#endif
     f->std_stream = std_stream;
     f->host_path = host_path;
     if (f->host_path) {
@@ -1050,6 +1068,76 @@ static int files_lazy_open(void)
     }
     return state == 1;
 }
+
+#if VOID_PLATFORM_IS_SWITCH
+/* Console run 20261208-124428: the native descriptor count rose from 21 to 502 through lazy opens of about 500 game
+ * .package files, which the game keeps open for the whole session. The next create failed (FS 2-5024) at 502 and every
+ * create failed after it. Idle descriptors above the cap are closed here and reopened by the next use (the lazy path). */
+#define SWITCH_FD_CAP 128u
+
+/* Game packages only: they are the handles the console run kept open (about 500 .package files under userdata). */
+static int file_is_package(const char *path)
+{
+    const char *name = strrchr(path, '/');
+    const char *extension = name ? strrchr(name, '.') : NULL;
+    return extension && !strcasecmp(extension, ".package");
+}
+
+/* Only a handle with no operation in flight and no duplicate (the guest handle is the one reference) may be released. */
+static int file_releasable(file_t *f, file_t *keep)
+{
+    if (f == keep || f->fd < 0 || f->std_stream || f->is_dir || f->zip_entry || f->path_key || f->release_failed) return 0;
+    if (!f->host_path || !f->owner || f->werr) return 0;
+    if (!file_is_package(f->host_path)) return 0;
+    return void_object_refs(f->owner) == 1;
+}
+
+/* Closes the descriptor but keeps the handle: the position moves to lazy_pos and the truncating flags are dropped, so
+ * the reopen does not truncate. Returns 0, or the errno that keeps the handle open. */
+static int file_release_descriptor(file_t *f)
+{
+    struct stat st;
+    if (stat(f->host_path, &st)) return errno;
+    if (f->wlen && file_flush(f)) return f->werr ? f->werr : EIO;
+    /* The durability paths (save, pause, exit) skip a handle with no descriptor, so a closed handle must already be synced. */
+    if (f->unsynced) {
+        int error = sync_file_data(f->fd, NULL);
+        if (error) return error;
+    }
+    f->unsynced = 0;
+    off_t at = lseek(f->fd, 0, SEEK_CUR);
+    if (at < 0) return errno;
+    file_unlist(f);
+    close(f->fd);
+    fs_fd_closed();
+    f->fd = -1;
+    f->lazy_pos = at;
+    f->lazy_flags &= ~(O_TRUNC | O_CREAT | O_EXCL);
+    f->lazy = 1;
+    if (f->writable) { dircache_writer(f->host_path, -1); f->writable = 0; }
+    f->released = 1;
+    return 0;
+}
+
+/* Releases the oldest releasable descriptors until the count is back at the cap (keep is never released). A handle whose
+ * release fails stays open and is not picked again, so one stuck handle cannot hold the cap off. */
+static void files_trim_descriptors(file_t *keep)
+{
+    while (__atomic_load_n(&fs_live_handles, __ATOMIC_RELAXED) > SWITCH_FD_CAP) {
+        file_t *victim = NULL;
+        for (file_t *f = live_files; f; f = f->file_next)
+            if (file_releasable(f, keep) && (!victim || f->opened_seq < victim->opened_seq)) victim = f;
+        if (!victim) return;
+        int error = file_release_descriptor(victim);
+        if (error) {
+            victim->release_failed = 1;
+            void_log("[files] handle cap kept %s open: release failed (%s)", victim->host_path, strerror(error));
+            continue;
+        }
+        fd_released_count++;
+    }
+}
+#endif
 
 /* Open a lazy handle's descriptor (machine held; released meanwhile).
  * Returns 0, or -1 with errno set. */
@@ -1113,6 +1201,11 @@ static int file_open_now(file_t *f, uint32_t h)
         }
         f->fd = fd;
         fs_fd_opened();
+#if VOID_PLATFORM_IS_SWITCH
+        f->opened_seq = ++fd_open_seq;
+        if (f->released) { fd_reopened_count++; f->released = 0; }
+        files_trim_descriptors(f);
+#endif
         f->lazy = 0;
         if ((flags & O_ACCMODE) != O_RDONLY) {
             f->writable = 1;
@@ -1279,7 +1372,13 @@ void void_files_switch_tick_probe(void)
 {
     static uint32_t last_raw;
     static int seen;
+    static unsigned ticks;
     if (!data_root[0]) return;
+    if (ticks++ % 15 == 0) {
+        uint32_t live = 0, peak = 0;
+        void_fs_handle_stats(&live, &peak);
+        void_log("[files] handle cap live=%u peak=%u cap=%u released=%u reopened=%u", live, peak, SWITCH_FD_CAP, fd_released_count, fd_reopened_count);
+    }
     char path[2048];
     snprintf(path, sizeof path, "%s/Temp/void_probe_tick.txt", data_root);
     uint32_t raw = switch_fs_probe_create(path);
@@ -1639,6 +1738,9 @@ WINAPI_EXPORT(K32, WriteFile, 5)
         }
     }
     if (f->wlen && file_flush(f)) { void_set_last_error(void_errno_to_win32(f->werr)); f->werr = 0; return 0; }
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     ssize_t put;
     VSTAT_BEGIN(start);
     if (overlapped) {
@@ -1797,6 +1899,9 @@ WINAPI_EXPORT(K32, SetEndOfFile, 1)
         ? void_readcache_set_end(f->fd, f->path_key, f->host_path, pos) : 1;
     IOTRACE("E %08X %lld %d\n", ARG(0), (long long)pos, kept);
     if (!kept) { f->cache_wrote = 1; return 1; }
+#if VOID_PLATFORM_IS_SWITCH
+    f->unsynced = 1;
+#endif
     int error = write_back_released(f->fd, f->path_key, pos);
     if (error) { void_set_last_error(void_errno_to_win32(error)); return 0; }
     return 1;
@@ -2438,6 +2543,9 @@ WINAPI_EXPORT(K32, CreateFileMappingA, 6)
                 written_key = f->path_key;
                 if (written_key) void_readcache_changed_key(written_key);
             }
+#if VOID_PLATFORM_IS_SWITCH
+            if ((protect & 0xFFu) == 0x04u || (protect & 0xFFu) == 0x40u) f->unsynced = 1;
+#endif
             fd = dup(f->fd);
             struct stat st;
             if (fd < 0 || fstat(fd, &st)) {
