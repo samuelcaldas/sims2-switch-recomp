@@ -394,7 +394,14 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   (`[files] rename selftest …`). `tools/check_switch_rename_replace.py` fails on a bare `rename(` in any Switch source.
   `tools/rename_replace_run_report.py --label <run> --log <log> --userdata <dir> [--prev-log <sims2-log.prev.txt>]` gives a
   run's verdict (report in `tmp/rename_replace_run_report/<run>.txt`); on main's emulator SD card (old build) it says FAIL:
-  `registry.txt` 274 B, `registry.txt.tmp` left, no replacement logged. Emulator and console results: pending.
+  `registry.txt` 274 B, `registry.txt.tmp` left, no replacement logged. Emulator run `20261208-205128-729f12`
+  (EMULATOR-ONLY; NRO `71ca53a8…` built at `f66d29d`; the job's HEAD `6b0f595` differs only in
+  `switch/render/probe_services.c` and a check, neither in the M3 NRO; SD card seeded with main's stale pair and
+  `userdata/rename_selftest`) says PASS: the three self-test cases passed (replace a closed target `ok=1`; no replace
+  flag `183`; target held open `5`), `registry.txt` was replaced at least 8 times (the log stops at 8) with no failure
+  and ended at 4143 B, byte-identical to the stale `.tmp` (the game writes the same 27 keys at every boot), with no
+  `.tmp` or `.replace-old` left. The log rotation cannot be seen in the emulator (the runner clears the logs before a
+  run). Console: UNVERIFIED.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
