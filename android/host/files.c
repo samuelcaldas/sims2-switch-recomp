@@ -1250,10 +1250,59 @@ static void create_new_controls(const char *host)
     void_log("[files] CREATE_NEW control userdata-temp create raw_result=0x%08x path=%s",
         switch_fs_probe_create(temp_dir), temp_dir);
 }
+
+static void create_probe_note(const char *label, uint32_t raw, const char *path)
+{
+    void_log("[files] CREATE probe %s raw_result=0x%08x module=%u description=%u path=%s",
+        label, raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, path);
+}
+
+/* Once per boot, before the first guest create: a fresh name, a name that already exists (create call only, never
+ * deleted) and a name whose folder is missing. Shows whether Horizon refuses every create or only some of them. */
+static void create_boot_probes(void)
+{
+    static int done;
+    if (done || !data_root[0]) return;
+    done = 1;
+    char fresh[2048], existing[2048], missing[2048];
+    snprintf(fresh, sizeof fresh, "%s/Temp/void_probe_boot.txt", data_root);
+    snprintf(existing, sizeof existing, "%s/registry.txt", data_root);
+    snprintf(missing, sizeof missing, "%s/Temp/void_probe_no_such_dir/void_probe.txt", data_root);
+    create_probe_note("boot new name", switch_fs_probe_create(fresh), fresh);
+    create_probe_note("boot existing name (create only)", switch_fs_probe_create_existing(existing), existing);
+    create_probe_note("boot missing parent", switch_fs_probe_create(missing), missing);
+}
+
+/* Called from the iostat tick: a fresh create in userdata/Temp, logged only when its Result changes, so one console run
+ * shows when creates start to fail next to the other I/O. A probe file that was created is deleted again. */
+void void_files_switch_tick_probe(void)
+{
+    static uint32_t last_raw;
+    static int seen;
+    if (!data_root[0]) return;
+    char path[2048];
+    snprintf(path, sizeof path, "%s/Temp/void_probe_tick.txt", data_root);
+    uint32_t raw = switch_fs_probe_create(path);
+    if (seen && raw == last_raw) return;
+    void_log("[files] CREATE tick probe raw_result=0x%08x was=0x%08x path=%s", raw, last_raw, path);
+    seen = 1;
+    last_raw = raw;
+}
+
+/* Called right after a failed reopen in readcache.c, on the same thread, so the Result is that open's. */
+void void_files_switch_reopen_note(const char *path)
+{
+    uint32_t raw = switch_fs_last_result();
+    void_log("[files] reopen probe raw_result=0x%08x module=%u description=%u path=%s",
+        raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, path ? path : "?");
+}
 #endif
 
 static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_t disposition, uint32_t flags)
 {
+#if VOID_PLATFORM_IS_SWITCH
+    create_boot_probes();
+#endif
     if (!path || !*path) { void_set_last_error(ERROR_PATH_NOT_FOUND_); return WIN_INVALID_HANDLE; }
     if (!strncasecmp(path, "\\\\.\\", 4) || !strcasecmp(path, "CONOUT$") || !strcasecmp(path, "CONIN$")) {
         void_log("[void] CreateFile(%s): device paths are not supported", path);

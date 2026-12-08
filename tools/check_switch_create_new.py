@@ -24,6 +24,16 @@ CHECKS = (
     ("android/host/files.c", r'raw_result=0x%08x', "the CREATE_NEW failure log carries the raw Horizon Result"),
     ("android/host/files.c", r'switch_fs_probe_create\(', "the control creates run from the Switch-only failure path"),
     ("android/host/files.c", r'create_new_controls_done', "the control creates run once per boot"),
+    ("switch/runtime/switch_hooks.h", r'uint32_t switch_fs_probe_create_existing\(const char \*host_path\);', "hooks.h declares the no-delete create probe"),
+    ("switch/host/fs_probe_libnx.c", r'switch_fs_probe_create_existing\(const char \*host_path\)\s*\{(?:(?!fsFsDeleteFile)[^}])*\}', "the existing-name probe never deletes"),
+    ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*create_boot_probes\(\);', "the boot probes run Switch-only, before the first guest create"),
+    ("android/host/files.c", r'create_probe_note\("boot missing parent"', "the boot probes log a missing-parent create"),
+    ("android/host/files.c", r'create_probe_note\("boot existing name', "the boot probes log a create on an existing name"),
+    ("android/host/files.c", r'void void_files_switch_tick_probe\(void\)', "the tick probe is exported for iostat"),
+    ("android/host/files.c", r'CREATE tick probe raw_result=0x%08x was=0x%08x', "the tick probe logs only when the Result changes"),
+    ("android/host/files.c", r'void void_files_switch_reopen_note\(const char \*path\)', "the reopen note is exported for readcache"),
+    ("android/host/iostat.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_files_switch_tick_probe\(\);', "iostat ticks the create probe on Switch only"),
+    ("android/host/readcache.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_files_switch_reopen_note\(', "readcache logs the raw Result of a failed reopen on Switch only"),
 )
 
 

@@ -12,6 +12,16 @@ uint32_t switch_fs_last_result(void)
     return (uint32_t)fsdevGetLastResult();
 }
 
+/* For a name that must already exist: the create call only, never a delete, so a probe on an existing file cannot
+ * remove it. */
+uint32_t switch_fs_probe_create_existing(const char *host_path)
+{
+    FsFileSystem *fs = fsdevGetDeviceFileSystem("sdmc");
+    const char *colon = host_path ? strchr(host_path, ':') : NULL;
+    if (!fs || !colon) return 0xFFFFFFFFu;
+    return (uint32_t)fsFsCreateFile(fs, colon + 1, 0, 0);
+}
+
 uint32_t switch_fs_probe_create(const char *host_path)
 {
     FsFileSystem *fs = fsdevGetDeviceFileSystem("sdmc");

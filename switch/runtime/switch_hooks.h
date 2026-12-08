@@ -44,4 +44,5 @@ uint32_t switch_fs_last_result(void);
 
 /* Creates host_path (sdmc:/...) with fsFsCreateFile, removes it again on success, returns the raw Result. */
 uint32_t switch_fs_probe_create(const char *host_path);
+uint32_t switch_fs_probe_create_existing(const char *host_path);
 #endif

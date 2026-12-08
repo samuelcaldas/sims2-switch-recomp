@@ -19,6 +19,10 @@ void void_files_trace_flush(void);   /* files.c */
 #include <time.h>
 #include <unistd.h>
 
+#if VOID_PLATFORM_IS_SWITCH
+void void_files_switch_tick_probe(void);
+#endif
+
 typedef struct { _Atomic uint64_t calls, ns, bytes; } counter_t;
 static counter_t all[VS_COUNT], main_only[VS_COUNT];
 static const char *const names[VS_COUNT] = {
@@ -153,6 +157,9 @@ static void *reporter(void *arg)
         for (int k = 0; k < VS_COUNT; ++k) at = append(line, at, cap, names[k], d[k][0], d[k][1], d[k][2]);
         uint64_t hits, misses;
         void_readcache_stats(&hits, &misses);
+#if VOID_PLATFORM_IS_SWITCH
+        void_files_switch_tick_probe();
+#endif
         if (at < cap && (hits != last_hits || misses != last_misses))
             at += snprintf(line + at, (size_t)(cap - at), " | rcache hit %llu miss %llu",
                 (unsigned long long)(hits - last_hits), (unsigned long long)(misses - last_misses));

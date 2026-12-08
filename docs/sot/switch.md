@@ -352,6 +352,13 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   for `Neighborhoods/E001/TempDBSegmentPackedFile_<n>.tmp` logs `[files] CREATE_NEW failed errno=... raw_result=0x...`
   (the Horizon Result from libnx `fsdevGetLastResult`, `switch/host/fs_probe_libnx.c`); the first failure also logs two
   control creates (`CREATE_NEW control ...`) and removes them again. Diagnostics only; UNVERIFIED on console.
+  Run `hw-run-20261208` (NRO `1cd51a44`): every CREATE_NEW failed with `raw_result=0x00274002` (module 2 = FS,
+  description 5024), the same-folder and `userdata/Temp` controls too. Atmosphere's `fs_results.hpp` has no name for
+  5024; it falls in the FS `Unexpected` range 5000-5999, so Horizon reported an unexpected storage error, not a path
+  or name error. Next NRO (this build): `[files] CREATE probe boot ...` (once, before the first guest create: a new
+  name, an existing name with create only, a missing parent), `[files] CREATE tick probe ...` (every iostat tick, a
+  create in `userdata/Temp`, logged only when its Result changes) and `[files] reopen probe ...` (the Result of a failed
+  block-cache reopen). Diagnostics only; UNVERIFIED on console.
   Earlier, `hw-run-20261206-191946` (before these lines) said: the next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
   50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
   `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most). Console run `hw-run-20261206-191946` printed none of these lines: the opens did not fail, so the
