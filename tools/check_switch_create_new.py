@@ -16,6 +16,14 @@ CHECKS = (
     ("android/host/files.c", r'CREATE_NEW failed errno=%d', "the log line must carry the errno"),
     ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*~O_EXCL', "the O_EXCL retry must be Switch-only"),
     ("android/host/files.c", r'CREATE_NEW retried without O_EXCL', "the retry must be logged"),
+    ("switch/runtime/switch_hooks.h", r'uint32_t switch_fs_last_result\(void\);', "hooks.h declares the raw Horizon Result accessor"),
+    ("switch/runtime/switch_hooks.h", r'uint32_t switch_fs_probe_create\(const char \*host_path\);', "hooks.h declares the create probe"),
+    ("switch/host/fs_probe_libnx.c", r'fsdevGetLastResult\(\)', "the raw Result comes from libnx fsdevGetLastResult"),
+    ("switch/host/fs_probe_libnx.c", r'fsFsCreateFile\(.*fsFsDeleteFile\(', "the create probe deletes what it created"),
+    ("switch/Makefile", r'host/fs_probe_libnx\.c', "the M3 NRO compiles the probe"),
+    ("android/host/files.c", r'raw_result=0x%08x', "the CREATE_NEW failure log carries the raw Horizon Result"),
+    ("android/host/files.c", r'switch_fs_probe_create\(', "the control creates run from the Switch-only failure path"),
+    ("android/host/files.c", r'create_new_controls_done', "the control creates run once per boot"),
 )
 
 

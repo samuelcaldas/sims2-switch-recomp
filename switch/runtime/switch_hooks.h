@@ -38,4 +38,10 @@ void switch_trace_query(const char *label, const void *address);
 
 /* Consume the last operation-mode event on the game owner thread. */
 int switch_take_display_profile(int *scale, int *cap, int *render);
+
+/* Raw Horizon Result of the last failed libnx fs call (fsdevGetLastResult); E13 diagnostics only. */
+uint32_t switch_fs_last_result(void);
+
+/* Creates host_path (sdmc:/...) with fsFsCreateFile, removes it again on success, returns the raw Result. */
+uint32_t switch_fs_probe_create(const char *host_path);
 #endif

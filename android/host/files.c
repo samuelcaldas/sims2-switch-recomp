@@ -1227,7 +1227,28 @@ static void create_new_failure_note(const char *host, int err, unsigned oflags)
     static unsigned noted;
     if (noted >= 12u) return;
     ++noted;
-    void_log("[files] CREATE_NEW failed errno=%d (%s) oflags=%08x path=%s", err, strerror(err), oflags, host);
+    uint32_t raw = switch_fs_last_result();
+    void_log("[files] CREATE_NEW failed errno=%d (%s) oflags=%08x raw_result=0x%08x module=%u description=%u path=%s",
+        err, strerror(err), oflags, raw, raw & 0x1FFu, (raw >> 9) & 0x1FFFu, host);
+}
+
+/* Once per boot: a plain create in the same folder and one in userdata/Temp, to tell a folder-level refusal from a
+ * name-level one. Each control removes the file it created. */
+static void create_new_controls(const char *host)
+{
+    static int create_new_controls_done;
+    if (create_new_controls_done) return;
+    create_new_controls_done = 1;
+    const char *slash = strrchr(host, '/');
+    char same_dir[2048], temp_dir[2048];
+    if (slash) {
+        snprintf(same_dir, sizeof same_dir, "%.*s/void_probe_create_new.txt", (int)(slash - host), host);
+        void_log("[files] CREATE_NEW control same-folder create raw_result=0x%08x path=%s",
+            switch_fs_probe_create(same_dir), same_dir);
+    }
+    snprintf(temp_dir, sizeof temp_dir, "%s/Temp/void_probe_create_new.txt", data_root);
+    void_log("[files] CREATE_NEW control userdata-temp create raw_result=0x%08x path=%s",
+        switch_fs_probe_create(temp_dir), temp_dir);
 }
 #endif
 
@@ -1353,6 +1374,7 @@ static uint32_t create_file_uncounted(const char *path, uint32_t access, uint32_
     if (fd < 0 && !lazy && disposition == CREATE_NEW_) {
         int first_error = errno;
         create_new_failure_note(host, first_error, (unsigned)oflags);
+        create_new_controls(host);
         /* libnx fails an O_EXCL open when its create call fails; the plain O_CREAT path goes on and opens. The name
          * was known absent, so a retry without O_EXCL keeps CREATE_NEW's meaning. */
         if (first_error != EEXIST && !exists) {

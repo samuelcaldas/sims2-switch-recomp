@@ -348,7 +348,11 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   the console until a run shows them. The first run with them (`hw-run-20261206-184614`) showed `[ebp+0x5C]=0` and
   `FFFFFFFF` in guest page 0 (`vm_readable_page0=0`).
 - Failing opens: the same run spent 509 s on the intro-town loading screen with about 10 000 `open` per 2 s and no
-  `close` or `read` (E13). The next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
+  `close` or `read` (E13). CREATE_NEW failures (E13 lead, branch `create-new-diag`): each failing `CreateFile(CREATE_NEW)`
+  for `Neighborhoods/E001/TempDBSegmentPackedFile_<n>.tmp` logs `[files] CREATE_NEW failed errno=... raw_result=0x...`
+  (the Horizon Result from libnx `fsdevGetLastResult`, `switch/host/fs_probe_libnx.c`); the first failure also logs two
+  control creates (`CREATE_NEW control ...`) and removes them again. Diagnostics only; UNVERIFIED on console.
+  Earlier, `hw-run-20261206-191946` (before these lines) said: the next NRO logs `[files] hot open failure xN: win32=... path=...` once a path has failed
   50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
   `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most). Console run `hw-run-20261206-191946` printed none of these lines: the opens did not fail, so the
   cause of the 1.7 M opens (about 180 us each) is still unknown; the next diagnostic counts every open per path.
