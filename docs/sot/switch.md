@@ -407,11 +407,12 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   2026-12-09: that NRO was copied to the console SD over MTP (`gio copy`, 10.6 s) and read back byte-identical
   (sha `e5d5a041…`, 147018287 B); the NRO it replaced (`d59f4afd…`, build `4aef781`) is saved in
   `tmp/switch-nro-backup/20261209-115816/`. The SD still held the logs and the 274 B `registry.txt` plus 4143 B
-  `registry.txt.tmp` of run `20261208-184150`, and has no `rename_selftest` flag. What the console run should show:
-  the first run still loads the 274 B registry (`[void] registry: 5 keys`, as in run `20261208-184150`) and writes the
-  full one; from the second run on it loads 27 keys (the emulator's count); `registry.txt` above 274 B, no `.tmp` or
-  `.replace-old`, and
-  `sims2-log.prev.txt` starting with `sha=4aef781`. Console: UNVERIFIED until the owner runs it.
+  `registry.txt.tmp` of run `20261208-184150`, and has no `rename_selftest` flag. Console run
+  `20261209-123838` (the owner's first run with that NRO, about 25 min, VERIFIED-LOG, `tools/rename_replace_run_report.py`
+  says PASS): `registry.txt` 274 B -> 4143 B, no `registry.txt.tmp` or `.replace-old`, 8 replacements logged per log and no
+  failure, `sims2-log.prev.txt` starts with `sha=4aef781` (rotation works); `[void] registry: 5 keys` was loaded, as
+  expected for a first run (27 keys expected from the next run). The same run reached the neighborhood and a lot (in-game
+  at about 1373 s) and ended with the out-of-memory abort recorded as E16 in `docs/sot/emulator-errors-todo.md`.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
