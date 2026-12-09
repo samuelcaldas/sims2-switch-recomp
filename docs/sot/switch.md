@@ -418,17 +418,17 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   at about 1373 s) and ended with the out-of-memory abort recorded as E16 in `docs/sot/emulator-errors-todo.md`.
 - E16, the first in-game console crash (`hw-run-20261209-123838`, VERIFIED-LOG, `docs/sot/emulator-errors-todo.md`): the
   8 x 128 MiB backing ran out (`SVC_FAIL handle budget live=8 need=1 budget=8`), the 4 MiB `HeapAlloc` failed and the
-  game threw `std::bad_alloc`. Branch `switch-backing-256` changes three things: (1) `va_policy` picks guest address
+  game threw `std::bad_alloc`. The fix (merged as `9670db3`) changes three things: (1) `va_policy` picks guest address
   ranges inside already mapped chunks first (`tools/check_guest_mem_va_policy.py`); (2) chunks are 256 MiB, 4 to 8 of
   them, one `aligned_alloc` block each, the count chosen at boot so the host keeps 1024 MiB
-  (`tools/check_guest_mem_pool_plan.py`); (3) the log shows what happened. EMULATOR-ONLY once the job below passes;
-  CONSOLE UNVERIFIED until the owner runs it. Reading the next console log: `SIMS2_SWITCH_POOL chunks=N ... result=0`
+  (`tools/check_guest_mem_pool_plan.py`); (3) the log shows what happened. EMULATOR-ONLY for the emulator runs below; on the console the owner
+  reports (2026-12-09, OWNER-REPORTED, no log read yet) that build `687caf3` ran normally, somewhat slow. Reading the console log: `SIMS2_SWITCH_POOL chunks=N ... result=0`
   (N is the pool this console got; a retry line with a smaller N means the heap was fragmented), `SIMS2_SWITCH_HEAP
   heap_mib= total_mib= used_mib= arena_mib= in_use_mib= largest_block_mib= largest_pieces_mib=` (printed just before it: how
   much the heap can really give, which decides N), `SIMS2_SWITCH_CHUNKS
   c<window chunk>=<KiB committed> ...` (printed when the live chunk count changes, once a minute, and with every capacity
-  failure), `[mem] ... host malloc` (includes the pool). Emulator (EMULATOR-ONLY): 8 chunks, 2020 MiB reached by the memory stress. Not measured on the console: a 256 MiB
-  `svcCreateCodeMemory`/`MapOwner` object. The NRO of build `687caf3` (sha `7ba689ae…`) has been on the console SD since 2026-12-09; no console run of it yet (UNVERIFIED).
+  failure), `[mem] ... host malloc` (includes the pool). Emulator (EMULATOR-ONLY): 8 chunks, 2020 MiB reached by the memory stress. A 256 MiB
+  `svcCreateCodeMemory`/`MapOwner` object had not been measured on the console; the NRO of build `687caf3` (sha `7ba689ae…`) has been on the console SD since 2026-12-09 and the owner reports a normal run, so the console accepts it (INFERRED: the EXE chunk is a 256 MiB object; confirm with the log).
 - Emulator memory stress (E16 check, EMULATOR-ONLY): with `userdata/mem_stress` on the emulator SD card (a MiB count,
   default 1536, at most 4096; never put it on the console) the host asks the guest allocator for that much in 4 MiB
   steps right after the modules load (so the chunks holding the EXE and the DLL are mapped as in the real game), logs

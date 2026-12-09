@@ -49,9 +49,9 @@ Source: tag `1.12.2` of `Atmosphere-NX/Atmosphere` (cloned read-only into `/tmp/
 
 Caveats (`nao medido`): the owner runs Atmosphere 1.12.2 on firmware 19; the slab count and svc behavior were read from source, not from the running kernel. Confirm on the console with `SIMS2_CM_PROBE_*` and record the Atmosphere version in the results.
 
-## Update (branch `switch-backing-256`, E16): superseded by 4 to 8 x 256 MiB
+## Update (E16, merged as `9670db3`): superseded by 4 to 8 x 256 MiB
 
-The 8 x 128 MiB pool below ran out in game (`SVC_FAIL handle budget live=8 need=1 budget=8`, console run `20261209-123838`). The chunk is now 256 MiB, 4 to 8 chunks chosen at boot, with backed-first address placement: [ADR 0012](../adr/0012-switch-guest-backing-pool.md). A 256 MiB object is not measured on the console; fallback: 128 MiB in `backing_config.h`.
+The 8 x 128 MiB pool below ran out in game (`SVC_FAIL handle budget live=8 need=1 budget=8`, console run `20261209-123838`). The chunk is now 256 MiB, 4 to 8 chunks chosen at boot, with backed-first address placement: [ADR 0012](../adr/0012-switch-guest-backing-pool.md). A 256 MiB object had not been measured on the console; the owner reports that build `687caf3` ran normally there (OWNER-REPORTED 2026-12-09, no log read yet; the EXE chunk is a 256 MiB object, so it is accepted, INFERRED). Fallback if it is ever refused: 128 MiB in `backing_config.h`.
 
 ## Decision (branch `mem-256`): 8 x 128 MiB (superseded, kept for the record)
 
