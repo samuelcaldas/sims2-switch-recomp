@@ -268,6 +268,28 @@ input and swkbd were not exercised. UNVERIFIED: swkbd inside the homebrew takeov
 fling curve, acceleration and pointer constants, and the neighbourhood-recovery adapters on the
 emulator (host-tested only).
 
+### Controller camera: right stick orbits, D-pad pans (owner decision 2026-12-09) — host-tested, device UNVERIFIED
+
+Same mapping in Handheld and Docked, Joy-Con or Pro Controller (spec:
+[2026-12-09-switch-controller-camera-design.md](../superpowers/specs/2026-12-09-switch-controller-camera-design.md), plan:
+[2026-12-09-switch-controller-camera.md](../superpowers/plans/2026-12-09-switch-controller-camera.md)). It is a deliberate
+deviation from `GamepadLayer.java` (rows P15 to P19 and P38 to P41 of [switch-java-port-map.md](switch-java-port-map.md)).
+
+| Input | Does |
+|---|---|
+| Right stick X / Y | orbit: X turns the camera (yaw, like R), Y tilts it (pitch, no R3 chord) |
+| D-pad held | pans the camera in 8 directions, speed ramps like the pointer; over a list the D-pad keeps scrolling |
+| D-pad press | still one scroll notch (150 ms debounce) |
+| L / R, ZL / ZR | turn, zoom (unchanged); R3 has no job now |
+
+`pad_mapper` emits `PAD_EVENT_DPAD_PAN` (pointer position and the pan step); `touch_recognizer_controller_pan` drops it when a
+finger is down, when input is blocked or when the pointer is over a list (`TOUCH_KIND_LIST_MASK`: drag-scroll list, native
+scroll list, catalog), and otherwise emits the same `TOUCH_EVENT_CAMERA` the old right-stick pan used, so the runtime's context
+filter (TOWN, LIVE, BUY, BUILD) still applies. The "over a list?" answer is a round trip to the game thread, so it is cached
+while the pointer stays within 0.02 of the view and the pan goes on (gap under 100 ms). Checks: `check_switch_pad_mapper.py`,
+`check_switch_touch_recognizer.py`, `check_switch_host_layer.py` (the `handheld_pad` probe drives the whole path with the fake
+runtime port). The speeds (`PAD_CAMERA_TILT_RATE`, `PAD_DPAD_PAN_RATE`) are INFERRED and need tuning on the console.
+
 ## IPC buffer guard
 
 Console runs end with the Atmosphère fatal `ams.mitm`, `std::abort() called (0xffe)`. Working cause (INFERRED,
