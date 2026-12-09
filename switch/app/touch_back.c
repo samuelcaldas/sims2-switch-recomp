@@ -112,6 +112,29 @@ void touch_recognizer_controller_scroll(struct touch_recognizer *recognizer, flo
     }
 }
 
+/* Is the pointer over a list? The query is a round trip to the game thread, so a fresh answer is reused while the pan goes on
+ * and the pointer stays put (spec 2026-12-09, criterion 6). */
+static bool pan_over_list(struct touch_recognizer *recognizer, float x, float y)
+{
+    struct touch_pan_gate *gate = &recognizer->pan_gate;
+    bool moved = fabsf(x - gate->x) > TOUCH_PAN_GATE_MOVE || fabsf(y - gate->y) > TOUCH_PAN_GATE_MOVE;
+    bool stale = !gate->valid || recognizer->now_ms - gate->last_ms > TOUCH_PAN_GATE_GAP_MS;
+    if (stale || moved) {
+        uint32_t kind = recognizer->world.hit_kind(recognizer->world.user, x, y);
+        *gate = (struct touch_pan_gate){.valid = true, .over_list = (kind & TOUCH_KIND_LIST_MASK) != 0, .x = x, .y = y};
+    }
+    gate->last_ms = recognizer->now_ms;
+    return gate->over_list;
+}
+
+void touch_recognizer_controller_pan(struct touch_recognizer *recognizer, float x, float y, float dx, float dy)
+{
+    struct touch_event pan = {.kind = TOUCH_EVENT_CAMERA, .dx = dx, .dy = dy};
+    if (recognizer->flag.blocked || recognizer->pointer != TOUCH_NO_POINTER || pan_over_list(recognizer, x, y))
+        return;
+    touch_emit(recognizer, &pan);
+}
+
 #define CONTROLLER_FINGER_ID 0x7FFF0001u
 
 void touch_recognizer_controller_click(struct touch_recognizer *recognizer, float x, float y,

@@ -96,6 +96,14 @@
 #define TOUCH_CAS_ZOOM_GAIN 3.0f
 #define TOUCH_CAS_ZOOM_DETENT_RATIO 1.15f
 
+/* Controller camera pan (docs/superpowers/specs/2026-12-09-switch-controller-camera-design.md; no Java counterpart, the
+ * Java pad had no D-pad pan). The D-pad scrolls lists, so the pan asks what is under the pointer, a round trip to the game
+ * thread. The answer is kept while the pointer moves less than TOUCH_PAN_GATE_MOVE (fraction of the view) and the pan
+ * events come less than TOUCH_PAN_GATE_GAP_MS apart. A list is anything a finger drag scrolls or the D-pad scrolls. */
+#define TOUCH_PAN_GATE_MOVE 0.02f
+#define TOUCH_PAN_GATE_GAP_MS 100
+#define TOUCH_KIND_LIST_MASK (TOUCH_KIND_SCROLL_LIST | TOUCH_KIND_NATIVE_SCROLL | TOUCH_KIND_CATALOG_BIT)
+
 /* Simplified fling model (DEVIATION from OverScroller, see the map). */
 #define TOUCH_FLING_DECAY_PER_S 3.0f
 

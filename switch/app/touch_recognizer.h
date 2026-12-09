@@ -45,12 +45,17 @@ void touch_recognizer_release(struct touch_recognizer *recognizer);
 /* Controller or Back button: send the key that leaves the current mode (TouchLayer.back). */
 void touch_recognizer_back(struct touch_recognizer *recognizer);
 
-/* Controller helpers used by pad_mapper (TouchLayer.controllerClick/Key/Scroll). */
+/* Controller helpers used by pad_mapper (TouchLayer.controllerClick/Key/Scroll, and the D-pad camera pan). */
 void touch_recognizer_controller_click(struct touch_recognizer *recognizer, float x, float y,
                                        bool right);
 void touch_recognizer_controller_key(struct touch_recognizer *recognizer, uint32_t vk);
 void touch_recognizer_controller_scroll(struct touch_recognizer *recognizer, float x, float y,
                                         int amount);
+
+/* Held D-pad: pan the camera by (dx, dy) as one TOUCH_EVENT_CAMERA. (x, y) is the pointer, normalised: over a list (finger drag
+ * scrolls it, or the catalog) the pan is dropped, because there the D-pad scrolls. Ignored while blocked or a finger is down.
+ * Asks the world what is under the pointer only when the answer is stale (TOUCH_PAN_GATE_*). */
+void touch_recognizer_controller_pan(struct touch_recognizer *recognizer, float x, float y, float dx, float dy);
 
 /* The player picked one target of a TOUCH_EVENT_TARGET_CHOOSER. Returns false (and emits
  * TOUCH_NOTICE_TARGET_CHANGED) if the world changed meanwhile. */
