@@ -1,5 +1,10 @@
-"""Symbolize a SIMS2_SWITCH_STOP caller=+0x... offset against a GNU ld .map file."""
+"""Symbolize a SIMS2_SWITCH_STOP caller=+0x... offset against a GNU ld .map file.
+
+Also a library: load_symbol_table(map) gives a SymbolTable whose name(address) is a binary search, for tools that
+symbolize many addresses (tools/switch_crash_report.py).
+"""
 import argparse
+import bisect
 import re
 import sys
 from pathlib import Path
@@ -39,6 +44,25 @@ def resolve_offset(symbols, addr):
     if best is None:
         return f"unknown+0x{addr:x}"
     return f"{best[1]}+0x{addr - best[0]:x}"
+
+
+class SymbolTable:
+    """Symbols sorted by address; name(address) is 'function+0xoffset' like resolve_offset, by binary search."""
+
+    def __init__(self, symbols):
+        self._addresses = [address for address, _ in symbols]
+        self._names = [name for _, name in symbols]
+
+    def name(self, address):
+        index = bisect.bisect_right(self._addresses, address) - 1
+        if index < 0:
+            return f"unknown+0x{address:x}"
+        return f"{self._names[index]}+0x{address - self._addresses[index]:x}"
+
+
+def load_symbol_table(map_path):
+    """The .text symbols of the link map as a SymbolTable."""
+    return SymbolTable(load_symbols(map_path))
 
 
 def main(argv=None):

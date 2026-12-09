@@ -491,6 +491,7 @@ int main(void)
         switch_build_id_format(build_line, sizeof build_line,
                                SIMS2_BUILD_SHA, SIMS2_BUILD_DIRTY, SIMS2_BUILD_UTC, "m3");
         emit_debug_line(build_line);
+        launcher_log_set_segment_header(build_line);
         u64 mem_total = 0, mem_used = 0, res_limit = 0;
         s64 mem_limit = 0, mem_cur = 0;
         svcGetInfo(&mem_total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);

@@ -20,6 +20,10 @@ size_t switch_milestone_format(char *buffer, size_t capacity, const char *tag,
 
 int switch_milestone_stopped(void);
 
+/* "SIMS2_SWITCH_EXCEPTION <detail>": the facts of a native CPU exception (switch_exception_detail.h). Unlike
+ * a STOP line it is not subject to the STOP latch, so an earlier STOP cannot hide it. */
+void switch_milestone_exception(const char *detail);
+
 /* Detail of a "STOP fatal" line: "rc=0x<8 hex> module=<m> description=<d> caller=+0x<8 hex>"; caller is
  * the call site's offset from the start of the executable. Returns the length, or 0 when it does not fit. */
 size_t switch_fatal_detail(char *buffer, size_t capacity, uint32_t result, uintptr_t caller_offset);

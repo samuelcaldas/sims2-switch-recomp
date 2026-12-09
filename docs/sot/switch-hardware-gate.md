@@ -109,7 +109,7 @@ After running on the console, mount the SD card and collect logs + NRO SHA-256 i
 ```bash
 python3 tools/collect_hw_logs.py --sd /media/<USER>/<SD_LABEL>
 ```
-Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt` (if present), any Atmosphere fatal report
+Copies `sims2-log.old.txt`, `sims2-log.txt`, `sims2-log.prev.old.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt` (if present; the launcher log rolls, see `docs/sot/switch.md`, "SDMC File Log"), any Atmosphere fatal report
 (`atmosphere/fatal_errors/report_*.bin`, `atmosphere/fatal_reports/*.log`) and writes `nro.sha256`. It prints `GUARD:`, `FATAL:` and
 `READING:` lines for the IPC buffer guard (see `docs/sot/switch.md`, "IPC buffer guard").
 
@@ -122,7 +122,7 @@ Copies `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log`, and `sims2-status.txt
 4. Confirm `sdmc:/switch/sims2/sims2.ini` has `[debug] log = true`.
 5. Launch `sims2_m3.nro` from hbmenu and write down HOW you launched it (Title Takeover holding `R` on a game, or Applet Mode via the album): the launch mode is a field of the results file and the memory available to the NRO may differ between the two (hypothesis, not measured).
 6. Observe on-screen status or wait for exit/freeze, then safely unmount the SD card.
-7. Run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>` to collect `sims2-log.txt`, `sims2-log.prev.txt`, `sims2.log` and `sims2-status.txt` (those that exist), any Atmosphere fatal report, a 5-line summary and the `GUARD:`/`FATAL:`/`READING:` lines.
+7. Run `python3 tools/collect_hw_logs.py --sd <mounted_sd_root>` to collect `sims2-log.old.txt`, `sims2-log.txt`, `sims2-log.prev.old.txt`, `sims2-log.prev.txt`, `sims2.log` and `sims2-status.txt` (those that exist), any Atmosphere fatal report, a 5-line summary and the `GUARD:`/`FATAL:`/`READING:` lines.
 8. Send the collected `tmp/switch-hw-logs/hw-run-*/` folder (never keys or game data) and fill in `docs/sot/switch-hardware-gate-results.md`.
 
 ### Log Markers (`SIMS2_SWITCH_*`)

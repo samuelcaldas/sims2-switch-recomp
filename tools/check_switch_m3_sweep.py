@@ -2,7 +2,8 @@
 """Check the Switch runtime source selection and flags, then the docker compile sweep against its snapshot.
 
 The snapshot switch/m3_compile_sweep.json records pass/fail per runtime source (the first-error text
-is informational, only pass/fail is compared). Without a usable docker the sweep prints SKIPPED.
+is informational, only pass/fail is compared). Without a usable docker the sweep prints SKIPPED. The snapshot must
+name exactly the runtime sources (checked without docker): a new runtime source needs its entry, "pass" when it compiles.
 """
 import json
 import os
@@ -84,6 +85,18 @@ def check_snapshot_clean():
     print("snapshot is clean")
 
 
+def check_snapshot_lists_sources(snapshot=SNAPSHOT):
+    """The snapshot names exactly the runtime sources, so a new source cannot be forgotten (no docker needed)."""
+    if not snapshot.is_file():
+        sys.exit("missing snapshot %s" % snapshot)
+    listed = set(json.loads(snapshot.read_text()))
+    wanted = {R.relative(path) for path in R.runtime_sources()}
+    if listed != wanted:
+        sys.exit("%s must list exactly the runtime sources: missing %s, stale %s (add or drop the entries; a new "
+                 "source that compiles is \"pass\")" % (snapshot.name, sorted(wanted - listed), sorted(listed - wanted)))
+    print("snapshot lists the %d runtime sources" % len(wanted))
+
+
 def verdict(text):
     return text.split(":")[0]
 
@@ -131,6 +144,7 @@ def main():
     check_entry_hook()
     print("runtime_sources, host_flags and entry hook OK")
     check_snapshot_clean()
+    check_snapshot_lists_sources()
     check_snapshot()
 
 

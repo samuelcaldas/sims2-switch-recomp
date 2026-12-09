@@ -158,6 +158,20 @@ class CollectHwLogsTest(unittest.TestCase):
             self.assertIn("likely another boot", proc.stdout)
             self.assertIn("1 collected report ignored", proc.stdout)
 
+    def test_collects_the_rolled_log_segments_and_reads_the_guard_across_them(self) -> None:
+        guard = "SIMS2_SWITCH_IPC_GUARD tick=19200000 bounced=7 bytes=70 refused=0 first_cmd=0x0 first_addr=0x0 first_size=0x0\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            sd = self._fake_sd(Path(tmp), "SIMS2_SWITCH_HEARTBEAT 9\n")
+            sims2 = sd / "switch" / "sims2"
+            (sims2 / "sims2-log.old.txt").write_text(guard, encoding="utf-8")
+            (sims2 / "sims2-log.prev.old.txt").write_text("prev older segment\n", encoding="utf-8")
+            proc = self._run(sd, out_dir)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue((out_dir / "sims2-log.old.txt").is_file())
+            self.assertTrue((out_dir / "sims2-log.prev.old.txt").is_file())
+            self.assertIn("GUARD:   tick=19200000 (1.0 s since boot) bounced=7 bytes=70 refused=0", proc.stdout)
+
     def test_a_log_without_a_guard_line_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             proc = self._run(self._fake_sd(Path(tmp), "SIMS2_SWITCH_BUILD sha=abc dirty=0 built=x kind=m3\n"), Path(tmp) / "out")

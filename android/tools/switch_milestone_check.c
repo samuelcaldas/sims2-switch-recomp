@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include "switch_exception_detail.h"
 #include "switch_milestone.h"
 
 #define MAX_LINES 4096
@@ -209,6 +210,45 @@ static void test_fatal_detail(void)
     CHECK(switch_fatal_detail(detail, 8, 0x3A8u, 0) == 0);
 }
 
+/* The STOP latch keeps one STOP line per run; the fault facts must still reach the log when a STOP came first. */
+static void test_exception_marker_survives_the_stop_latch(void)
+{
+    begin();
+    CHECK(switch_milestone_stop("trap", "A0826425 uncaught guest MSVC C++ exception") == 1);
+    switch_milestone_exception("desc=0x101 pc=0x10");
+    CHECK(has_line("SIMS2_SWITCH_EXCEPTION desc=0x101 pc=0x10"));
+    CHECK(count_prefix("SIMS2_SWITCH_STOP ") == 1);
+}
+
+static int detail_has(const struct switch_exception_facts *facts, const char *needle)
+{
+    char detail[256];
+    return switch_exception_detail(detail, sizeof detail, facts) > 0 && strstr(detail, needle) != NULL;
+}
+
+/* A fault address inside the 4 GiB guest window is printed as the guest address; anything else says none. */
+static void test_exception_detail(void)
+{
+    char detail[256];
+    struct switch_exception_facts facts = {0x101u, 0x96000045u, 0x4904ab7f14ull, 0x2a00123456ull, 0x4904abc9e4ull,
+                                           0x4906266f50ull, 0x9d843fd30ull, 0x2a00000000ull, 0x48fc78b000ull};
+    CHECK(switch_exception_detail(detail, sizeof detail, &facts) > 0);
+    CHECK(strcmp(detail, "desc=0x101 esr=0x96000045 pc=0x4904ab7f14 far=0x2a00123456 guest=0x00123456 "
+                         "lr=0x4904abc9e4 sp=0x4906266f50 fp=0x9d843fd30 base=0x48fc78b000") == 0);
+    facts.fault_address = 0x2a00000000ull + 0xFFFFFFFFull;
+    CHECK(detail_has(&facts, "guest=0xffffffff "));
+    facts.fault_address = 0x2a00000000ull + 0x100000000ull;
+    CHECK(detail_has(&facts, "guest=none "));
+    facts.fault_address = 8;
+    CHECK(detail_has(&facts, "far=0x8 guest=none "));
+    facts.fault_address = 0x2a00001000ull;
+    facts.guest_base = 0;
+    CHECK(detail_has(&facts, "guest=none "));
+    CHECK(switch_exception_detail(detail, 16, &facts) == 0 && detail[0] == '\0');
+    CHECK(switch_exception_detail(NULL, sizeof detail, &facts) == 0);
+    CHECK(switch_exception_detail(detail, sizeof detail, NULL) == 0);
+}
+
 int main(void)
 {
     switch_milestone_bind(&recording);
@@ -223,6 +263,8 @@ int main(void)
     test_format();
     test_first_present();
     test_fatal_detail();
+    test_exception_marker_survives_the_stop_latch();
+    test_exception_detail();
     puts(failures ? "switch milestone check FAILED" : "switch milestone check OK");
     return failures != 0;
 }
