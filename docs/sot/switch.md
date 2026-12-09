@@ -423,7 +423,9 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   them, one `aligned_alloc` block each, the count chosen at boot so the host keeps 1024 MiB
   (`tools/check_guest_mem_pool_plan.py`); (3) the log shows what happened. EMULATOR-ONLY once the job below passes;
   CONSOLE UNVERIFIED until the owner runs it. Reading the next console log: `SIMS2_SWITCH_POOL chunks=N ... result=0`
-  (N is the pool this console got; a retry line with a smaller N means the heap was fragmented), `SIMS2_SWITCH_CHUNKS
+  (N is the pool this console got; a retry line with a smaller N means the heap was fragmented), `SIMS2_SWITCH_HEAP
+  heap_mib= total_mib= used_mib= arena_mib= in_use_mib= largest_block_mib= largest_pieces_mib=` (printed just before it: how
+  much the heap can really give, which decides N), `SIMS2_SWITCH_CHUNKS
   c<window chunk>=<KiB committed> ...` (printed when the live chunk count changes, once a minute, and with every capacity
   failure), `[mem] ... host malloc` (includes the pool). Not measured anywhere before this branch: a 256 MiB
   `svcCreateCodeMemory`/`MapOwner` object.

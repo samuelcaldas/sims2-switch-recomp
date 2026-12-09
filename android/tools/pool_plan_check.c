@@ -75,8 +75,33 @@ static void check_sizes_that_overflow_do_not_fit(void)
     EXPECT(plan(256 * MIB, UINT64_MAX - MIB, 8, 4, UINT64_MAX) == 4);
 }
 
+static void check_the_largest_fit_is_found_by_bisection(void)
+{
+    largest_fit = 2000 * MIB;
+    ask_count = 0;
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 4096 * MIB, 32 * MIB) == 1984 * MIB);
+    EXPECT(ask_count <= 8); /* 128 steps of 32 MiB: seven halvings and one more */
+    largest_fit = 10 * MIB;
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 4096 * MIB, 32 * MIB) == 0);
+    largest_fit = 1ull << 60;
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 4096 * MIB, 32 * MIB) == 4096 * MIB);
+    largest_fit = 4096 * MIB;
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 4010 * MIB, 32 * MIB) == 4000 * MIB); /* whole steps only */
+}
+
+static void check_the_largest_fit_degenerate_arguments(void)
+{
+    largest_fit = 1ull << 60;
+    EXPECT(pool_plan_largest(NULL, NULL, 4096 * MIB, 32 * MIB) == 0);
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 4096 * MIB, 0) == 0);
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 0, 32 * MIB) == 0);
+    EXPECT(pool_plan_largest(fits_up_to_largest, NULL, 16 * MIB, 32 * MIB) == 0);
+}
+
 int main(void)
 {
+    check_the_largest_fit_is_found_by_bisection();
+    check_the_largest_fit_degenerate_arguments();
     check_everything_fits();
     check_the_reserve_is_kept();
     check_it_asks_from_the_largest_down_and_stops_at_the_first_fit();

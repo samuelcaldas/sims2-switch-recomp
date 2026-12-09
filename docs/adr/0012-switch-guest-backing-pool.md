@@ -17,9 +17,11 @@
   2. Make the chunk 256 MiB (`SWITCH_CHUNK_BYTES`), at most 8 (`SWITCH_CODEMEM_MAX_OBJECTS`, 2048 MiB), at least 4. Each chunk
      is its own `aligned_alloc` block (one 2 GiB block did not fit in the emulator, job `20261205-165136-47ec56`).
   3. Size the pool at boot: `pool_plan_chunks` (`switch/platform/pool_plan.c`) takes the largest chunk count for which the
-     heap still has `chunks * 256 MiB + SWITCH_HOST_RESERVE_BYTES` (1024 MiB) free in one piece (probe: `malloc`/`free`), and
+     heap can still supply `chunks * 256 MiB + SWITCH_HOST_RESERVE_BYTES` (1024 MiB) as 256 MiB blocks, probed the way the
+     pool is allocated (`switch/m3/src/heap_probe.c`: `aligned_alloc` then `free`, nothing touched), and
      `switch/m3/src/main.c` retries one chunk smaller when the bind returns ENOMEM.
-  4. Log what happened: `SIMS2_SWITCH_POOL` at boot, `SIMS2_SWITCH_CHUNKS` (committed KiB per window chunk) on every change of
+  4. Log what happened: `SIMS2_SWITCH_HEAP` at boot (heap bounds, process memory, malloc state, the largest single block and
+     the largest run of 256 MiB blocks the heap can give), `SIMS2_SWITCH_POOL` at boot, `SIMS2_SWITCH_CHUNKS` (committed KiB per window chunk) on every change of
      the live chunk count, once a minute and with every capacity failure.
 - Consequences:
   - Guest capacity goes from 640 MiB of arena (5 chunks) to about 1.77 to 2 GiB. The address policy alone gives about

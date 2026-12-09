@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Asks whether the host can still allocate `bytes` in one piece (the Switch build probes with malloc). */
+/* Asks whether the host can still allocate `bytes` (the Switch build probes with chunk-sized aligned_alloc blocks, the
+ * way the pool itself is allocated, and frees them again). It must be monotone: if n bytes fit, fewer bytes fit. */
 typedef int (*pool_plan_fits)(uint64_t bytes, void *context);
 
 /*
@@ -17,5 +18,12 @@ typedef int (*pool_plan_fits)(uint64_t bytes, void *context);
  */
 size_t pool_plan_chunks(pool_plan_fits fits, void *context, size_t max_chunks, size_t min_chunks,
                         uint64_t chunk_bytes, uint64_t reserve_bytes);
+
+/*
+ * The largest byte count, in whole multiples of step_bytes and at most ceiling_bytes, for which fits() answers yes
+ * (a diagnostic for the boot log: how much the heap can really give). Bisection, so about log2(ceiling / step) probes.
+ * Returns 0 for a NULL probe, a zero step, or when not even one step fits.
+ */
+uint64_t pool_plan_largest(pool_plan_fits fits, void *context, uint64_t ceiling_bytes, uint64_t step_bytes);
 
 #endif

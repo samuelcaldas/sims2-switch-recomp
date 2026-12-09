@@ -30,3 +30,19 @@ size_t pool_plan_chunks(pool_plan_fits fits, void *context, size_t max_chunks, s
             return chunks;
     return min_chunks;
 }
+
+uint64_t pool_plan_largest(pool_plan_fits fits, void *context, uint64_t ceiling_bytes, uint64_t step_bytes)
+{
+    if (fits == 0 || step_bytes == 0)
+        return 0;
+    uint64_t low = 0;
+    uint64_t high = ceiling_bytes / step_bytes;
+    while (low < high) {
+        uint64_t middle = low + (high - low + 1) / 2;
+        if (fits(middle * step_bytes, context))
+            low = middle;
+        else
+            high = middle - 1;
+    }
+    return low * step_bytes;
+}

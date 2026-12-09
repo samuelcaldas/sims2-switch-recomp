@@ -9,7 +9,6 @@
 #include "../../audio/tone_440.h"
 #include "../../platform/backing_config.h"
 #include "../../platform/guest_mem_switch.h"
-#include "../../platform/pool_plan.h"
 #include "../../platform/svc_port_libnx.h"
 #include "../../runtime/switch_build_id.h"
 #include "../../runtime/switch_ipc_guard_libnx.h"
@@ -22,6 +21,7 @@
 #include "m3_boot.h"
 #include "startup_libnx.h"
 #include "game_input.h"
+#include "heap_probe.h"
 
 #define PAGES_PER_CHUNK (SWITCH_CHUNK_BYTES / 4096u)
 #define CHUNK_MAP_CAPACITY 160
@@ -47,15 +47,6 @@ static void emit_svc_debug_only(const char *line)
     svcOutputDebugString(line, strlen(line));
 }
 
-/* The host can still allocate bytes in one piece (probe: allocate and free; nothing is touched). */
-static int heap_fits(uint64_t bytes, void *context)
-{
-    (void)context;
-    void *probe = malloc((size_t)bytes);
-    free(probe);
-    return probe != NULL;
-}
-
 static int bind_pool(size_t chunks)
 {
     char line[LINE_CAPACITY];
@@ -71,8 +62,10 @@ static int bind_pool(size_t chunks)
  * allocated after all (fragmentation) is retried one chunk smaller, down to SWITCH_BACKING_MIN_CHUNKS. */
 static int bind_memory(void)
 {
-    size_t chunks = pool_plan_chunks(heap_fits, NULL, SWITCH_CODEMEM_MAX_OBJECTS, SWITCH_BACKING_MIN_CHUNKS,
-                                     SWITCH_CHUNK_BYTES, SWITCH_HOST_RESERVE_BYTES);
+    char facts[HEAP_FACTS_CAPACITY];
+    heap_probe_describe(facts, sizeof facts);
+    emit_debug_line(facts);
+    size_t chunks = heap_probe_pool_chunks();
     int result = bind_pool(chunks);
     while (result == -ENOMEM && chunks > SWITCH_BACKING_MIN_CHUNKS)
         result = bind_pool(--chunks);
