@@ -64,6 +64,15 @@ struct touch_click {
     uint32_t height;
 };
 
+/* Controller camera pan: the last answer to "is the pointer over a list?", where and when it was asked. */
+struct touch_pan_gate {
+    bool valid;
+    bool over_list;
+    float x;
+    float y;
+    uint64_t last_ms;
+};
+
 struct touch_flags {
     bool blocked, held, held_world, dragging, consumed, long_pressed, multi;
     bool camera, ui_pan, chord_possible, stream, camera_contact, cancel_tap;
@@ -85,6 +94,7 @@ struct touch_recognizer {
     struct touch_timer long_press_timer, press_timer, release_timer, fling_timer;
     struct touch_click pending;
     struct touch_click chooser;
+    struct touch_pan_gate pan_gate;
     struct touch_world_target targets[TOUCH_MAX_TARGETS];
     struct touch_velocity_sample velocity[TOUCH_VELOCITY_SAMPLES];
     uint32_t velocity_count;

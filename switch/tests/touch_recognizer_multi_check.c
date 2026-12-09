@@ -489,6 +489,110 @@ static void check_controller_key_and_scroll(void) /* rows B20 B21 B22 */
     CHECK_EQ(rig_count(&rig, TOUCH_EVENT_MOUSE_WARP), 1);
 }
 
+/* The D-pad pans the camera except over a list, where it keeps scrolling (spec 2026-12-09, criteria 5 and 6). */
+static struct rig *pan_rig(struct rig *rig, uint32_t kind)
+{
+    rig_init(rig);
+    rig->context = TOUCH_CONTEXT_TOWN;
+    rig->default_kind = kind;
+    rig_step(rig, 1000);
+    return rig;
+}
+
+static void check_controller_pan_reaches_the_camera(void)
+{
+    struct rig rig;
+    pan_rig(&rig, TOUCH_KIND_WORLD);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, -0.01f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+    CHECK_NEAR(rig_nth(&rig, TOUCH_EVENT_CAMERA, 0)->dx, -0.01, 1e-9);
+    CHECK_NEAR(rig_nth(&rig, TOUCH_EVENT_CAMERA, 0)->dy, 0.02, 1e-9);
+    CHECK_NEAR(rig_nth(&rig, TOUCH_EVENT_CAMERA, 0)->radians, 0.0, 0.0); /* a pan only moves the camera */
+    CHECK_NEAR(rig_nth(&rig, TOUCH_EVENT_CAMERA, 0)->zoom, 0.0, 0.0);
+    CHECK_NEAR(rig_nth(&rig, TOUCH_EVENT_CAMERA, 0)->pitch, 0.0, 0.0);
+    pan_rig(&rig, TOUCH_KIND_UI); /* plain original UI under the pointer: the camera still pans */
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.01f, 0.0f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+}
+
+static void check_controller_pan_leaves_lists_to_the_scroll(void)
+{
+    struct rig rig;
+    pan_rig(&rig, TOUCH_KIND_UI | TOUCH_KIND_NATIVE_SCROLL);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 0);
+    pan_rig(&rig, TOUCH_KIND_UI | TOUCH_KIND_CATALOG_BIT);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 0);
+    pan_rig(&rig, TOUCH_KIND_UI | TOUCH_KIND_SCROLL_LIST); /* a list a finger drag scrolls: the D-pad scrolls it too */
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 0);
+    pan_rig(&rig, TOUCH_KIND_UI | TOUCH_KIND_DRAGGABLE | TOUCH_KIND_PAN_BACKGROUND); /* other UI bits do not make a list */
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+}
+
+static void check_controller_pan_ignored_while_blocked_or_touched(void)
+{
+    struct rig rig;
+    pan_rig(&rig, TOUCH_KIND_WORLD);
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 0);
+    pan_rig(&rig, TOUCH_KIND_WORLD);
+    rig_set(&rig, 1, 100, 100); /* a finger is down: the touch owns the camera */
+    rig_step(&rig, 1100);
+    rig_clear_log(&rig);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.02f);
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 0);
+}
+
+static void check_controller_pan_asks_the_world_once_per_gesture(void) /* criterion 6 */
+{
+    struct rig rig;
+    CHECK_EQ(TOUCH_PAN_GATE_GAP_MS, 100);
+    CHECK_NEAR(TOUCH_PAN_GATE_MOVE, 0.02, 1e-9);
+    pan_rig(&rig, TOUCH_KIND_WORLD);
+    for (uint64_t at = 1008; at <= 1080; at += 8) { /* a held D-pad: one event per 8 ms tick */
+        rig_step(&rig, at);
+        touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.002f);
+    }
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 10);
+    CHECK_EQ(rig.hit_calls, 1); /* the pick is a round trip to the game thread: asked once */
+    rig_step(&rig, 1088);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f + 0.015f, 0.0f, 0.002f); /* small drift: same answer */
+    CHECK_EQ(rig.hit_calls, 1);
+    rig_step(&rig, 1096);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f + 0.03f, 0.0f, 0.002f); /* moved: ask again */
+    CHECK_EQ(rig.hit_calls, 2);
+    rig_step(&rig, 1104);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f + 0.03f, 0.0f, 0.002f);
+    CHECK_EQ(rig.hit_calls, 2);
+    rig_step(&rig, 1300); /* the D-pad was let go and pressed again */
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f + 0.03f, 0.0f, 0.002f);
+    CHECK_EQ(rig.hit_calls, 3);
+}
+
+static void check_controller_pan_follows_the_pointer_onto_and_off_a_list(void)
+{
+    struct rig rig;
+    pan_rig(&rig, TOUCH_KIND_WORLD);
+    rig_region(&rig, 0.0f, 0.0f, 0.5f, 1.0f, TOUCH_KIND_UI | TOUCH_KIND_NATIVE_SCROLL);
+    rig_step(&rig, 1008);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.8f, 0.4f, 0.0f, 0.002f); /* world: pans */
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+    rig_step(&rig, 1016);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.002f); /* the stick moved the pointer onto the list */
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+    rig_step(&rig, 1024);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.3f, 0.4f, 0.0f, 0.002f); /* still the list: the answer is kept */
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 1);
+    CHECK_EQ(rig.hit_calls, 2);
+    rig_step(&rig, 1032);
+    touch_recognizer_controller_pan(&rig.recognizer, 0.8f, 0.4f, 0.0f, 0.002f); /* and off it again */
+    CHECK_EQ(rig_count(&rig, TOUCH_EVENT_CAMERA), 2);
+}
+
 static void check_invalid_frames_and_many_touches(void) /* rows B23 B24 B25 */
 {
     struct rig rig;
@@ -549,6 +653,11 @@ int main(void)
     check_context_change_releases_a_held_button();
     check_controller_click();
     check_controller_key_and_scroll();
+    check_controller_pan_reaches_the_camera();
+    check_controller_pan_leaves_lists_to_the_scroll();
+    check_controller_pan_ignored_while_blocked_or_touched();
+    check_controller_pan_asks_the_world_once_per_gesture();
+    check_controller_pan_follows_the_pointer_onto_and_off_a_list();
     check_invalid_frames_and_many_touches();
     check_time_going_backwards_is_clamped();
     return check_finish("touch_recognizer_multi");

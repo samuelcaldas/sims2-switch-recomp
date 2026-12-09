@@ -1,5 +1,5 @@
 /* Host check for pad_mapper (GamepadLayer.java port): response curve, pointer speed, acceleration,
- * slow modifier, camera, buttons, D-pad debounce, handheld vs docked. */
+ * slow modifier, camera (right stick orbits, D-pad pans), buttons, D-pad debounce, handheld vs docked. */
 #include <math.h>
 
 #include "check_support.h"
@@ -170,29 +170,87 @@ static void check_slow_modifier(void) /* row P14 */
     CHECK_NEAR(before - last, 0.12 * 0.02, 1e-6); /* constant slow speed, no acceleration */
 }
 
-static void check_camera_from_right_stick(void) /* rows P15 P16 P17 */
+static void check_right_stick_orbits(void) /* rows P15 P16 P17, owner decision 2026-12-09 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.right_stick.x = 1.0f; /* right turns the same way as R */
+    step(&rig, 20);
+    const struct pad_event *camera = nth(&rig, PAD_EVENT_CAMERA, 0);
+    CHECK_NEAR(camera->radians, 0.9 * 0.02, 1e-6);
+    CHECK_NEAR(camera->dx, 0.0, 1e-9); /* the stick no longer pans */
+    CHECK_NEAR(camera->dy, 0.0, 1e-9);
+    CHECK_NEAR(camera->pitch, 0.0, 1e-9);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 1); /* camera input also warps (Java moving) */
+    rig.recorder.count = 0;
+    rig.frame.right_stick.x = -1.0f;
+    step(&rig, 40);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, -0.9 * 0.02, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.right_stick.x = 0.58f; /* squared response: 0.25 */
+    step(&rig, 60);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.25 * 0.9 * 0.02, 1e-6);
+    rig.recorder.count = 0;
+    rig.frame.right_stick.x = 0.0f;
+    rig.frame.right_stick.y = 1.0f; /* up: the sign the R3 chord had */
+    step(&rig, 80);
+    camera = nth(&rig, PAD_EVENT_CAMERA, 0);
+    CHECK_NEAR(camera->pitch, -1.0 * 0.02, 1e-6);
+    CHECK_NEAR(camera->radians, 0.0, 1e-9);
+    CHECK_NEAR(camera->dx, 0.0, 1e-9);
+    CHECK_NEAR(camera->dy, 0.0, 1e-9);
+    rig.recorder.count = 0;
+    rig.frame.right_stick.y = -1.0f;
+    step(&rig, 100);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->pitch, 1.0 * 0.02, 1e-6);
+}
+
+static void check_right_stick_diagonal_and_buttons(void)
 {
     struct rig rig;
     rig_init(&rig, INPUT_MODE_DOCKED);
     step(&rig, 0);
     rig.frame.right_stick.x = 1.0f;
+    rig.frame.right_stick.y = 1.0f;
     step(&rig, 20);
-    const struct pad_event *camera = nth(&rig, PAD_EVENT_CAMERA, 0);
-    CHECK_NEAR(camera->dx, -0.45 * 0.02, 1e-6);
-    CHECK_NEAR(camera->dy, 0.0, 1e-9);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 1); /* camera input also warps (Java moving) */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 1); /* yaw and tilt travel in one event */
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.9 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->pitch, -1.0 * 0.02, 1e-6);
     rig.recorder.count = 0;
-    rig.frame.right_stick.x = 0.0f;
-    rig.frame.right_stick.y = 1.0f; /* up */
+    rig.frame.right_stick.y = 0.0f;
+    rig.frame.button_mask = INPUT_BUTTON_R; /* the stick and the button yaw add up */
     step(&rig, 40);
-    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->dy, 0.45 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 2.0 * 0.9 * 0.02, 1e-6);
     rig.recorder.count = 0;
-    rig.frame.button_mask = INPUT_BUTTON_STICK_RIGHT; /* tilt */
+    rig.frame.button_mask = INPUT_BUTTON_L; /* and they can cancel */
     step(&rig, 60);
-    camera = nth(&rig, PAD_EVENT_CAMERA, 0);
-    CHECK_NEAR(camera->dx, 0.0, 1e-9);
-    CHECK_NEAR(camera->dy, 0.0, 1e-9);
-    CHECK_NEAR(camera->pitch, -1.0 * 0.02, 1e-6);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
+}
+
+static void check_r3_has_no_camera_job(void) /* R3 is free now */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_STICK_RIGHT;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
+    rig.frame.right_stick.y = 1.0f; /* with R3 held the stick tilts exactly as without it */
+    step(&rig, 40);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->pitch, -1.0 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->dy, 0.0, 1e-9);
+}
+
+static void check_right_stick_inside_the_dead_zone_is_silent(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.right_stick.x = 0.1f;
+    rig.frame.right_stick.y = -0.1f;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
 }
 
 static void check_turn_and_zoom(void) /* rows P18 P19 P20 */
@@ -287,6 +345,182 @@ static void check_dpad_scroll_and_debounce(void) /* rows P29 P30 P31 */
     CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 3)->amount, -1);
 }
 
+static const double PAN_STEP = 0.25 * 0.02; /* PAD_DPAD_PAN_RATE per second, one 20 ms frame */
+
+static void check_dpad_pan_directions(void) /* acceptance criterion 2 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 20);
+    const struct pad_event *pan = nth(&rig, PAD_EVENT_DPAD_PAN, 0);
+    CHECK_NEAR(pan->dy, PAN_STEP, 1e-6); /* Up moves the camera the way stick up did */
+    CHECK_NEAR(pan->dx, 0.0, 1e-9);
+    CHECK_NEAR(pan->x, 0.5, 1e-9); /* the pointer position travels with the event */
+    CHECK_NEAR(pan->y, 0.5, 1e-9);
+    rig.frame.button_mask = 0; /* every direction starts its own ramp: the D-pad is let go in between */
+    step(&rig, 40);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 60);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, -PAN_STEP, 1e-6);
+    rig.frame.button_mask = 0;
+    step(&rig, 80);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_LEFT;
+    step(&rig, 100);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dx, PAN_STEP, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, 0.0, 1e-9);
+    rig.frame.button_mask = 0;
+    step(&rig, 120);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_RIGHT;
+    step(&rig, 140);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dx, -PAN_STEP, 1e-6);
+}
+
+static void check_dpad_pan_keeps_its_ramp_when_the_direction_changes(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    for (uint64_t at = 20; at <= 500; at += 20)
+        step(&rig, at);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_RIGHT; /* the thumb rolls from Up to Right without leaving the D-pad */
+    step(&rig, 520);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dx, -PAN_STEP * 2.0, 1e-6);
+}
+
+static void check_dpad_pan_diagonal_and_cancel(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP | INPUT_BUTTON_DPAD_RIGHT;
+    step(&rig, 20);
+    const struct pad_event *pan = nth(&rig, PAD_EVENT_DPAD_PAN, 0);
+    CHECK_NEAR(pan->dx, -PAN_STEP * 0.70710678, 1e-6);
+    CHECK_NEAR(pan->dy, PAN_STEP * 0.70710678, 1e-6);
+    CHECK_NEAR(hypot(pan->dx, pan->dy), PAN_STEP, 1e-6); /* as fast as one direction */
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP | INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 40);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_LEFT | INPUT_BUTTON_DPAD_RIGHT;
+    step(&rig, 60);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_DPAD_PAN), 0); /* opposite directions cancel */
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP | INPUT_BUTTON_DPAD_DOWN | INPUT_BUTTON_DPAD_LEFT;
+    step(&rig, 80);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dx, PAN_STEP, 1e-6); /* the free direction still pans */
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, 0.0, 1e-9);
+}
+
+static void check_dpad_pan_ramps_and_resets(void) /* acceptance criterion 3 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    for (uint64_t at = 20; at <= 500; at += 20)
+        step(&rig, at); /* 25 frames: 500 ms of hold are counted after the 25th */
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP, 1e-6); /* the first step is unaccelerated */
+    CHECK(nth(&rig, PAD_EVENT_DPAD_PAN, 12)->dy > nth(&rig, PAD_EVENT_DPAD_PAN, 1)->dy);
+    rig.recorder.count = 0;
+    step(&rig, 520);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP * 2.0, 1e-6); /* literal cap 2.0, not the macro */
+    rig.recorder.count = 0;
+    rig.frame.button_mask = 0;
+    step(&rig, 540); /* released: the ramp restarts */
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 560);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP, 1e-6);
+}
+
+static void check_dpad_pan_ramp_follows_the_acceleration_preference(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    pad_mapper_profile(&rig.mapper, 1.0f, 0.0f, PAD_STICK_DEADZONE); /* acceleration preference 0 */
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    for (uint64_t at = 20; at <= 1000; at += 20)
+        step(&rig, at);
+    CHECK_NEAR(rig.recorder.log[rig.recorder.count - 1].dy, PAN_STEP, 1e-6); /* never ramps */
+    pad_mapper_profile(&rig.mapper, 1.0f, 3.0f, PAD_STICK_DEADZONE); /* 300 %: the ramp is steeper */
+    rig.recorder.count = 0;
+    rig.frame.button_mask = 0;
+    step(&rig, 1020);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    for (uint64_t at = 1040; at <= 1540; at += 20)
+        step(&rig, at);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 25)->dy, PAN_STEP * 4.0, 1e-5); /* 1 + (2 - 1) * 1 * 3 */
+}
+
+static void check_dpad_pan_is_independent_of_pointer_and_clock(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.left_stick.x = 1.0f; /* park the pointer at the right edge */
+    for (uint64_t at = 50; at <= 5000; at += 50)
+        step(&rig, at);
+    rig.frame.left_stick.x = 0.0f;
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 5020);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->x, 0.998, 1e-6);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_POINTER_WARP), 0); /* panning does not warp the pointer */
+    rig.recorder.count = 0;
+    rig.frame.button_mask = 0;
+    step(&rig, 5040);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    step(&rig, 15000); /* a long stall: dt is clamped to 50 ms */
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, 0.25 * 0.05, 1e-6);
+    rig.recorder.count = 0;
+    step(&rig, 14000); /* time going backwards: no step */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_DPAD_PAN), 0);
+}
+
+static void check_dpad_press_still_scrolls_once(void) /* acceptance criterion 4 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_DOWN;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 1);
+    CHECK_EQ(nth(&rig, PAD_EVENT_SCROLL, 0)->amount, -1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_DPAD_PAN), 1);
+    step(&rig, 40);
+    step(&rig, 60);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SCROLL), 1); /* held: no second notch */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_DPAD_PAN), 3); /* but the pan goes on */
+}
+
+static void check_dpad_pan_restarts_on_release_and_mode_change(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_DPAD_UP;
+    for (uint64_t at = 20; at <= 600; at += 20)
+        step(&rig, at);
+    rig.frame.mode = INPUT_MODE_HANDHELD;
+    rig.recorder.count = 0;
+    step(&rig, 620);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP, 1e-6); /* a mode change restarts the ramp */
+    for (uint64_t at = 640; at <= 1100; at += 20)
+        step(&rig, at);
+    pad_mapper_release(&rig.mapper);
+    step(&rig, 1120); /* the first frame after a release only sets the clock */
+    rig.recorder.count = 0;
+    step(&rig, 1140);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_DPAD_PAN, 0)->dy, PAN_STEP, 1e-6); /* so does a controller release */
+}
+
 static void check_debounce_boundary(void) /* row P31 */
 {
     struct rig rig;
@@ -379,11 +613,22 @@ int main(void)
     check_acceleration_ramps_caps_and_resets();
     check_first_step_after_release_is_unaccelerated();
     check_slow_modifier();
-    check_camera_from_right_stick();
+    check_right_stick_orbits();
+    check_right_stick_diagonal_and_buttons();
+    check_r3_has_no_camera_job();
+    check_right_stick_inside_the_dead_zone_is_silent();
     check_turn_and_zoom();
     check_buttons_fire_on_press_only();
     check_click_uses_pointer_position();
     check_dpad_scroll_and_debounce();
+    check_dpad_pan_directions();
+    check_dpad_pan_keeps_its_ramp_when_the_direction_changes();
+    check_dpad_pan_diagonal_and_cancel();
+    check_dpad_pan_ramps_and_resets();
+    check_dpad_pan_ramp_follows_the_acceleration_preference();
+    check_dpad_pan_is_independent_of_pointer_and_clock();
+    check_dpad_press_still_scrolls_once();
+    check_dpad_pan_restarts_on_release_and_mode_change();
     check_debounce_boundary();
     check_handheld_rows();
     check_handheld_right_click();

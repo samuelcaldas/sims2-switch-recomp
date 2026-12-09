@@ -176,6 +176,8 @@ static void pad_controller(struct input_bridge *bridge, const struct pad_event *
         touch_recognizer_controller_key(recognizer, event->vk);
     else if (event->kind == PAD_EVENT_SCROLL)
         touch_recognizer_controller_scroll(recognizer, event->x, event->y, event->amount);
+    else if (event->kind == PAD_EVENT_DPAD_PAN)
+        touch_recognizer_controller_pan(recognizer, event->x, event->y, event->dx, event->dy);
     else if (event->kind == PAD_EVENT_BACK)
         touch_recognizer_back(recognizer);
 }

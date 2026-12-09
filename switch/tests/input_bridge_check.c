@@ -213,6 +213,9 @@ static void check_pad_events(void)
     sink.emit(sink.user, &event);
     event.kind = PAD_EVENT_BACK;
     sink.emit(sink.user, &event);
+    event.kind = PAD_EVENT_DPAD_PAN; event.dx = 0.01f; event.dy = 0.02f; /* likewise: it needs the recogniser */
+    sink.emit(sink.user, &event);
+    CHECK_EQ(rig.recorder.cameras, 1);
 }
 
 int main(void)

@@ -205,9 +205,9 @@ Rows marked NOT TESTED are ported code without a pinning test yet; they are not 
 ### GamepadLayer.java -> `switch/app/pad_mapper.[ch]`
 
 Check: `tools/check_switch_pad_mapper.py` (probe `pad_mapper_check.c`). The mapper emits `pad_event`s
-(click, back, key, scroll, settings, help, camera, pointer warp); the Switch glue maps them to
+(click, back, key, scroll, settings, help, camera, D-pad pan, pointer warp); the Switch glue maps them to
 `touch_recognizer_controller_click`, `touch_recognizer_back`, `touch_recognizer_controller_key`,
-`touch_recognizer_controller_scroll` and the `nativeTouchCamera` / `nativeMouseWarp` natives
+`touch_recognizer_controller_scroll`, `touch_recognizer_controller_pan` and the `nativeTouchCamera` / `nativeMouseWarp` natives
 (`s2_touch_camera`, `void_input_mouse_move`). Sticks arrive `+y` up and are flipped once so the Java
 arithmetic is unchanged.
 
@@ -225,18 +225,22 @@ correction.
 | P10 | pointer clamped to [0.002, 0.998] | `move_pointer` | TESTED |
 | P11..P13 | acceleration (no Java equivalent): multiplier 1 to 2 over 500 ms of hold, never slows while held, resets when the stick centres | `acceleration` | TESTED; DEVIATION by owner decision, constants are the builder's, tuned in M5 (INFERRED values) |
 | P14 | L3 slow speed 0.12; acceleration off while slow | `move_pointer` | TESTED |
-| P15, P16 | right stick camera `-rx * 0.45 * dt`, `-ry * 0.45 * dt`; input also warps the pointer (`:93`) | `move_camera` | TESTED |
-| P17 | R3 tilt: dx = dy = 0, pitch `ry * dt` | same | TESTED |
-| P18, P19 | R1/L1 turn `0.9 * dt`, ZR/ZL zoom `1.2 * dt` (digital on Switch) | same | TESTED |
+| P15, P16 | right stick camera pan `-rx * 0.45 * dt`, `-ry * 0.45 * dt`; input also warps the pointer (`:93`) | `move_camera` | TESTED; DEVIATION by owner decision 2026-12-09: the stick orbits instead, X turns `rx * 0.9 * dt` (`radians`, like R1), Y tilts `-ry * 1.0 * dt` (`pitch`), no `dx`/`dy`; the pointer warp stays |
+| P17 | R3 tilt: dx = dy = 0, pitch `ry * dt` | none | REMOVED by owner decision 2026-12-09 (the stick tilts by itself, R3 has no job) |
+| P18, P19 | R1/L1 turn `0.9 * dt`, ZR/ZL zoom `1.2 * dt` (digital on Switch) | same | TESTED; the right stick X now adds to the R1/L1 turn (they can cancel) |
 | P20 | opposite inputs cancel, no event | same | TESTED |
 | P21..P27 | A left click, X right click, B back, Y key `P` (0x50), Plus settings, Minus help; fire on press only, no repeat (`:50-60`) | `handle_pressed` | TESTED |
 | P28 | clicks use the current pointer position | same | TESTED |
-| P29..P31 | D-pad up/left scroll +1, down/right -1, 150 ms debounce (`:70`) | `emit_scroll` | TESTED (149 ignored, 150 allowed, backwards time clamped) |
+| P29..P31 | D-pad up/left scroll +1, down/right -1, 150 ms debounce (`:70`) | `emit_scroll` | TESTED (149 ignored, 150 allowed, backwards time clamped); the press scrolls as before, the held D-pad also pans (P38) |
 | P32..P34 | handheld: the left stick moves the pointer and A/X click, exactly as docked (touch is a second pointer, as the gamepad pointer and touch coexist on Android); B, camera, D-pad as before | `pad_mapper_update` | TESTED; owner decision 2026-12-06 reverses the earlier handheld deviation (Joy-Con and Pro Controller must work in handheld) |
 | P35 | mode change resets acceleration | same | TESTED |
 | P36, P37 | `pad_mapper_release` forgets held buttons; invalid frames ignored | same | TESTED |
+| P38 | held D-pad pans the camera (no Java counterpart): `0.25 * dt` per tick, Up = `dy` positive and Right = `dx` negative (the signs the right stick had), a diagonal is times 0.7071, opposite directions cancel, `dt` clamped to 50 ms, the pointer is not warped | `pan_with_dpad` | TESTED; DEVIATION by owner decision 2026-12-09, the rate is INFERRED (tune on the device) |
+| P39 | the pan ramps like the pointer: 1 to 2 over 500 ms, scaled by the acceleration preference (0 = no ramp); it restarts on release, cancel, a mode or profile change and `pad_mapper_release`, and a change of direction without release keeps it | same | TESTED |
+| P40 | the recogniser drops the pan over a list (`SCROLL_LIST`, `NATIVE_SCROLL` or `CATALOG_BIT` under the pointer), while blocked and while a finger is down; over the world and plain UI it emits one `TOUCH_EVENT_CAMERA` (`dx`, `dy`) | `touch_recognizer_controller_pan` | TESTED |
+| P41 | "over a list?" costs a round trip to the game thread: asked once per gesture, again when the pointer moved more than 0.02 of the view or the pan paused for more than 100 ms | `pan_over_list` | TESTED (the rig counts the queries) |
 | X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L1/R1 always turn the camera |
-| X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital) |
+| X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital; the D-pad also pans the camera, P38) |
 | X9 | pointer drawing (`onDraw`), device hot-plug listener | none | NOT PORTED (overlay / adapter) |
 
 ### DesktopInput.java -> `switch/app/desktop_input.[ch]` (+ `switch/host/hid_snapshot.c`, `input_bridge_desktop.c`)

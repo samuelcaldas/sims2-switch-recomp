@@ -29,6 +29,7 @@ struct rig {
     int region_count;
     uint32_t default_kind;
     int target_count;
+    unsigned hit_calls; /* how often the recogniser asked what is under a point */
     struct touch_world_target targets[3];
     bool confirm_result;
     struct touch_event log[RIG_LOG];
@@ -54,7 +55,11 @@ static uint64_t world_size(void *user) { (void)user; return (uint64_t)500 << 32 
 static uint64_t world_epoch(void *user) { return ((struct rig *)user)->epoch; }
 static uint64_t world_owner(void *user) { return ((struct rig *)user)->owner; }
 static bool world_rewards(void *user) { return ((struct rig *)user)->rewards; }
-static uint32_t world_hit(void *user, float x, float y) { return rig_kind_at(user, x, y); }
+static uint32_t world_hit(void *user, float x, float y)
+{
+    ++((struct rig *)user)->hit_calls;
+    return rig_kind_at(user, x, y);
+}
 
 static bool world_pick(void *user, float x, float y, float diameter, struct touch_pick *out)
 {
