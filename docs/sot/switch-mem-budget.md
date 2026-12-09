@@ -1,30 +1,54 @@
 # Switch M3 Memory Budget (Reproducible Calculation)
 
-Generated reproducibly via `python3 tools/mem_budget.py` (parses `SWITCH_BACKING_POOL_BYTES` from `switch/platform/backing_config.h` and `M3_GAME_STACK_BYTES` from `switch/m3/src/m3_boot.h`).
+Numbers from `python3 tools/mem_budget.py` (parses `switch/platform/backing_config.h` and `M3_GAME_STACK_BYTES` from
+`switch/m3/src/m3_boot.h`); the measured inputs are the console run `20261209-123838` (E16, VERIFIED-LOG). Console
+memory is the process total `SIMS2_SWITCH_MEM total=3343908864` (3189 MiB); the emulator reports 3444572160.
 
-## Components
-| Component | Size (MiB / MB) | Source |
+## Components (after E16)
+| Component | Size (MiB) | Source |
 | :--- | ---: | :--- |
-| Backing pool (`SWITCH_BACKING_POOL_BYTES`) | 768.00 MiB | `switch/platform/backing_config.h` |
-| Host malloc (`host malloc 839 MB`) | 839.00 MB | `hw-run-20261204-223421` (`android/host/iostat.c:107`) |
-| Game thread stack (`M3_GAME_STACK_BYTES`) | 64.00 MiB | `switch/m3/src/m3_boot.h` |
-| Framebuffer (`1280x720x4x2`) | 7.03 MiB | `1280*720*4*2 / 1048576` |
+| Backing pool, largest (8 chunks of 256 MiB, `SWITCH_BACKING_POOL_BYTES`) | 2048 | `backing_config.h`; the pool is sized at boot from 4 to 8 chunks (`pool_plan.h`) |
+| Backing pool, smallest (`SWITCH_BACKING_MIN_CHUNKS` = 4) | 1024 | same: the size of the E16 build |
+| Host reserve kept outside the pool (`SWITCH_HOST_RESERVE_BYTES`) | 1024 | measured peak of the host beyond the pool was 686 MiB at the E16 crash |
+| Host malloc beyond the pool at the E16 crash | 686 | last `[mem]` line: `host malloc 1710 MB` minus the 1024 MiB pool of that build |
+| of which thread stacks (13 threads) | 226 | Atmosphere crash report of the run: game thread 64 MiB, 5 guest threads of 32 MiB, small ones |
+| of which GL objects tracked by the port | 136 | textures 82, surfaces 25, buffers 29 MiB (same `[mem]` line) |
+| Game thread stack (`M3_GAME_STACK_BYTES`) | 64 | `switch/m3/src/m3_boot.h` |
+| Framebuffer (`1280x720x4x2`) | 7.03 | `1280*720*4*2 / 1048576` |
 
-## Two Readings (Open Question — Do Not Choose Without Measurement)
-- **Reading A (sum, assuming `host malloc 839 MB` excludes backing pool):** `768.00 + 839.00 + 64.00 + 7.03 = 1678.03`
-- **Reading B (already-included, assuming `host malloc 839 MB` already includes backing pool):** `839.00 + 64.00 + 7.03 = 910.03`
+## What the numbers say
+- `host malloc` (`mallinfo().uordblks`, `android/host/iostat.c`) **includes** the pool: the first `[mem]` line of the E16 run
+  already showed 1427 MB (1024 MiB pool plus about 403 MB booted), so the old "Reading A" (pool on top of malloc) is wrong and is gone.
+- With the largest pool, 3189 - 2048 = 1141 MiB are left for the host against the 686 MiB it used at the crash: 455 MiB of
+  slack (`headroom_mib.slack_at_max_pool_mib`). The pool plan asks the heap, at boot, whether `chunks * 256 MiB + 1024 MiB`
+  still fits in one piece and takes the largest chunk count that does (so a console whose heap is a few tens of MiB short
+  of 3 GiB gets 7 chunks, 1792 MiB). Which count each run got is the `SIMS2_SWITCH_POOL` log line.
+- The guest used 674 MiB committed at the crash (`guest live` 407 MiB, dlmalloc footprint 481 MiB). The 193 MiB between the
+  footprint and the commit are what is outside the guest heaps: the EXE image (18 MiB), file views (a private view is a
+  copy in committed guest pages), guest stacks and the game's own `VirtualAlloc` blocks.
+
+## What can be taken out of memory during a run (the owner's question, E16)
+| Candidate | MiB | Evidence | Verdict |
+| :--- | ---: | :--- | :--- |
+| Free space inside the chunks that hold the EXE, the DLL and the thunks | up to ~350 at 128 MiB chunks (~740 at 256) | `SIMS2_SWITCH_BACKING live=8`, `[void] mprotect commit ...` and the chunk list of the crash report | DONE: addresses are now picked inside mapped chunks first (`va_policy.h`); no RAM involved |
+| Host stacks of the 5 guest threads (32 MiB each, `HOST_STACK_SIZE` in `android/host/threads.c`) | 160, about 120 recoverable at 8 MiB | crash report stack regions | NOT DONE: the real stack depth of each thread is not measured; a too small stack is a crash |
+| Game thread stack (64 MiB) | up to ~50 | same | NOT DONE: same reason |
+| Render ring (`[rt] render thread started (32 MB ring)`) and read cache (32 MB) | 64 | `d3d9_thread.c`, `readcache.c` | NOT DONE: both are working buffers; shrinking costs stalls |
+| GL objects the port keeps (textures 82, surfaces 25, buffers 29) | 136 | `[mem]` line | NOT DONE: live resources of the frame |
+| Guest dlmalloc fragmentation (footprint 481 vs live 407) | 74 | `[mem]` line | not ours to evict: it is the game's heap; trimming already returns freed pages (`freed pages returned`) |
+| Unused part of an oversized pool | 0 to 1024 | `SIMS2_SWITCH_POOL` | DONE: the pool takes only what leaves the host its reserve |
 
 ## Known Switch Limits
 - **Applet Mode:** `sem fonte` (not measured on hardware in this repo).
 - **Title Takeover:** `sem fonte` (not measured on hardware in this repo).
+- **256 MiB code-memory object:** `svcCreateCodeMemory` and `MapOwner` of 20, 64 and 128 MiB objects are verified on the
+  console (the E16 run mapped 8 objects of 128 MiB); 256 MiB is not measured on any device. If the console refuses it, the first commit
+  logs `SVC_FAIL svcCreateCodeMemory result=0x...` and `backing_config.h` goes back to 128 MiB chunks (`SWITCH_CHUNK_BYTES` `128u << 20`, `SWITCH_BACKING_POOL_BYTES` `1024ull << 20`).
 
-## Source Answer (`mallinfo().uordblks` vs the backing pool)
-- `android/host/iostat.c:98,110`: `host malloc N MB` prints `mallinfo().uordblks` (bytes currently allocated through malloc).
-- `switch/platform/svc_port_libnx.c:77`: the Switch backing pool is `backing.block = aligned_alloc(SWITCH_CHUNK_BYTES, chunks * SWITCH_CHUNK_BYTES)`,
-  i.e. a malloc allocation of the whole pool (768 MiB). `svcCreateCodeMemory` (line ~228) then maps 2 MiB slices of that block.
-- Consequence for the reading above: the pool IS part of `uordblks`, so the "already included" reading (910.03 MiB) is the
-  consistent one for the 839 MB seen in `hw-run-20261204-223421`: 839 - 768 leaves about 71 MB for everything else on the host heap.
-  This is derived from the code, not measured separately on hardware (that log was taken with the older NRO).
+## Source answer (`mallinfo().uordblks` vs the backing pool)
+- `android/host/iostat.c`: `host malloc N MB` prints `mallinfo().uordblks` (bytes currently allocated through malloc).
+- `switch/platform/svc_port_libnx.c`: the pool is `chunks` separate `aligned_alloc(4096, SWITCH_CHUNK_BYTES)` blocks (one per
+  chunk; a single 2 GiB aligned block did not fit in the emulator, job `20261205-165136-47ec56`), so the pool is part of `uordblks`.
 - In the 2026-12-05 console run (`docs/sot/switch-hw-run-20261205.md`), `SVC_FAIL svcCreateCodeMemory result=0xce01` (`KernelError_ResourceExhausted`) occurred at `chunk=0x3DD4800000 live=10 budget=384 free=374` (`mprotect commit A0000000+0120F000 failed: I/O error`). Therefore, it is **not** the first commit that failed (10 chunks / 20 MiB mapped before failure), and the applet-vs-title memory hypothesis is **not supported by this log** (pool budget and host memory were not exhausted).
 
 ## `reference/libnx` CodeMemory API facts (no conclusions beyond cited lines)

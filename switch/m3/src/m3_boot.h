@@ -14,7 +14,7 @@
 
 struct m3_boot_deps {
     void (*emit_line)(const char *line);
-    int (*bind_memory)(void);                                   /* guest_mem_switch_bind(svc_port_libnx(), pool pages) */
+    int (*bind_memory)(void);                                   /* sizes the pool (pool_plan_chunks) and binds guest_mem_switch to svc_port_libnx() */
     int (*start_game_thread)(void (*entry)(void *), void *arg, size_t stack_bytes); /* 0 or -errno */
     int (*game_main)(const char *game, const char *data, const char *images, int selftest);
     void (*after_start)(void);                                  /* heartbeat on device; no-op in tests */

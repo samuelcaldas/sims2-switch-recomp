@@ -19,6 +19,7 @@
   - [ADR 0001: Switch emulator acceptance](adr/0001-switch-emulator-acceptance.md)
   - [ADR 0005: Switch GLES bring-up facts](adr/0005-switch-gles-bringup-facts.md)
   - [ADR 0008: Switch real-game input and audio integration](adr/0008-switch-real-game-input-audio.md)
+  - [ADR 0012: Switch guest backing pool (E16)](adr/0012-switch-guest-backing-pool.md)
 
 - [Switch audio spike](adr/0006-switch-audio-facts.md)
 - [Switch link headroom](adr/0007-switch-link-headroom.md)

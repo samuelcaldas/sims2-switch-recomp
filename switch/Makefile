@@ -33,7 +33,7 @@ endif
 # from RUNTIME_OBJECT_DIR (compiled by the sweep, includes switch/runtime and switch/compat) and the patched
 # generated objects from GEN_OBJECT_DIR. host_runtime_stubs.c is never part of this branch.
 ifeq ($(M3_LINK),1)
-EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c src/heartbeat.c launcher/file_log.c
+EXTRA_SOURCES := platform/svc_port_libnx.c platform/guest_mem_switch.c platform/page_pool.c platform/page_bitmap.c platform/window_placement.c platform/va_policy.c platform/pool_plan.c src/heartbeat.c launcher/file_log.c
 EXTRA_SOURCES += host/game_input.c host/input_world.c host/input_applet.c host/input_bridge.c host/input_script.c \
                  host/input_session.c host/input_pump.c host/hid_libnx.c host/hid_snapshot.c host/platform_libnx.c host/fs_probe_libnx.c \
                  host/runtime_input_port_host.c host/view_fit.c host/input_bridge_desktop.c host/desktop_feed.c host/pad_trace.c host/trap_facts.c host/open_failures.c host/cursor_image.c host/cursor_registry.c host/cursor_visibility.c

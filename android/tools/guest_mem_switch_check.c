@@ -25,6 +25,7 @@
 #define LOG_CAPACITY 256u
 #define NEVER (-1)
 #define PATTERN 0xAB
+#define STALE_PREFIX_BYTES (32u << 20) /* stale bytes the fake leaves at the start of every mapped chunk */
 
 enum call_kind { CALL_MAP, CALL_UNMAP };
 struct call { enum call_kind kind; void *address; };
@@ -44,7 +45,7 @@ static char log_lines[LOG_LINES][96];
 static size_t log_line_count;
 
 _Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 8u, "8 pool slots; Atmosphere 1.12.2 SlabCountKCodeMemory=10 leaves 2 spare");
-_Static_assert(SWITCH_CHUNK_BYTES == (128u << 20), "128 MiB chunks: fewer, larger objects");
+_Static_assert(SWITCH_CHUNK_BYTES == (256u << 20), "256 MiB chunks: 8 objects reach 2 GiB");
 _Static_assert(SWITCH_HANDLE_BUDGET == SWITCH_CODEMEM_MAX_OBJECTS, "budget matches kernel object cap");
 _Static_assert(SWITCH_HANDLE_BUDGET * SWITCH_CHUNK_BYTES == SWITCH_BACKING_POOL_BYTES, "budget derives from the pool");
 
@@ -85,7 +86,7 @@ static int fake_map(void *address, size_t size)
     if (maps_until_failure > 0)
         maps_until_failure--;
     mapped_count++;
-    memset(address, STALE, size);
+    memset(address, STALE, size < STALE_PREFIX_BYTES ? size : STALE_PREFIX_BYTES);
     return 0;
 }
 
@@ -128,6 +129,19 @@ static void clear_log(void) { call_count = 0; }
 static void expect_fail(int result, int error_number, const char *what)
 {
     expect(result == -1 && errno == error_number, what);
+}
+
+/* Maps the first count chunks of the window by committing one page in each (a whole chunk would touch 256 MiB). */
+static void commit_chunk_heads(uint8_t *base, size_t count)
+{
+    for (size_t index = 0; index < count; index++)
+        expect(guest_mem_commit(base + index * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW) == 0, "commit a chunk head");
+}
+
+static void decommit_chunk_heads(uint8_t *base, size_t count)
+{
+    for (size_t index = 0; index < count; index++)
+        expect(guest_mem_decommit(base + index * CHUNK_BYTES, PAGE_BYTES) == 0, "decommit a chunk head");
 }
 
 static void check_bind_and_order(void)
@@ -188,7 +202,7 @@ static void check_image_sized_commit(uint8_t *base)
     clear_log();
     expect(guest_mem_commit(base, IMAGE_PAGES * PAGE_BYTES, GUEST_MEM_RW) == 0, "commit an image-sized range");
     expect(call_count <= 10 && mapped_count <= 10, "at most 10 map calls and live handles for 4,556 pages");
-    expect(call_count == 1 && stats().live_chunks == 1 && stats().peak_chunks >= 1, "1 64 MiB chunk for image range, stats agree");
+    expect(call_count == 1 && stats().live_chunks == 1 && stats().peak_chunks >= 1, "1 chunk for the image range, stats agree");
     for (size_t index = 0; index < IMAGE_PAGES * PAGE_BYTES; index++)
         expect(base[index] == 0, "image-sized commit reads zero over stale chunk memory");
     expect(guest_mem_decommit(base, IMAGE_PAGES * PAGE_BYTES) == 0 && mapped_count == 0, "decommit the image range");
@@ -201,7 +215,7 @@ static void check_console_exe_commit_capacity(uint8_t *base)
     expect(guest_mem_commit(base, EXE_IMAGE_BYTES, GUEST_MEM_RW) == 0,
            "console EXE range fits within the default backing and handle budgets");
     expect(call_count == 1 && stats().live_chunks == 1,
-           "0x0120F000 fits in 1 128 MiB code-memory chunk");
+           "0x0120F000 fits in 1 code-memory chunk");
     expect(guest_mem_decommit(base, EXE_IMAGE_BYTES) == 0, "decommit console EXE range");
     expect(stats().live_chunks == 0, "console EXE decommit releases the chunk handle");
 }
@@ -243,8 +257,11 @@ static void check_pool_exhaustion(uint8_t *base)
     size_t before = (size_t)mapped_count;
     expect_fail(guest_mem_commit(base, (POOL_CHUNKS + 1) * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "commit past the pool -> ENOMEM");
     expect(mapped_count == (int)before && stats().live_chunks == before, "live handles unchanged");
-    expect(guest_mem_commit(base, POOL_CHUNKS * CHUNK_BYTES, GUEST_MEM_RW) == 0, "whole pool can be committed");
-    expect(guest_mem_decommit(base, POOL_CHUNKS * CHUNK_BYTES) == 0 && mapped_count == 0, "decommit whole pool");
+    commit_chunk_heads(base, POOL_CHUNKS);
+    expect(mapped_count == (int)POOL_CHUNKS && stats().live_chunks == POOL_CHUNKS, "every chunk of the pool can be mapped");
+    expect_fail(guest_mem_commit(base + POOL_CHUNKS * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "pool full -> ENOMEM");
+    decommit_chunk_heads(base, POOL_CHUNKS);
+    expect(mapped_count == 0, "decommit whole pool");
     guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
 }
 
@@ -257,9 +274,9 @@ static void check_handle_budget(uint8_t *base)
     expect(logged("live=0 need=3 budget=2"), "budget log includes live, requested, and allowed chunks");
     expect(logged("chunk=0x"), "budget log includes the first chunk address");
     expect(mapped_count == 0 && stats().live_chunks == 0, "no chunk from the failed call stays mapped");
-    expect(guest_mem_commit(base, 2 * CHUNK_BYTES, GUEST_MEM_RW) == 0, "exactly the budget fits");
+    commit_chunk_heads(base, 2);
     expect_fail(guest_mem_commit(base + 2 * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "one more chunk -> ENOMEM");
-    expect(guest_mem_decommit(base, 2 * CHUNK_BYTES) == 0, "cleanup");
+    decommit_chunk_heads(base, 2);
     guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
 }
 
@@ -270,8 +287,9 @@ static void check_commit_rolls_back(uint8_t *base)
     expect_fail(guest_mem_commit(base, 4 * CHUNK_BYTES, GUEST_MEM_RW), ENOMEM, "mid-range failure -> ENOMEM");
     maps_until_failure = NEVER;
     expect(mapped_count == 0 && stats().live_chunks == 0, "rollback returns the fake's mapped count to 0");
-    expect(guest_mem_commit(base, POOL_CHUNKS * CHUNK_BYTES, GUEST_MEM_RW) == 0, "pool fully free after rollback");
-    expect(guest_mem_decommit(base, POOL_CHUNKS * CHUNK_BYTES) == 0, "decommit full pool");
+    commit_chunk_heads(base, POOL_CHUNKS);
+    decommit_chunk_heads(base, POOL_CHUNKS);
+    expect(mapped_count == 0, "pool fully free after rollback");
     guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
 }
 
@@ -483,11 +501,80 @@ static void check_game_allocation_pattern_fits_budget(uint8_t *base)
         expect(guest_mem_commit(base + regions[i].offset, regions[i].bytes, GUEST_MEM_RW) == 0,
                "game allocation region commits within 8-object budget");
     expect(stats().live_chunks <= SWITCH_CODEMEM_MAX_OBJECTS && stats().live_chunks == 7u && call_count == 7u,
-           "distinct 128 MiB chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (8)");
+           "distinct chunks touched must not exceed SWITCH_CODEMEM_MAX_OBJECTS (8)");
     for (size_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
         expect(guest_mem_decommit(base + regions[i].offset, regions[i].bytes) == 0,
                "decommit game allocation region");
     expect(stats().live_chunks == 0, "all game allocation chunks released");
+}
+
+static void check_range_is_backed(uint8_t *base)
+{
+    expect(guest_mem_switch_range_is_backed(base, PAGE_BYTES) == 0, "an unmapped chunk is not backed");
+    commit_chunk_heads(base + CHUNK_BYTES, 1);
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES, PAGE_BYTES) == 1, "a mapped chunk is backed");
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES + 100 * PAGE_BYTES, 10 * PAGE_BYTES) == 1,
+           "pages of a mapped chunk that are not committed yet are backed");
+    expect(guest_mem_switch_range_is_backed(base + 2 * CHUNK_BYTES - PAGE_BYTES, 2 * PAGE_BYTES) == 0,
+           "a range that reaches an unmapped chunk is not backed");
+    commit_chunk_heads(base + 2 * CHUNK_BYTES, 1);
+    expect(guest_mem_switch_range_is_backed(base + 2 * CHUNK_BYTES - PAGE_BYTES, 2 * PAGE_BYTES) == 1,
+           "two mapped chunks side by side are backed");
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES, 3 * CHUNK_BYTES) == 0, "a third, unmapped chunk breaks it");
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES, 0) == 0, "size 0 is not backed");
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES + 1, PAGE_BYTES) == 0, "unaligned range is not backed");
+    expect(guest_mem_switch_range_is_backed(base - PAGE_BYTES, 2 * PAGE_BYTES) == 0, "a range before the window is not backed");
+    expect(guest_mem_switch_range_is_backed(base + WINDOW_SPAN - PAGE_BYTES, 2 * PAGE_BYTES) == 0, "a range past the window is not backed");
+    expect(guest_mem_switch_range_is_backed(NULL, PAGE_BYTES) == 0, "NULL is not backed");
+    decommit_chunk_heads(base + CHUNK_BYTES, 1);
+    expect(guest_mem_switch_range_is_backed(base + CHUNK_BYTES, PAGE_BYTES) == 0, "an unmapped chunk is not backed again");
+    decommit_chunk_heads(base + 2 * CHUNK_BYTES, 1);
+}
+
+static void check_chunk_map_description(uint8_t *base)
+{
+    char text[128];
+    expect(guest_mem_switch_describe(text, sizeof text) == 0 && text[0] == '\0', "no mapped chunk -> empty text");
+    expect(guest_mem_commit(base + 3 * CHUNK_BYTES, 5 * PAGE_BYTES, GUEST_MEM_RW) == 0, "map window chunk 3");
+    expect(guest_mem_commit(base + 12 * CHUNK_BYTES + PAGE_BYTES, 256 * PAGE_BYTES, GUEST_MEM_RW) == 0, "map window chunk 12");
+    size_t length = guest_mem_switch_describe(text, sizeof text);
+    expect(length == strlen(text) && strcmp(text, "c3=20K c12=1024K") == 0, "chunks are listed by window index with committed KiB");
+    char tiny[8];
+    length = guest_mem_switch_describe(tiny, sizeof tiny);
+    expect(length == strlen(tiny) && length < sizeof tiny && strncmp(tiny, "c3=20K", length) == 0, "a short buffer keeps whole entries only");
+    expect(guest_mem_switch_describe(NULL, 10) == 0 && guest_mem_switch_describe(text, 0) == 0, "no buffer -> 0");
+    expect(guest_mem_decommit(base + 3 * CHUNK_BYTES, 5 * PAGE_BYTES) == 0, "cleanup chunk 3");
+    expect(guest_mem_decommit(base + 12 * CHUNK_BYTES + PAGE_BYTES, 256 * PAGE_BYTES) == 0, "cleanup chunk 12");
+}
+
+static void check_capacity_failure_names_the_chunk_map(uint8_t *base)
+{
+    guest_mem_switch_set_handle_budget(2);
+    commit_chunk_heads(base, 2);
+    log_line_count = 0;
+    expect_fail(guest_mem_commit(base + 5 * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "third chunk over a budget of 2");
+    expect(logged("SIMS2_SWITCH_CHUNKS c0=4K c1=4K"), "the failure lists the mapped chunks");
+    decommit_chunk_heads(base, 2);
+    guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
+}
+
+/* A pool smaller than the object cap (the console may not afford all of it) limits the budget to the pool. */
+static int run_small_pool(void)
+{
+    enum { SMALL_CHUNKS = 3 };
+    expect(guest_mem_switch_bind(&FAKE_PORT, SMALL_CHUNKS * CHUNK_PAGES) == 0, "bind a pool of 3 chunks");
+    expect(prepared_pages == SMALL_CHUNKS * CHUNK_PAGES, "the port prepares exactly the small pool");
+    uint8_t *base = guest_mem_reserve(NULL, WINDOW_SPAN);
+    expect(base != NULL, "reserve");
+    commit_chunk_heads(base, SMALL_CHUNKS);
+    log_line_count = 0;
+    expect_fail(guest_mem_commit(base + SMALL_CHUNKS * CHUNK_BYTES, PAGE_BYTES, GUEST_MEM_RW), ENOMEM, "a 4th chunk does not exist");
+    expect(logged("budget=3"), "the default budget follows the pool, not the object cap");
+    expect(stats().live_chunks == SMALL_CHUNKS && stats().peak_chunks == SMALL_CHUNKS, "three chunks live");
+    decommit_chunk_heads(base, SMALL_CHUNKS);
+    expect(guest_mem_release(base, WINDOW_SPAN) == 0, "release");
+    puts("guest_mem_switch checks passed");
+    return 0;
 }
 
 static void check_release(uint8_t *base)
@@ -501,8 +588,10 @@ static void check_release(uint8_t *base)
     expect_fail(guest_mem_release(base, WINDOW_SPAN), EINVAL, "second release -> EINVAL");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "small-pool") == 0)
+        return run_small_pool();
     check_bind_and_order();
     uint8_t *base = reserve_window();
     check_commit_sizes(base);
@@ -525,6 +614,9 @@ int main(void)
     check_map_file_bounces(base);
     check_rejections(base);
     check_game_allocation_pattern_fits_budget(base);
+    check_range_is_backed(base);
+    check_chunk_map_description(base);
+    check_capacity_failure_names_the_chunk_map(base);
     check_release(base);
     puts("guest_mem_switch checks passed");
     return 0;

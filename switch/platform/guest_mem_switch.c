@@ -68,7 +68,7 @@ int guest_mem_switch_bind(const struct svc_port *port, size_t backing_pages)
     state.port = port;
     state.pool = pool;
     state.backing_chunks = chunks;
-    state.handle_budget = SWITCH_HANDLE_BUDGET;
+    state.handle_budget = chunks < SWITCH_HANDLE_BUDGET ? chunks : SWITCH_HANDLE_BUDGET;
     return 0;
 }
 
@@ -181,6 +181,52 @@ static size_t committed_pages_in_chunk(uint64_t chunk)
     return page_bitmap_count(state.committed, chunk_first_page(chunk), PAGES_PER_CHUNK);
 }
 
+int guest_mem_switch_range_is_backed(const void *address, size_t size)
+{
+    if (state.pool == NULL || !range_is_valid(address, size))
+        return 0;
+    for (uint64_t chunk = chunk_number(address); chunk <= last_chunk(address, size); chunk++)
+        if (!chunk_is_mapped(chunk))
+            return 0;
+    return 1;
+}
+
+static int append_chunk(char *out, size_t capacity, size_t length, uint64_t window_chunk, size_t committed_pages)
+{
+    return snprintf(out + length, capacity - length, "%sc%llu=%zuK", length != 0 ? " " : "",
+                    (unsigned long long)window_chunk, committed_pages * (PAGE_SIZE_BYTES / 1024u));
+}
+
+size_t guest_mem_switch_describe(char *out, size_t capacity)
+{
+    if (out == NULL || capacity == 0)
+        return 0;
+    out[0] = '\0';
+    if (state.reserved_base == NULL)
+        return 0;
+    size_t length = 0;
+    uint64_t first = chunk_number(state.reserved_base);
+    for (uint64_t chunk = first; chunk < first + state.reserved_span / SWITCH_CHUNK_BYTES; chunk++) {
+        if (!chunk_is_mapped(chunk))
+            continue;
+        int written = append_chunk(out, capacity, length, chunk - first, committed_pages_in_chunk(chunk));
+        if (written < 0 || (size_t)written >= capacity - length)
+            break;
+        length += (size_t)written;
+    }
+    out[length] = '\0';
+    return length;
+}
+
+/* One line with the mapped chunks, logged next to every capacity failure so a crash report shows where the backing went. */
+static void log_chunk_map(void)
+{
+    char line[160];
+    int prefix = snprintf(line, sizeof line, "SIMS2_SWITCH_CHUNKS ");
+    guest_mem_switch_describe(line + prefix, sizeof line - (size_t)prefix);
+    log_line(line);
+}
+
 static int map_chunk(uint64_t chunk)
 {
     if (page_pool_map(state.pool, chunk, 1) != 0)
@@ -195,6 +241,7 @@ static int map_chunk(uint64_t chunk)
                  error, (unsigned long long)(uintptr_t)chunk_address(chunk), state.stats.live_chunks,
                  state.handle_budget, page_pool_free_count(state.pool));
         log_line(line);
+        log_chunk_map();
         return fail(error);
     }
     state.stats.live_chunks++;
@@ -241,6 +288,7 @@ static void log_capacity_failure(const char *reason, size_t need, uint64_t first
              reason, state.stats.live_chunks, need, state.handle_budget,
              page_pool_free_count(state.pool), (unsigned long long)(uintptr_t)chunk_address(first_chunk));
     log_line(line);
+    log_chunk_map();
 }
 
 static int budget_allows(size_t new_chunks, uint64_t first_chunk)

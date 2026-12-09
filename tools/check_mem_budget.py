@@ -20,8 +20,9 @@ class MemBudgetTest(unittest.TestCase):
             tmp_path = Path(tmp)
             fake_h = tmp_path / "backing_config.h"
             orig = (ROOT / "switch" / "platform" / "backing_config.h").read_text(encoding="utf-8")
+            chunk_mib = int(re.search(r"#define SWITCH_CHUNK_BYTES \((\d+)u << 20\)", orig).group(1))
             updated = re.sub(r"#define SWITCH_BACKING_POOL_BYTES \(\d+ull << 20\)",
-                             "#define SWITCH_BACKING_POOL_BYTES (512ull << 20)", orig)
+                             f"#define SWITCH_BACKING_POOL_BYTES ({4 * chunk_mib}ull << 20)", orig)
             updated = re.sub(r"#define SWITCH_CODEMEM_MAX_OBJECTS \d+u",
                              "#define SWITCH_CODEMEM_MAX_OBJECTS 4u", updated)
             fake_h.write_text(updated, encoding="utf-8")
@@ -30,7 +31,7 @@ class MemBudgetTest(unittest.TestCase):
                 capture_output=True, text=True, check=True,
             )
             data = json.loads(proc.stdout)
-            self.assertEqual(data["components_mib"]["backing_pool"], 512.0)
+            self.assertEqual(data["components_mib"]["backing_pool"], 4.0 * chunk_mib)
 
     def test_codemem_max_objects_times_chunk_equals_pool(self) -> None:
         proc = subprocess.run(
@@ -39,7 +40,11 @@ class MemBudgetTest(unittest.TestCase):
         )
         data = json.loads(proc.stdout)
         self.assertEqual(data["codemem_max_objects"], 8)
-        self.assertEqual(data["chunk_mib"], 128.0)
+        self.assertEqual(data["chunk_mib"], 256.0)
+        self.assertEqual(data["backing_min_chunks"], 4)
+        self.assertEqual(data["min_pool_mib"], 1024.0)
+        self.assertEqual(data["headroom_mib"]["reserve_kept_by_pool_plan_mib"], 1024.0)
+        self.assertGreater(data["headroom_mib"]["slack_at_max_pool_mib"], 0)
         self.assertEqual(data["codemem_max_objects"] * data["chunk_mib"], data["components_mib"]["backing_pool"])
 
         with tempfile.TemporaryDirectory() as tmp:

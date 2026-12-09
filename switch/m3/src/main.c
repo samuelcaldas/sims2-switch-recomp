@@ -9,6 +9,7 @@
 #include "../../audio/tone_440.h"
 #include "../../platform/backing_config.h"
 #include "../../platform/guest_mem_switch.h"
+#include "../../platform/pool_plan.h"
 #include "../../platform/svc_port_libnx.h"
 #include "../../runtime/switch_build_id.h"
 #include "../../runtime/switch_ipc_guard_libnx.h"
@@ -22,7 +23,9 @@
 #include "startup_libnx.h"
 #include "game_input.h"
 
-#define POOL_PAGES (SWITCH_BACKING_POOL_BYTES / 4096u)
+#define PAGES_PER_CHUNK (SWITCH_CHUNK_BYTES / 4096u)
+#define CHUNK_MAP_CAPACITY 160
+#define CHUNK_MAP_PERIOD_TICKS 60u
 #define GAME_THREAD_PRIORITY 0x2C
 #define GAME_THREAD_CORE (-2)
 #define LINE_CAPACITY 96
@@ -44,9 +47,36 @@ static void emit_svc_debug_only(const char *line)
     svcOutputDebugString(line, strlen(line));
 }
 
+/* The host can still allocate bytes in one piece (probe: allocate and free; nothing is touched). */
+static int heap_fits(uint64_t bytes, void *context)
+{
+    (void)context;
+    void *probe = malloc((size_t)bytes);
+    free(probe);
+    return probe != NULL;
+}
+
+static int bind_pool(size_t chunks)
+{
+    char line[LINE_CAPACITY];
+    int result = guest_mem_switch_bind(svc_port_libnx(), chunks * PAGES_PER_CHUNK);
+    snprintf(line, sizeof line, "SIMS2_SWITCH_POOL chunks=%zu chunk_mib=%u pool_mib=%zu reserve_mib=%u result=%d",
+             chunks, (unsigned)(SWITCH_CHUNK_BYTES >> 20), chunks * (SWITCH_CHUNK_BYTES >> 20),
+             (unsigned)(SWITCH_HOST_RESERVE_BYTES >> 20), result);
+    emit_debug_line(line);
+    return result;
+}
+
+/* E16: the pool is as large as the heap can spare while the rest of the process keeps its reserve. A pool that cannot be
+ * allocated after all (fragmentation) is retried one chunk smaller, down to SWITCH_BACKING_MIN_CHUNKS. */
 static int bind_memory(void)
 {
-    return guest_mem_switch_bind(svc_port_libnx(), POOL_PAGES);
+    size_t chunks = pool_plan_chunks(heap_fits, NULL, SWITCH_CODEMEM_MAX_OBJECTS, SWITCH_BACKING_MIN_CHUNKS,
+                                     SWITCH_CHUNK_BYTES, SWITCH_HOST_RESERVE_BYTES);
+    int result = bind_pool(chunks);
+    while (result == -ENOMEM && chunks > SWITCH_BACKING_MIN_CHUNKS)
+        result = bind_pool(--chunks);
+    return result;
 }
 
 static void game_thread_body(void *context)
@@ -87,6 +117,20 @@ static void observe_guest_mem(const char *point, long long first, long long seco
     switch_trace(point, "first=%lld second=%lld", first, second);
 }
 
+/* The mapped chunks and what each holds: when the live count changes and once a minute (diagnostic, may be stale). */
+static void emit_chunk_map(size_t live_chunks)
+{
+    static size_t logged_live = (size_t)-1;
+    static unsigned ticks;
+    char line[CHUNK_MAP_CAPACITY];
+    if (live_chunks == logged_live && ++ticks % CHUNK_MAP_PERIOD_TICKS != 0)
+        return;
+    logged_live = live_chunks;
+    int prefix = snprintf(line, sizeof line, "SIMS2_SWITCH_CHUNKS ");
+    guest_mem_switch_describe(line + prefix, sizeof line - (size_t)prefix);
+    emit_debug_line(line);
+}
+
 static void heartbeat_with_backing(const char *line)
 {
     struct backing_stats stats = {0, 0};
@@ -97,6 +141,7 @@ static void heartbeat_with_backing(const char *line)
     guest_mem_switch_stats(&stats);
     snprintf(text, sizeof text, "SIMS2_SWITCH_BACKING live=%zu peak=%zu", stats.live_chunks, stats.peak_chunks);
     emit_debug_line(text);
+    emit_chunk_map(stats.live_chunks);
     uint32_t fs_live = 0, fs_peak = 0;
     void_fs_handle_stats(&fs_live, &fs_peak);
     snprintf(text, sizeof text, "SIMS2_SWITCH_FS open=%u peak=%u", fs_live, fs_peak);
