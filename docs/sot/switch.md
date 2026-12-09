@@ -581,19 +581,27 @@ break (PC `svcBreak`, LR `__libnx_exception_returnentry+0x14`, X0 to X28 zero; t
 thread's), and the facts of the fault exist only in the dump the handler receives. Since E17 the handler:
 
 - runs on a 16 KiB `__nx_exception_stack` (libnx's default is 0x400 bytes, less than the 1 KiB buffer of the marker
-  line), checked by `tools/check_switch_m3_milestones.py`;
+  line), checked by `tools/check_switch_m3_milestones.py`; the link map of build `d4d5b2f` shows our 0x4000-byte
+  `__nx_exception_stack` and `__libnx_exception_handler` coming from `switch_exception.c.o` with libnx's 0x400 stack
+  discarded (read in the map, not run);
 - logs `SIMS2_SWITCH_EXCEPTION desc=0x.. esr=0x.. pc=0x.. far=0x.. guest=0x........|none lr=0x.. sp=0x.. fp=0x.. base=0x..`
   (`switch_milestone_exception`, outside the one-shot STOP latch, so an earlier STOP cannot hide it; the text is built by
   `switch_exception_detail`, `switch/runtime/switch_exception_detail.c`, host-tested in
   `android/tools/switch_milestone_check.c`). `guest` is `far` minus `g_void_guest_base` when it lies inside the 4 GiB guest
-  window (a guest memory access that faulted), else `none`; `pc - base` is an address of the link map;
+  window (a guest memory access that faulted), else `none`; `pc - base` is an address of the link map. The line
+  reaches `sims2-log.txt` through the milestone sink (`emit_debug_line` in `switch/m3/src/main.c`) and
+  `file_log_write`, which flushes and `fsync`s at every newline, so it is on the SD before the handler returns (read in
+  the code, not seen on a device);
 - then logs the usual `SIMS2_SWITCH_STOP exception` line.
 
 `python3 tools/switch_crash_report.py <report.log> --map <sims2_m3.map> [--log <log segment> ...]` turns an Atmosphere
 crash report (`atmosphere/crash_reports/*.log`) into `outputs/switch_crash_report/<report name>.md`: the break site, the
 crashed thread's frames and the other threads, named from the link map, plus the decoded `SIMS2_SWITCH_EXCEPTION` line
 of the logs (`tools/switch_exception_decode.py`: the exception class, read or write, the kind of fault and the guest
-address; `python3 tools/check_switch_crash_report.py` is its host check). The report has no build id (its Module Id is
+address, plus a `stack:` remark when `far` is within 256 KiB of the faulting `sp`; a translation fault that close to `sp`
+is a stack-overflow suspect, INFERRED, because the crash report itself cannot place the stack: its SP is the exception
+stack and it lists no stack region for the crashed thread; `python3 tools/check_switch_crash_report.py` is its host
+check). The report has no build id (its Module Id is
 all zero), so the map must be the one of the build that ran: the tool prints the map's hash and the BUILD line of the
 log, and warns when a User Break is not in `svcBreak`. Delivery of the exception to the handler under Ryujinx and on the
 console is **UNVERIFIED**; E17 itself is the only console case, and it reached the handler (LR in the return entry) but

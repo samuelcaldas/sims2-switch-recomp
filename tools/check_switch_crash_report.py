@@ -182,5 +182,39 @@ class ExceptionLineTest(ReportFixture):
         self.assertIn("another run", self.render(facts=facts))
 
 
+class StackRemarkTest(ReportFixture):
+    """The report of E17 could not place the faulting stack pointer; the exception line carries sp and far."""
+    STACK_POINTER = 0x9D843FD30
+    FIELDS = "desc=0x101 esr=0x%x pc=0x%x far=0x%x guest=none lr=0x%x sp=0x9d843fd30 fp=0x9d843fd30 base=0x%x"
+
+    def decoded(self, esr, far):
+        line = "SIMS2_SWITCH_EXCEPTION " + self.FIELDS % (esr, BASE + 0x49DE0C, far, BASE + 0x832CF14, BASE)
+        return "\n".join(decode.decode(decode.parse_exception_line(line), self.symbols.name))
+
+    def test_a_translation_fault_just_below_sp_is_a_stack_overflow_suspect(self):
+        lines = self.decoded(0x96000045, self.STACK_POINTER - 4096)
+        self.assertIn("4096 bytes below sp", lines)
+        self.assertIn("stack overflow suspected", lines)
+
+    def test_an_alignment_fault_next_to_sp_is_a_stack_access_but_not_an_overflow(self):
+        lines = self.decoded(0x96000021, self.STACK_POINTER + 8)
+        self.assertIn("8 bytes above sp", lines)
+        self.assertNotIn("stack overflow", lines)
+
+    def test_a_fault_exactly_at_sp_is_next_to_it(self):
+        self.assertIn("0 bytes above sp", self.decoded(0x96000045, self.STACK_POINTER))
+
+    def test_the_window_edge_counts_and_one_byte_more_does_not(self):
+        self.assertIn("bytes below sp", self.decoded(0x96000045, self.STACK_POINTER - decode.STACK_WINDOW))
+        self.assertNotIn("sp", self.decoded(0x96000045, self.STACK_POINTER - decode.STACK_WINDOW - 1))
+
+    def test_a_fault_far_from_sp_gets_no_stack_remark(self):
+        self.assertNotIn("stack", self.decoded(0x96000045, 0x2A00123456))
+
+    def test_a_line_without_sp_gets_no_stack_remark(self):
+        facts = decode.parse_exception_line("SIMS2_SWITCH_EXCEPTION desc=0x101 esr=0x96000045 far=0x1000")
+        self.assertNotIn("stack", "\n".join(decode.decode(facts, self.symbols.name)))
+
+
 if __name__ == "__main__":
     unittest.main()

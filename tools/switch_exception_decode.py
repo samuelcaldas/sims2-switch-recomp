@@ -4,7 +4,8 @@
 Purpose: libnx ends every handled exception with svcBreak, so the Atmosphere crash report only shows that break. The
 exception handler logs the facts of the fault (desc, esr, pc, far, lr, sp, fp, the guest address and the module base)
 on one line; this module turns the numbers into words: the exception class, read or write, the kind of fault, the
-function of the faulting pc and the guest address that was touched.
+function of the faulting pc, the guest address that was touched and whether that address is next to the faulting stack
+pointer (a stack-overflow suspect).
 Used by tools/switch_crash_report.py; also runnable alone on a log line.
 Inputs: a log line (argument) containing SIMS2_SWITCH_EXCEPTION; optionally --map (the build's link map) to name the pc.
 Environment: none. Output: the decoded lines on stdout.
@@ -31,6 +32,9 @@ FAULT_KINDS = ("address size fault", "translation fault", "access flag fault", "
 WRITE_NOT_READ = 0x40
 ALIGNMENT_FAULT = 0x21
 EXTERNAL_ABORT = 0x10
+TRANSLATION_FAULT = 1
+# A frame of the lifted code is far smaller than this; a fault address farther from sp is another memory area.
+STACK_WINDOW = 256 * 1024
 
 
 def parse_exception_line(line):
@@ -84,6 +88,26 @@ def describe_fault_address(facts):
     return "fault address: guest address 0x%08x (far 0x%x)" % (facts["guest"], far)
 
 
+def is_unmapped_data_access(esr):
+    """True for a data abort whose fault status is a translation fault (nothing is mapped at the address)."""
+    status = esr & 0x3F
+    return (esr >> 26) in DATA_ABORT_CLASSES and status < EXTERNAL_ABORT and status >> 2 == TRANSLATION_FAULT
+
+
+def describe_stack_relation(facts):
+    """One line when the fault address is next to the faulting stack pointer, else no line.
+
+    The sp of the line is the stack pointer at the fault (the crash report only shows the exception stack). A
+    translation fault this close to sp means the thread ran off its stack: a suspicion, not a proof."""
+    far, sp = facts.get("far"), facts.get("sp")
+    if far is None or sp is None or abs(far - sp) > STACK_WINDOW:
+        return []
+    place = "%d bytes %s sp" % (abs(far - sp), "below" if far < sp else "above")
+    if is_unmapped_data_access(facts.get("esr", 0)):
+        return ["stack: fault address is %s and nothing is mapped there: stack overflow suspected (INFERRED)" % place]
+    return ["stack: fault address is %s: the access is on the faulting thread's stack" % place]
+
+
 def describe_exception(facts):
     """The first lines: the libnx description and the decoded syndrome (each only when the line carried it)."""
     lines = []
@@ -97,8 +121,7 @@ def describe_exception(facts):
 def decode(facts, name_of):
     """Human lines for the parsed fields; name_of(elf_address) names a function."""
     base = facts.get("base")
-    return describe_exception(facts) + [
-        describe_fault_address(facts),
+    return describe_exception(facts) + [describe_fault_address(facts)] + describe_stack_relation(facts) + [
         describe_address("fault pc", facts.get("pc"), base, name_of),
         describe_address("lr", facts.get("lr"), base, name_of),
     ]
