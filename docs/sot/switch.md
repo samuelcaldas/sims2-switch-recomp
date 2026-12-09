@@ -607,6 +607,31 @@ log, and warns when a User Break is not in `svcBreak`. Delivery of the exception
 console is **UNVERIFIED**; E17 itself is the only console case, and it reached the handler (LR in the return entry) but
 left no log line.
 
+## Leaving the game (E18) — host-tested, device UNVERIFIED
+
+The game's own exit (Sair, `PostQuitMessage` -> `ExitProcess(0)`) ends in `void_process_exit` on the game thread, which logs
+`SIMS2_SWITCH_STOP guest-exit 0` and calls `_exit`; that never returns to `main`, so the cleanup after `m3_boot_run` does not
+run. libnx then runs `__appExit` on the game thread: `userAppExit` (a weak hook, called first), then `fsdevUnmountAll`, `fsExit`,
+`timeExit`, `hidExit`, `appletExit`, `smExit` (`reference/libnx/nx/source/runtime/init.c`). `hidExit` unmaps the HID shared
+memory, and every `hidGet*States` call then aborts with libnx `NotInitialized` (`Result 0x1159`, error 2345-0008). Before E18 the
+input pump thread was still polling the pad at that point, which is the console crash of 2026-12-09 (`docs/sot/emulator-errors-todo.md`).
+
+- `userAppExit` (`switch/host/game_input.c`) calls `switch_game_input_stop`, so the pump is quiet before `hidExit` whichever thread
+  leaves the process. The stop is idempotent (`input_started`): `main` still calls it on a normal return and the first call wins.
+- `input_pump_stop` (`switch/host/input_pump.{h,c}`) waits for a tick in progress, at most `INPUT_PUMP_STOP_WAIT_MS` (2 s: a pick
+  query waits up to 500 ms for a game thread that is exiting). It returns false and detaches the thread when a tick is stuck beyond
+  that; the stop then logs `SIMS2_SWITCH_INPUT thread=abandoned` and leaves the input state alive for that tick. A clean stop logs
+  `SIMS2_SWITCH_INPUT thread=stopped`.
+- The tick reads no HID once the stop is requested: `input_tick` returns first thing, and skips the USB mouse and keyboard read
+  that follows a pick query.
+- Checks: `switch/tests/input_pump_check.c` (wait for a tick in progress, stuck tick abandoned, repeated and NULL stop) and the
+  wiring pins of `tools/check_switch_host_layer.py` (`userAppExit` defined and calling the stop, the stop's order, and libnx's
+  `__appExit` calling `userAppExit` before `hidExit` in the pinned submodule).
+- Not verified: the order of events on the device (the owner's next Sair is the test: the log must end with `guest-exit 0` and then
+  `SIMS2_SWITCH_INPUT thread=stopped`, and no crash report must appear), and whether another thread of the process (audio, workers)
+  fails later in `__appExit`. No emulator run exercises the exit path today: the runner stops the emulator, the game never leaves
+  by itself.
+
 ## Docker config versionada
 
 All Dockerized Switch/Android jobs use versioned `compose.yml` files (see

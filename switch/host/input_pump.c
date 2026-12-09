@@ -43,6 +43,8 @@ static void *pump_main(void *argument)
         pump->config.tick(pump->config.user);
         pthread_mutex_lock(&pump->lock);
     }
+    pump->finished = true;
+    pthread_cond_broadcast(&pump->wake);
     pthread_mutex_unlock(&pump->lock);
     return NULL;
 }
@@ -88,15 +90,36 @@ void input_pump_present(struct input_pump *pump)
     pthread_mutex_unlock(&pump->lock);
 }
 
-void input_pump_stop(struct input_pump *pump)
+static unsigned stop_wait_ms(const struct input_pump *pump)
 {
+    return pump->config.stop_wait_ms ? pump->config.stop_wait_ms : INPUT_PUMP_STOP_WAIT_MS;
+}
+
+/* Holding the lock: true when the thread left its loop before the deadline. */
+static bool wait_until_finished(struct input_pump *pump, const struct timespec *deadline)
+{
+    while (!pump->finished && pthread_cond_timedwait(&pump->wake, &pump->lock, deadline) != ETIMEDOUT)
+        ;
+    return pump->finished;
+}
+
+bool input_pump_stop(struct input_pump *pump)
+{
+    struct timespec deadline;
+    bool finished;
     if (!pump || !pump->running)
-        return;
+        return true;
+    deadline_after(stop_wait_ms(pump), &deadline);
     pthread_mutex_lock(&pump->lock);
     pump->stop = true;
     pthread_cond_broadcast(&pump->wake);
+    finished = wait_until_finished(pump, &deadline);
     pthread_mutex_unlock(&pump->lock);
-    pthread_join(pump->thread, NULL);
+    if (finished)
+        pthread_join(pump->thread, NULL);
+    else
+        pthread_detach(pump->thread);
     pump->running = false;
     /* The lock and condition stay valid: the game thread may still call input_pump_present. */
+    return finished;
 }
