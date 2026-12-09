@@ -150,7 +150,7 @@ static void write_store_text(const char *text, size_t len)
     if (!f) return;
     size_t written = fwrite(text, 1, len, f);
     if (fclose(f) || written != len) { unlink(tmp); return; }
-    rename(tmp, store_path);
+    void_rename_replace(tmp, store_path);
 }
 
 static void *store_writer_main(void *unused)
@@ -239,6 +239,13 @@ static uint32_t hex_in(const char *s, uint8_t *out, uint32_t cap)
 void void_registry_init(const char *data_dir)
 {
     snprintf(store_path, sizeof store_path, "%s/registry.txt", data_dir);
+#if VOID_PLATFORM_IS_SWITCH
+    {
+        char tmp[1200];
+        snprintf(tmp, sizeof tmp, "%s.tmp", store_path);   /* the name write_store_text renames over registry.txt */
+        void_switch_rename_recover(store_path, tmp);
+    }
+#endif
     FILE *f = fopen(store_path, "r");
     if (!f) return;
     loading = 1;

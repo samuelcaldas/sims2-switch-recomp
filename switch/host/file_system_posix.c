@@ -1,6 +1,7 @@
 /* file_system over POSIX/newlib. See file_system_posix.h. */
 #define _POSIX_C_SOURCE 200809L
 #include "file_system_posix.h"
+#include "rename_replace.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -106,7 +107,7 @@ static enum file_status write_atomic(void *user, const char *path, const void *d
     status = write_temp(temp, data, length);
     if (status != FILE_OK)
         return status;
-    if (rename(temp, full) == 0)
+    if (rename_replace(temp, full) == 0)   /* libnx's rename never replaces an existing file */
         return FILE_OK;
     status = status_from_errno(errno);
     remove(temp);

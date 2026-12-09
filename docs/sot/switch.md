@@ -374,6 +374,45 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   50 and 5000 times (`switch/host/open_failures.{c,h}`, host check `open_failures_check.c`, call site in
   `create_file` behind `VOID_PLATFORM_IS_SWITCH`, 24 lines at most). Console run `hw-run-20261206-191946` printed none of these lines: the opens did not fail, so the
   cause of the 1.7 M opens (about 180 us each) is still unknown; the next diagnostic counts every open per path.
+- Saves that rename over an existing file (E15 in [emulator-errors-todo.md](emulator-errors-todo.md)): libnx's `rename`
+  passes the call to the FS service and never removes the target (VERIFIED-SRC: `nx/source/runtime/devices/fs_dev.c`
+  `fsdev_rename`, read 2026-12-08); the service answers `PathAlreadyExists` (errno `EEXIST`). The port saves by writing
+  a `.tmp` and renaming it over the old file, so on the console (`hw-run-20261208-184150`) and in every emulator SD card
+  `registry.txt` stayed at its first save (274 B), each later save stayed in `registry.txt.tmp` (4143 B), and
+  `sims2-log.prev.txt` kept the first rotated log. `switch/host/rename_replace.h` (header-only; host check
+  `rename_replace_check.c` on a fake Horizon file system) renames the old file aside (`<name>.replace-old`), renames the
+  new one in, then deletes the copy set aside. If the new one cannot take the name, the old one is renamed back, so a
+  caller that deletes its `.tmp` after a failed rename loses nothing. Only a file replaces a file; names that differ only
+  in case are refused. `host.h` maps `void_rename_replace` to `void_switch_rename_replace` on Switch (`files.c`; logs the
+  first 8 `[files] rename replaced an existing file: …` and the first 16 failures with the Horizon result) and to `rename`
+  elsewhere, so desktop and Android compile the same tokens (`check_switch_m3_identity.py`). Users: the registry (its load
+  also restores a replace cut short: `[files] rename recovery …`), the program cache and its marker, the UI scale and
+  minimal-options files, zip entry copies, the neighbourhood session marker, `MoveFileEx`/`ReplaceFile` with replace, the
+  launcher's `write_atomic` and the file log rotation. On Switch a `MoveFileEx(MOVEFILE_REPLACE_EXISTING)` over a file
+  the game holds open answers `ERROR_ACCESS_DENIED`, as Windows does. When `userdata/rename_selftest` exists (emulator SD
+  card only, never on the console), three `MoveFileEx` cases run through `move_file_ex` before the first guest create
+  (`[files] rename selftest …`). `tools/check_switch_rename_replace.py` fails on a bare `rename(` in any Switch source.
+  `tools/rename_replace_run_report.py --label <run> --log <log> --userdata <dir> [--prev-log <sims2-log.prev.txt>]` gives a
+  run's verdict (report in `tmp/rename_replace_run_report/<run>.txt`); on main's emulator SD card (old build) it says FAIL:
+  `registry.txt` 274 B, `registry.txt.tmp` left, no replacement logged. Emulator run `20261208-205128-729f12`
+  (EMULATOR-ONLY; NRO `71ca53a8…` built at `f66d29d`; the job's HEAD `6b0f595` differs only in
+  `switch/render/probe_services.c` and a check, neither in the M3 NRO; SD card seeded with main's stale pair and
+  `userdata/rename_selftest`) says PASS: the three self-test cases passed (replace a closed target `ok=1`; no replace
+  flag `183`; target held open `5`), `registry.txt` was replaced at least 8 times (the log stops at 8) with no failure
+  and ended at 4143 B, byte-identical to the stale `.tmp` (the game writes the same 27 keys at every boot), with no
+  `.tmp` or `.replace-old` left. The log rotation cannot be seen in the emulator (the runner clears the logs before a
+  run). The console build is NRO `e5d5a041…` (built at `ff9388e`, which also restores the game's last error after the
+  self-test; staged in `tmp/switch-nro-staging/20261208-ff9388e-e5d5a041/`): emulator run `20261208-205921-2dad16` with
+  that exact file says PASS again (3 of 3 cases, 5 replacements, no failure, nothing left behind; EMULATOR-ONLY).
+  2026-12-09: that NRO was copied to the console SD over MTP (`gio copy`, 10.6 s) and read back byte-identical
+  (sha `e5d5a041…`, 147018287 B); the NRO it replaced (`d59f4afd…`, build `4aef781`) is saved in
+  `tmp/switch-nro-backup/20261209-115816/`. The SD still held the logs and the 274 B `registry.txt` plus 4143 B
+  `registry.txt.tmp` of run `20261208-184150`, and has no `rename_selftest` flag. Console run
+  `20261209-123838` (the owner's first run with that NRO, about 25 min, VERIFIED-LOG, `tools/rename_replace_run_report.py`
+  says PASS): `registry.txt` 274 B -> 4143 B, no `registry.txt.tmp` or `.replace-old`, 8 replacements logged per log and no
+  failure, `sims2-log.prev.txt` starts with `sha=4aef781` (rotation works); `[void] registry: 5 keys` was loaded, as
+  expected for a first run (27 keys expected from the next run). The same run reached the neighborhood and a lot (in-game
+  at about 1373 s) and ended with the out-of-memory abort recorded as E16 in `docs/sot/emulator-errors-todo.md`.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
@@ -485,6 +524,8 @@ Wired in `switch/launcher/startup_libnx.c` (`launcher_startup` + `emit`): when
 launcher is mirrored to `sdmc:/switch/sims2/sims2-log.txt` (rotating the
 previous run's log to `sims2-log.prev.txt`, `fflush` + `fsync` per marker line
 only, capped at 1 MiB with `LOG TRUNCATED`, non-fatal on write failure).
+The rotation renames through `rename_replace` (E15): with libnx's plain `rename` an existing
+`sims2-log.prev.txt` was never replaced, so it kept the first rotated log.
 Host-tested in `tools/check_switch_file_log.py`; hardware/emulator verification
 is **UNVERIFIED** (pendrive with game zip unplugged).
 

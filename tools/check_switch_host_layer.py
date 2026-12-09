@@ -42,6 +42,7 @@ def main():
     host.run_probe("pad_trace", "pad_trace_check.c", [], ["pad_trace.c"])
     host.run_probe("trap_facts", "trap_facts_check.c", [], ["trap_facts.c"])
     host.run_probe("open_failures", "open_failures_check.c", [], ["open_failures.c"])
+    host.run_probe("rename_replace", "rename_replace_check.c", [], [])
     host.run_probe("cursor_image", "cursor_image_check.c", [], ["cursor_image.c"])
     host.run_probe("cursor_registry", "cursor_registry_check.c", [], ["cursor_registry.c", "cursor_image.c"])
     host.run_probe("cursor_visibility", "cursor_visibility_check.c", ["pad_mapper.c", "input_frame.c"], ["cursor_visibility.c"])

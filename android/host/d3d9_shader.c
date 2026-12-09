@@ -738,7 +738,7 @@ static void program_cache_housekeeping(const char *dir, uint64_t driver)
         f = fopen(partial, "wb");
         int ok = f && fputs(want, f) >= 0;
         if (f && fclose(f)) ok = 0;
-        if (!ok || rename(partial, marker)) unlink(partial);
+        if (!ok || void_rename_replace(partial, marker)) unlink(partial);
     }
     if (removed)
         void_log("[d3d9] program cache: removed %u file(s), %.1f MiB (%s); %.1f MiB kept", (unsigned)removed,
@@ -881,7 +881,7 @@ void d3d_program_cache_store(d3d_program_key key, GLuint program)
         if (f) {
             int ok = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(data, 1, (size_t)got, f) == (size_t)got;
             ok = (fclose(f) == 0) && ok;
-            if (ok && rename(temp, path) == 0) stat_cache_bytes += (uint64_t)got + sizeof h;
+            if (ok && void_rename_replace(temp, path) == 0) stat_cache_bytes += (uint64_t)got + sizeof h;
             else unlink(temp);
         }
     }
