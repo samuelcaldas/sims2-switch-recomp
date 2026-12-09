@@ -1,7 +1,9 @@
 # ADR 0012: Guest backing pool: 256 MiB chunks, backed-first placement, a pool sized at boot
 
-- Status: accepted for the branch `switch-backing-256` (E16). Host checks pass. EMULATOR-ONLY once the emulator job passes;
-  CONSOLE UNVERIFIED until the owner runs it. A 256 MiB `svcCreateCodeMemory`/`MapOwner` object is not measured on any device.
+- Status: accepted; merged into `main` as `9670db3` (E16). Host checks and the emulator runs pass (EMULATOR-ONLY). Console:
+  the owner reports that build `687caf3` ran normally, somewhat slow (OWNER-REPORTED 2026-12-09, no log read yet, so not a
+  VERIFIED-LOG pass). That implies the console accepts 256 MiB `svcCreateCodeMemory`/`MapOwner` objects (the EXE chunk is one;
+  INFERRED until the log is read).
 - Context: the first in-game console run (`hw-run-20261209-123838`, build `ff9388e`) stopped after about 1373 s with
   `SIMS2_SWITCH_STOP trap A0826425 uncaught guest MSVC C++ exception`. The log's last lines are
   `SVC_FAIL handle budget live=8 need=1 budget=8 free=0`: the pool of 8 chunks of 128 MiB (one kernel object each, Atmosphere

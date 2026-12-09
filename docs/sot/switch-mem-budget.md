@@ -50,7 +50,7 @@ next console run says.
 - **Applet Mode:** `sem fonte` (not measured on hardware in this repo).
 - **Title Takeover:** `sem fonte` (not measured on hardware in this repo).
 - **256 MiB code-memory object:** `svcCreateCodeMemory` and `MapOwner` of 20, 64 and 128 MiB objects are verified on the
-  console (the E16 run mapped 8 objects of 128 MiB); 256 MiB is not measured on any device. If the console refuses it, the first commit
+  console (the E16 run mapped 8 objects of 128 MiB); 256 MiB had not been measured on any device before build `687caf3`; the owner reports that build ran normally on the console (OWNER-REPORTED 2026-12-09, no log read yet) and its EXE chunk is a 256 MiB object, so the console accepts it (INFERRED). If the console refuses it, the first commit
   logs `SVC_FAIL svcCreateCodeMemory result=0x...` and `backing_config.h` goes back to 128 MiB chunks (`SWITCH_CHUNK_BYTES` `128u << 20`, `SWITCH_BACKING_POOL_BYTES` `1024ull << 20`).
 
 ## Source answer (`mallinfo().uordblks` vs the backing pool)

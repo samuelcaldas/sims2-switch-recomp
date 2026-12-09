@@ -13,4 +13,4 @@
 - [0009 Android verification environment](0009-android-verification-env.md) · Android verification environment on Linux (host-runnable subset verified; full NDK Docker build pending).
 - [0010 Switch emulator audio](0010-switch-emulator-audio.md) · verifiable audio capture in the headless Ryujinx emulator (Option 1 verified with non-zero PCM capture), EMULATOR-ONLY.
 - [0011 Switch: use every application core and thread, efficiently](0011-switch-use-all-cores.md) · standing owner requirement; thread inventory and rules in `docs/sot/switch-cpu-cores.md`.
-- [0012 Switch guest backing pool](0012-switch-guest-backing-pool.md) · E16: 256 MiB chunks, backed-first address placement, pool sized at boot; EMULATOR-ONLY until the owner's run.
+- [0012 Switch guest backing pool](0012-switch-guest-backing-pool.md) · E16: 256 MiB chunks, backed-first address placement, pool sized at boot; EMULATOR-ONLY, the owner reports a normal console run (log pending).
