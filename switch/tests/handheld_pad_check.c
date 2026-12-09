@@ -2,12 +2,13 @@
  * goes through input_session (touch recogniser tick, pad mapper, bridge) to the runtime port. The runtime
  * is a recording fake. This is the Joy-Con / Pro Controller path the console run of 2026-12-06 reported
  * as not working; the unit checks of pad_mapper alone never drove the recogniser behind the click. */
+#include <math.h>
 #include <string.h>
 
 #include "check_support.h"
 #include "input_session.h"
 
-enum entry_kind { ENTRY_WARP, ENTRY_BUTTON, ENTRY_KEY, ENTRY_OTHER };
+enum entry_kind { ENTRY_WARP, ENTRY_BUTTON, ENTRY_KEY, ENTRY_OTHER, ENTRY_PAN, ENTRY_ORBIT, ENTRY_SCROLL };
 
 #define LOG_CAPACITY 128
 #define TICK_MS 8u
@@ -40,13 +41,19 @@ static void port_button(void *user, int button, bool down) { log_entry(user, ENT
 static void port_wheel(void *user, int units) { log_entry(user, ENTRY_OTHER, units, 0); }
 static void port_key(void *user, uint32_t vk, bool down) { log_entry(user, ENTRY_KEY, (int)vk, down); }
 static void port_contact(void *user, bool active) { (void)user; (void)active; }
-static bool port_camera(void *user, float a, float b, float c, float d, float e)
-{ (void)user; (void)a; (void)b; (void)c; (void)d; (void)e; return true; }
+/* A camera call is logged twice: ENTRY_PAN (dx, dy) and ENTRY_ORBIT (radians, pitch), in hundred-thousandths. */
+static bool port_camera(void *user, float dx, float dy, float radians, float zoom, float pitch)
+{
+    (void)zoom;
+    log_entry(user, ENTRY_PAN, (int)lroundf(dx * 100000.0f), (int)lroundf(dy * 100000.0f));
+    log_entry(user, ENTRY_ORBIT, (int)lroundf(radians * 100000.0f), (int)lroundf(pitch * 100000.0f));
+    return true;
+}
 static bool port_pan(void *user, float a, float b, float c, float d)
 { (void)user; (void)a; (void)b; (void)c; (void)d; return true; }
 static bool port_pan_cas(void *user, float dy) { (void)user; (void)dy; return true; }
 static bool port_scroll(void *user, int x, int y, int amount, unsigned context, uint64_t size, unsigned epoch)
-{ (void)user; (void)x; (void)y; (void)amount; (void)context; (void)size; (void)epoch; return true; }
+{ (void)x; (void)y; (void)context; (void)size; (void)epoch; log_entry(user, ENTRY_SCROLL, amount, 0); return true; }
 static bool port_fling(void *user, int x, int y, int amount, unsigned context, uint64_t size, unsigned epoch,
                        uint64_t owner)
 { (void)user; (void)x; (void)y; (void)amount; (void)context; (void)size; (void)epoch; (void)owner; return true; }
@@ -70,7 +77,7 @@ static uint64_t world_size(void *user) { (void)user; return (uint64_t)720 << 32 
 static uint64_t world_epoch(void *user) { (void)user; return 1; }
 static uint64_t world_owner(void *user) { (void)user; return 0; }
 static bool world_rewards(void *user) { (void)user; return false; }
-static uint32_t world_hit(void *user, float x, float y) { (void)user; (void)x; (void)y; return TOUCH_KIND_UI; }
+static uint32_t world_hit(void *user, float x, float y) { (void)x; (void)y; return *(uint32_t *)user; }
 static bool world_pick(void *user, float x, float y, float diameter, struct touch_pick *out)
 { (void)user; (void)diameter; *out = (struct touch_pick){TOUCH_KIND_UI, x, y}; return true; }
 static int world_targets(void *user, float x, float y, int radius, struct touch_world_target *out, int max)
@@ -78,9 +85,9 @@ static int world_targets(void *user, float x, float y, int radius, struct touch_
 static bool world_confirm(void *user, int x, int y, int64_t key)
 { (void)user; (void)x; (void)y; (void)key; return false; }
 
-static struct touch_world fake_world(void)
+static struct touch_world fake_world(uint32_t *hit_kind)
 {
-    return (struct touch_world){NULL, world_context, world_tool, world_size, world_epoch, world_owner,
+    return (struct touch_world){hit_kind, world_context, world_tool, world_size, world_epoch, world_owner,
                                 world_rewards, world_hit, world_pick, world_targets, world_confirm};
 }
 
@@ -88,14 +95,17 @@ struct rig {
     struct recorder recorder;
     struct input_session session;
     uint64_t now_ms;
+    uint32_t hit_kind; /* what the fake game says is under the pointer */
 };
 
 static void rig_init(struct rig *rig)
 {
     struct runtime_input_port port;
-    struct touch_world world = fake_world();
+    struct touch_world world;
     struct preferences preferences;
     memset(rig, 0, sizeof *rig);
+    rig->hit_kind = TOUCH_KIND_UI;
+    world = fake_world(&rig->hit_kind);
     port = fake_port(&rig->recorder);
     preferences_defaults(&preferences);
     input_session_init(&rig->session, &port, NULL, &world, &preferences, 1280, 720);
@@ -103,15 +113,22 @@ static void rig_init(struct rig *rig)
 }
 
 /* One 8 ms tick of the input pump with the given pad state and no finger on the screen. */
-static void tick(struct rig *rig, enum input_mode mode, uint32_t buttons, float stick_x, float stick_y)
+static void tick_sticks(struct rig *rig, enum input_mode mode, uint32_t buttons, struct stick_vector left,
+                        struct stick_vector right)
 {
     struct input_frame frame;
     input_frame_clear(&frame, rig->now_ms);
     frame.mode = mode;
     frame.button_mask = buttons;
-    frame.left_stick = (struct stick_vector){stick_x, stick_y};
+    frame.left_stick = left;
+    frame.right_stick = right;
     CHECK_EQ(input_session_update(&rig->session, &frame), INPUT_FRAME_OK);
     rig->now_ms += TICK_MS;
+}
+
+static void tick(struct rig *rig, enum input_mode mode, uint32_t buttons, float stick_x, float stick_y)
+{
+    tick_sticks(rig, mode, buttons, (struct stick_vector){stick_x, stick_y}, (struct stick_vector){0.0f, 0.0f});
 }
 
 static void idle_for(struct rig *rig, enum input_mode mode, uint64_t milliseconds)
@@ -189,6 +206,71 @@ static void the_same_clicks_work_in_docked_mode(void)
     CHECK_EQ(count_kind(&rig, ENTRY_BUTTON, 0, 0), 1);
 }
 
+/* Camera controls (spec 2026-12-09): the D-pad pans except over a list, the right stick orbits. */
+static void the_dpad_pans_the_camera_over_the_world(void)
+{
+    struct rig rig;
+    for (enum input_mode mode = INPUT_MODE_HANDHELD; mode <= INPUT_MODE_DOCKED; ++mode) {
+        rig_init(&rig);
+        rig.hit_kind = TOUCH_KIND_WORLD;
+        idle_for(&rig, mode, 40);
+        for (int frames = 0; frames < 20; ++frames)
+            tick(&rig, mode, INPUT_BUTTON_DPAD_RIGHT, 0.0f, 0.0f);
+        CHECK(count_any(&rig, ENTRY_PAN) >= 19);
+        for (int index = 0; index < rig.recorder.count && index < LOG_CAPACITY; ++index) {
+            if (rig.recorder.entries[index].kind != ENTRY_PAN)
+                continue;
+            CHECK(rig.recorder.entries[index].first < 0); /* Right moves the camera the way stick right did */
+            CHECK_EQ(rig.recorder.entries[index].second, 0);
+        }
+    }
+}
+
+static void the_dpad_keeps_scrolling_lists_and_does_not_pan_them(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.hit_kind = TOUCH_KIND_UI | TOUCH_KIND_NATIVE_SCROLL;
+    idle_for(&rig, INPUT_MODE_DOCKED, 40);
+    for (int frames = 0; frames < 20; ++frames)
+        tick(&rig, INPUT_MODE_DOCKED, INPUT_BUTTON_DPAD_DOWN, 0.0f, 0.0f);
+    CHECK_EQ(count_kind(&rig, ENTRY_SCROLL, -1, 0), 1); /* one notch for the press, as before */
+    CHECK_EQ(count_any(&rig, ENTRY_PAN), 0);
+}
+
+static void the_dpad_pans_over_plain_ui_as_the_right_stick_did(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.hit_kind = TOUCH_KIND_UI;
+    idle_for(&rig, INPUT_MODE_DOCKED, 40);
+    for (int frames = 0; frames < 20; ++frames)
+        tick(&rig, INPUT_MODE_DOCKED, INPUT_BUTTON_DPAD_UP, 0.0f, 0.0f);
+    CHECK(count_any(&rig, ENTRY_PAN) >= 19);
+}
+
+static void the_right_stick_orbits_and_no_longer_pans(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.hit_kind = TOUCH_KIND_WORLD;
+    idle_for(&rig, INPUT_MODE_DOCKED, 40);
+    for (int frames = 0; frames < 20; ++frames)
+        tick_sticks(&rig, INPUT_MODE_DOCKED, 0, (struct stick_vector){0.0f, 0.0f}, (struct stick_vector){1.0f, 1.0f});
+    CHECK(count_any(&rig, ENTRY_ORBIT) >= 19);
+    for (int index = 0; index < rig.recorder.count && index < LOG_CAPACITY; ++index) {
+        const struct entry *entry = &rig.recorder.entries[index];
+        if (entry->kind == ENTRY_PAN) {
+            CHECK_EQ(entry->first, 0); /* the stick moved no camera position */
+            CHECK_EQ(entry->second, 0);
+        }
+        if (entry->kind == ENTRY_ORBIT) {
+            CHECK(entry->first > 0); /* yaw to the right */
+            CHECK(entry->second < 0); /* tilt: the sign the R3 chord had for stick up */
+        }
+    }
+}
+
 int main(void)
 {
     the_left_stick_moves_the_pointer_in_handheld_mode();
@@ -196,5 +278,9 @@ int main(void)
     a_held_a_button_still_clicks_once();
     x_clicks_the_right_button_in_handheld_mode();
     the_same_clicks_work_in_docked_mode();
+    the_dpad_pans_the_camera_over_the_world();
+    the_dpad_keeps_scrolling_lists_and_does_not_pan_them();
+    the_dpad_pans_over_plain_ui_as_the_right_stick_did();
+    the_right_stick_orbits_and_no_longer_pans();
     return check_finish("handheld_pad");
 }
