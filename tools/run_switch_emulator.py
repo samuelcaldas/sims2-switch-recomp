@@ -58,15 +58,18 @@ SCRIPT_CONFIG = "".join(
     "if [ -f %s/%s ]; then cp %s/%s %s/%s; fi; "
     % (SDMC_MOUNT, name, SDMC_MOUNT, name, SDCARD_SIMS2, name) for name in SDMC_CONFIG
 )
+# The launcher log rolls (switch/launcher/file_log.c): .old.txt is the segment before the current one, and the
+# previous run's pair carries .prev. Oldest first within a run.
+LAUNCHER_LOG_FILES = ("sims2-log.old.txt", "sims2-log.txt", "sims2-log.prev.old.txt", "sims2-log.prev.txt")
 SCRIPT_SDMC_DUMP = (
     "dump_sdmc() { "
     "if [ -d %s ]; then "
     "echo '=== SDMC ls BEGIN ==='; ls -la %s | head -n 50; echo '=== SDMC ls END ==='; "
-    "for f in sims2-log.txt sims2-log.prev.txt; do "
+    "for f in %s; do "
     "if [ -f %s/$f ]; then echo \"=== SDMC $f BEGIN ===\"; head -c 65536 %s/$f; echo \"\"; echo \"=== SDMC $f END ===\"; fi; "
     "done; fi; }; "
     "trap dump_sdmc EXIT TERM INT; "
-    % (SDCARD_SIMS2, SDCARD_SIMS2, SDCARD_SIMS2, SDCARD_SIMS2)
+    % (SDCARD_SIMS2, SDCARD_SIMS2, " ".join(LAUNCHER_LOG_FILES), SDCARD_SIMS2, SDCARD_SIMS2)
 )
 SCRIPT_TAIL = (
     "Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; "
@@ -294,7 +297,7 @@ def watch(source, timeout, marker, clock=time.monotonic, soak=0, hold_after_mark
 
 
 def dump_sdmc_from_host(sdcard_dir, log=None):
-    """Print ls -la and sims2-log.txt/.prev.txt from host sdcard_dir (max 200 lines / 64 KiB)."""
+    """Print ls -la and the launcher log segments (LAUNCHER_LOG_FILES) from host sdcard_dir (max 200 lines / 64 KiB each)."""
     sims2_dir = Path(sdcard_dir) / "switch" / "sims2"
     if not sims2_dir.is_dir():
         return
@@ -302,7 +305,7 @@ def dump_sdmc_from_host(sdcard_dir, log=None):
     for entry in sorted(sims2_dir.iterdir())[:200]:
         out.append(entry.name)
     out.append("=== SDMC ls END ===")
-    for fname in ("sims2-log.txt", "sims2-log.prev.txt"):
+    for fname in LAUNCHER_LOG_FILES:
         fpath = sims2_dir / fname
         if fpath.is_file():
             out.append(f"=== SDMC {fname} BEGIN ===")
@@ -320,8 +323,7 @@ def dump_sdmc_from_host(sdcard_dir, log=None):
 
 def clear_stale_sdcard_artifacts(sims2_dir: Path) -> None:
     """Remove logs and symlinks from previous runs so reused sdcard_dir is idempotent."""
-    for name in ("sims2-log.txt", "sims2-log.prev.txt", "sims2.log", "sims2-status.txt",
-                 "sims2.ini", "input.txt", "game.zip", "game"):
+    for name in LAUNCHER_LOG_FILES + ("sims2.log", "sims2-status.txt", "sims2.ini", "input.txt", "game.zip", "game"):
         target = sims2_dir / name
         if target.is_symlink() or target.is_file():
             target.unlink()

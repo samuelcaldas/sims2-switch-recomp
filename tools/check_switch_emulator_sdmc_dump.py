@@ -81,6 +81,8 @@ class EmulatorSdmcVolumeTest(unittest.TestCase):
             sims2.mkdir(parents=True)
             (sims2 / "sims2-log.txt").write_text("OLD_RUN_MARKER\n", encoding="utf-8")
             (sims2 / "sims2-log.prev.txt").write_text("OLD_PREV\n", encoding="utf-8")
+            (sims2 / "sims2-log.old.txt").write_text("OLD_OLDER_SEGMENT\n", encoding="utf-8")
+            (sims2 / "sims2-log.prev.old.txt").write_text("OLD_PREV_OLDER_SEGMENT\n", encoding="utf-8")
             (sims2 / "game.zip").symlink_to("/nonexistent/old.zip")
 
             old_path = os.environ.get("PATH", "")
@@ -99,8 +101,27 @@ class EmulatorSdmcVolumeTest(unittest.TestCase):
             out = buf.getvalue()
             self.assertNotIn("OLD_RUN_MARKER", out)
             self.assertNotIn("OLD_PREV", out)
+            self.assertFalse((sims2 / "sims2-log.old.txt").exists(), "a rolled segment of an earlier run was kept")
+            self.assertFalse((sims2 / "sims2-log.prev.old.txt").exists(), "a rolled segment of an earlier run was kept")
             calls = calls_log.read_text(encoding="utf-8")
             self.assertIn("ln -sfn /sdmc-zip/game.zip", calls)
+
+    def test_host_dump_prints_the_rolled_segment_before_the_current_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sims2 = Path(tmp) / "switch" / "sims2"
+            sims2.mkdir(parents=True)
+            (sims2 / "sims2-log.txt").write_text("CURRENT_SEGMENT_LINE\n", encoding="utf-8")
+            (sims2 / "sims2-log.old.txt").write_text("OLDER_SEGMENT_LINE\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                run_switch_emulator.dump_sdmc_from_host(tmp)
+            out = buf.getvalue()
+            self.assertIn("=== SDMC sims2-log.old.txt BEGIN ===", out)
+            self.assertLess(out.index("OLDER_SEGMENT_LINE"), out.index("CURRENT_SEGMENT_LINE"))
+
+    def test_docker_dump_script_lists_the_rolled_segments(self):
+        self.assertIn("sims2-log.old.txt", run_switch_emulator.SCRIPT_SDMC_DUMP)
+        self.assertIn("sims2-log.prev.old.txt", run_switch_emulator.SCRIPT_SDMC_DUMP)
 
 
 if __name__ == "__main__":

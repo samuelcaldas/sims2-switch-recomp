@@ -12,7 +12,10 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOG_NAMES = ("sims2-log.txt", "sims2-log.prev.txt", "sims2.log", "sims2-status.txt")
+# The launcher log rolls (switch/launcher/file_log.c): <log>.old.txt is the segment before <log>.txt, and the
+# previous run's pair is <log>.prev.old.txt + <log>.prev.txt. Each run's segments are listed oldest first.
+CURRENT_RUN_LOGS = ("sims2-log.old.txt", "sims2-log.txt")
+LOG_NAMES = CURRENT_RUN_LOGS + ("sims2-log.prev.old.txt", "sims2-log.prev.txt", "sims2.log", "sims2-status.txt")
 # Atmosphere writes AFE2 reports (fatal_errors/report_<tick>.bin) and text reports (fatal_reports/*.log) to the SD.
 FATAL_REPORT_GLOBS = (("fatal_errors", "report_*.bin"), ("fatal_reports", "*.log"))
 GUARD_MARKER = "SIMS2_SWITCH_IPC_GUARD"
@@ -158,9 +161,9 @@ def _print_guard_summary(lines: list[str], reports: list[Path]) -> None:
     print(f"READING: {_reading(guard, reports)}")
 
 
-def _read_log_lines(out_dir: Path) -> list[str]:
+def _read_log_lines(out_dir: Path, names: tuple[str, ...] = LOG_NAMES) -> list[str]:
     all_lines: list[str] = []
-    for name in LOG_NAMES:
+    for name in names:
         p = out_dir / name
         if p.is_file():
             all_lines.extend(p.read_text(encoding="utf-8", errors="replace").splitlines())
@@ -192,9 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     reports = _copy_fatal_reports(args.sd, out_dir)
     print(f"OK: collected {copied} log(s) and {len(reports)} fatal report(s) into {out_dir}")
     _print_summary(_read_log_lines(out_dir))
-    current_run = out_dir / "sims2-log.txt"
-    current_lines = current_run.read_text(encoding="utf-8", errors="replace").splitlines() if current_run.is_file() else []
-    _print_guard_summary(current_lines, reports)
+    _print_guard_summary(_read_log_lines(out_dir, CURRENT_RUN_LOGS), reports)
     return 0
 
 

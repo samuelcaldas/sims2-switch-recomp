@@ -48,6 +48,12 @@ void launcher_log_line(const char *line)
         file_log_write(&g_file_log, line);
 }
 
+void launcher_log_set_segment_header(const char *line)
+{
+    if (g_file_log_opened)
+        file_log_set_segment_header(&g_file_log, line);
+}
+
 void launcher_close_file_log(void)
 {
     if (g_file_log_opened) {

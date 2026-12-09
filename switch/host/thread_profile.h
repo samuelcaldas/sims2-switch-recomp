@@ -36,7 +36,9 @@
 #define THREAD_PROFILE_LINE_BYTES 200u
 #define THREAD_PROFILE_MAX_LINES 6u
 #define THREAD_PROFILE_WINDOW_SECONDS 2u
-/* About 30 minutes of 2 s windows: the file log is capped (1 MiB) and then stops for everyone. */
+/* About 30 minutes of 2 s windows, at most 900 x 6 x 200 bytes (about 1 MiB). The bound dates from the file log
+ * that stopped for everyone at 1 MiB; the log now rolls (switch/launcher/file_log.c), so it only keeps the profile
+ * from taking over the rolling window. */
 #define THREAD_PROFILE_MAX_WINDOWS 900u
 #define THREAD_PROFILE_NO_SLOT (-1)
 #define THREAD_PROFILE_PERCENT_CEILING 9999u
