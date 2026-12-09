@@ -10,7 +10,17 @@
    x86_64 VOID_DESKTOP_TEST window and must print PASS.
 3. With an arm-linux-gnueabi cc1/as/ld and qemu-arm on the host, both are also
    built for ARM32 (VOID_GUEST_SEGMENTED) and run under qemu-arm; otherwise
-   that step is reported as skipped, never as passed.
+   that step is reported as skipped, never as passed (it prints "SKIPPED: ..."
+   but the exit code stays 0, so check_all keeps the row PASS and shows the
+   note in its detail).
+   Ubuntu packages behind that step: cpp-15-arm-linux-gnueabi (cpp, cc1),
+   binutils-arm-linux-gnueabi (as, ld), libgcc-15-dev-armel-cross (crtbeginT.o,
+   libgcc.a, libatomic.a), libc6-dev-armel-cross and linux-libc-dev-armel-cross
+   (crt*.o, libc.a, headers) and qemu-user (qemu-arm). Keep them marked manual
+   (`sudo apt-mark manual <packages>`): auto-installed ones are removed by
+   `apt autoremove` and by the Software Updater. With the tools gone the step
+   is skipped; with only the libc and headers gone it fails with
+   "'_Float128' is not supported on this target" (seen on 2026-12-09).
 4. The VM fixtures of tools/check_vm_host_pages.py (simulated 4 KiB and
    16 KiB host pages), its device probe (real mappings, here on the 4 KiB
    build host) and tools/check_memory_metadata.py (metadata, queries,

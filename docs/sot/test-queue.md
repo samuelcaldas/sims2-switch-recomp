@@ -241,6 +241,14 @@ If the worker is down or stale (`status --line`), agents ask the owner to start 
    Files that exist from an older template are reported `kept-edited`: diff them against the template, then
    rerun with `--force` (the previous Claude skill and subagent are byte-identical to the old templates).
 4. After merging a new `tq.py` (or `tq*.py`), `daemon_stale` becomes `true` (because `tools/tq*.py` is newer than `daemon.pid`). `ensure-daemon` restarts an idle stale daemon automatically; if jobs are running or queued, restart it manually once idle (`systemctl --user restart sims2-tq`).
+5. Host packages for the ARM32 step of `tools/check_guest_mem_routing.py` (run by `check_android_verify.py` and
+   `check_prepare_worktree.py`, so by `check_all`): `cpp-15-arm-linux-gnueabi`, `binutils-arm-linux-gnueabi`,
+   `libgcc-15-dev-armel-cross`, `libc6-dev-armel-cross`, `linux-libc-dev-armel-cross` and `qemu-user`. Mark them
+   manual once (`sudo apt-mark manual <packages>`): auto-installed packages are removed by `apt autoremove` and by
+   the Software Updater. On 2026-12-09 an update removed the three `-dev-armel-cross` ones and both checks failed
+   with `'_Float128' is not supported on this target` until they were reinstalled. If only the tools disappear, the
+   step is skipped and `check_all` still shows PASS, with the SKIPPED note in the row detail (the header of the
+   script lists what each package ships).
 
 `status` reports `daemon_stale: true` when the running code was started from a path that no longer exists, is not the main checkout's `tools/tq.py`, or any `tools/tq*.py` has an `mtime` newer than `daemon.pid` (SIGTERM cancels running jobs).
 
