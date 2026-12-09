@@ -27,6 +27,14 @@ memory is the process total `SIMS2_SWITCH_MEM total=3343908864` (3189 MiB); the 
   footprint and the commit are what is outside the guest heaps: the EXE image (18 MiB), file views (a private view is a
   copy in committed guest pages), guest stacks and the game's own `VirtualAlloc` blocks.
 
+## Emulator measurement of the new pool (EMULATOR-ONLY, build `687caf3`)
+`SIMS2_SWITCH_HEAP heap_mib=3126 total_mib=3285 used_mib=3281 largest_block_mib=2016 largest_pieces_mib=3072`: the libnx heap is
+`total - used at init - 2 MiB`; newlib `malloc` serves at most about 2 GiB in one block, so the pool is allocated and probed in
+256 MiB blocks. With the plan's 1024 MiB reserve this gave 8 chunks (2048 MiB); the guest allocator then reached 2020 MiB
+(`SIMS2_SWITCH_MEM_STRESS target=4096 reached=2020`) and the game started normally. Host malloc at game start: 2152 MB, including the pool.
+The console's heap is smaller (total 3189 MiB), so its plan will probably take 7 chunks (1792 MiB); the line `SIMS2_SWITCH_HEAP` of the
+next console run says.
+
 ## What can be taken out of memory during a run (the owner's question, E16)
 | Candidate | MiB | Evidence | Verdict |
 | :--- | ---: | :--- | :--- |

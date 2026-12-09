@@ -23,6 +23,9 @@
   4. Log what happened: `SIMS2_SWITCH_HEAP` at boot (heap bounds, process memory, malloc state, the largest single block and
      the largest run of 256 MiB blocks the heap can give), `SIMS2_SWITCH_POOL` at boot, `SIMS2_SWITCH_CHUNKS` (committed KiB per window chunk) on every change of
      the live chunk count, once a minute and with every capacity failure.
+- Measured on the emulator (EMULATOR-ONLY, `docs/sot/emulator-errors-todo.md` E16): heap 3126 MiB; newlib `malloc` cannot return one block
+  above about 2 GiB (`largest_block_mib=2016`), 256 MiB blocks fit 3072 MiB; pool 8 chunks (2048 MiB); the memory stress reached
+  2020 MiB of guest memory with all eight chunks 99% full.
 - Consequences:
   - Guest capacity goes from 640 MiB of arena (5 chunks) to about 1.77 to 2 GiB. The address policy alone gives about
     +350 MiB at the old pool size, so it is also the fallback if the console refuses 256 MiB objects (set `SWITCH_CHUNK_BYTES`

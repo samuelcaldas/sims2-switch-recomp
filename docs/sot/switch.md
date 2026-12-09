@@ -427,7 +427,7 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   heap_mib= total_mib= used_mib= arena_mib= in_use_mib= largest_block_mib= largest_pieces_mib=` (printed just before it: how
   much the heap can really give, which decides N), `SIMS2_SWITCH_CHUNKS
   c<window chunk>=<KiB committed> ...` (printed when the live chunk count changes, once a minute, and with every capacity
-  failure), `[mem] ... host malloc` (includes the pool). Not measured anywhere before this branch: a 256 MiB
+  failure), `[mem] ... host malloc` (includes the pool). Emulator (EMULATOR-ONLY): 8 chunks, 2020 MiB reached by the memory stress. Not measured on the console: a 256 MiB
   `svcCreateCodeMemory`/`MapOwner` object.
 - Emulator memory stress (E16 check, EMULATOR-ONLY): with `userdata/mem_stress` on the emulator SD card (a MiB count,
   default 1536, at most 4096; never put it on the console) the host asks the guest allocator for that much in 4 MiB
