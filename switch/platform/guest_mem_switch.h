@@ -8,7 +8,8 @@
 /*
  * Binds the Switch guest_mem backend (the functions of android/host/guest_mem.h)
  * to a svc port and a pool of backing_pages 4 KiB pages, rounded up to whole
- * SWITCH_CHUNK_BYTES chunks (backing_config.h). Call once, before
+ * SWITCH_CHUNK_BYTES chunks (backing_config.h); the default handle budget is that many chunks, at most
+ * SWITCH_HANDLE_BUDGET. Call once, before
  * guest_mem_reserve. The window base goes to guest_mem_reserve, not here.
  * The port's prepare_backing (if any) runs here. Returns 0, -EINVAL (NULL port, zero
  * pages), -EBUSY (already bound), -ENOMEM (pool cannot be created) or the port's
@@ -35,6 +36,19 @@ struct backing_stats {
 
 /* Fills out; returns 0 or -EINVAL for NULL. */
 int guest_mem_switch_stats(struct backing_stats *out);
+
+/*
+ * 1 when every chunk touched by [addr, addr + size) is mapped right now, so committing pages there needs no new
+ * kernel object; 0 for a chunk that is not mapped, a range outside the window, size 0, an unaligned range or an
+ * unbound backend. Same serialization as commit (the caller holds the VM lock).
+ */
+int guest_mem_switch_range_is_backed(const void *addr, size_t size);
+
+/*
+ * Writes "c<window chunk>=<committed KiB>" for every mapped chunk, space separated, into out (whole entries only,
+ * always NUL terminated). Returns the text length; 0 for no chunk, a NULL buffer or capacity 0.
+ */
+size_t guest_mem_switch_describe(char *out, size_t capacity);
 
 /* Replaces the live-chunk budget (default SWITCH_HANDLE_BUDGET); tests inject small values. */
 void guest_mem_switch_set_handle_budget(size_t chunks);

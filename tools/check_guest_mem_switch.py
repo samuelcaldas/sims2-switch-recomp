@@ -11,6 +11,7 @@ PLATFORM = ROOT / 'switch/platform'
 SOURCES = (ROOT / 'android/tools/guest_mem_switch_check.c',
            PLATFORM / 'guest_mem_switch.c', PLATFORM / 'page_pool.c', PLATFORM / 'page_bitmap.c')
 SUCCESS_TEXT = 'guest_mem_switch checks passed'
+MODES = ((), ('small-pool',))  # the second run binds a pool smaller than the object cap
 
 
 def find_compiler():
@@ -34,11 +35,12 @@ def main():
         built = build(compiler, probe)
         if built.returncode != 0:
             sys.exit('compile failed:\n' + built.stderr.strip())
-        ran = subprocess.run([str(probe)], capture_output=True, text=True)
-    sys.stdout.write(ran.stdout)
-    sys.stderr.write(ran.stderr)
-    if ran.returncode != 0 or SUCCESS_TEXT not in ran.stdout:
-        sys.exit(f'guest_mem_switch check failed (exit {ran.returncode})')
+        for mode in MODES:
+            ran = subprocess.run([str(probe), *mode], capture_output=True, text=True)
+            sys.stdout.write(ran.stdout)
+            sys.stderr.write(ran.stderr)
+            if ran.returncode != 0 or SUCCESS_TEXT not in ran.stdout:
+                sys.exit(f'guest_mem_switch check {" ".join(mode) or "default"} failed (exit {ran.returncode})')
 
 
 if __name__ == '__main__':

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Reproducible memory budget breakdown for the Switch M3 NRO (parsed from C headers)."""
+"""Reproducible memory budget breakdown for the Switch M3 NRO (parsed from C headers).
+
+Inputs: --backing-config (default switch/platform/backing_config.h), --m3-boot-h (default switch/m3/src/m3_boot.h).
+Environment: none. Output: JSON on stdout (the numbers behind docs/sot/switch-mem-budget.md).
+Example: python3 tools/mem_budget.py
+"""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MIB = 1024 * 1024
-HOST_MALLOC_LOG_MB = 839.0  # hw-run-20261204-223421 (android/host/iostat.c:107)
+# Console run 20261209-123838 (E16), last "[mem]" line (android/host/iostat.c): host malloc includes the pool of
+# that build (8 x 128 MiB); the total is SIMS2_SWITCH_MEM total= of the same run.
+HOST_MALLOC_LOG_MB = 1710.0
+POOL_IN_THAT_RUN_MIB = 1024.0
+CONSOLE_TOTAL_BYTES = 3343908864
 SHIFT_RE = re.compile(r"\((\d+)[uUlL]*\s*<<\s*(\d+)\)")
 INT_RE = re.compile(r"#define\s+\w+\s+(\d+)[uUlL]*\b")
 
@@ -42,6 +51,19 @@ def _budget_components(pool_mib: float, stack_mib: float, fb_mib: float) -> dict
     }
 
 
+def _headroom(pool_mib: float, reserve_mib: float) -> dict[str, float]:
+    """What the console keeps for the host once the largest pool is bound (estimate: malloc only, no code or kernel)."""
+    total_mib = round(CONSOLE_TOTAL_BYTES / MIB, 2)
+    beyond_pool = round(HOST_MALLOC_LOG_MB - POOL_IN_THAT_RUN_MIB, 2)
+    return {
+        "console_total_mib": total_mib,
+        "host_malloc_beyond_pool_mib": beyond_pool,
+        "left_for_host_at_max_pool_mib": round(total_mib - pool_mib, 2),
+        "slack_at_max_pool_mib": round(total_mib - pool_mib - beyond_pool, 2),
+        "reserve_kept_by_pool_plan_mib": reserve_mib,
+    }
+
+
 def compute_budget(backing_h: Path, m3_boot_h: Path) -> dict[str, object]:
     pool_mib = parse_define_mib(backing_h, "SWITCH_BACKING_POOL_BYTES")
     chunk_mib = parse_define_mib(backing_h, "SWITCH_CHUNK_BYTES")
@@ -50,14 +72,17 @@ def compute_budget(backing_h: Path, m3_boot_h: Path) -> dict[str, object]:
         raise ValueError(
             f"object cap mismatch: {max_objects} * {chunk_mib} MiB != {pool_mib} MiB"
         )
+    reserve_mib = parse_define_mib(backing_h, "SWITCH_HOST_RESERVE_BYTES")
+    min_chunks = parse_define_int(backing_h, "SWITCH_BACKING_MIN_CHUNKS")
     stack_mib = parse_define_mib(m3_boot_h, "M3_GAME_STACK_BYTES")
     fb_mib = round((1280 * 720 * 4 * 2) / MIB, 2)
     return {
         "codemem_max_objects": max_objects,
+        "backing_min_chunks": min_chunks,
         "chunk_mib": chunk_mib,
+        "min_pool_mib": min_chunks * chunk_mib,
         "components_mib": _budget_components(pool_mib, stack_mib, fb_mib),
-        "reading_sum_mib": round(pool_mib + HOST_MALLOC_LOG_MB + stack_mib + fb_mib, 2),
-        "reading_already_included_mib": round(HOST_MALLOC_LOG_MB + stack_mib + fb_mib, 2),
+        "headroom_mib": _headroom(pool_mib, reserve_mib),
         "switch_limits_mib": {
             "applet_mode": "sem fonte (nao medido em hardware neste repo)",
             "title_takeover": "sem fonte (nao medido em hardware neste repo)",

@@ -78,31 +78,53 @@ struct backing_slot {
     int in_use;
 };
 
+/* One malloc block per chunk: the kernel needs 4 KiB alignment only, and a block of one chunk fits where a single
+ * block of the whole pool does not (8 x 256 MiB in one piece failed to bind in the emulator). Slot i is backed by
+ * sources[i]; any slot can back any window chunk. */
 static struct {
-    uint8_t *block;
+    uint8_t **sources;
     struct backing_slot *slots;
     size_t capacity;
 } backing;
 
+static void release_backing(void)
+{
+    for (size_t index = 0; backing.sources != NULL && index < backing.capacity; index++)
+        free(backing.sources[index]);
+    free(backing.sources);
+    free(backing.slots);
+    backing.sources = NULL;
+    backing.slots = NULL;
+    backing.capacity = 0;
+}
+
+static int allocate_sources(size_t chunks)
+{
+    for (size_t index = 0; index < chunks; index++) {
+        backing.sources[index] = aligned_alloc(PAGE_BYTES, SWITCH_CHUNK_BYTES);
+        if (backing.sources[index] == NULL)
+            return -ENOMEM;
+    }
+    return 0;
+}
+
 static int allocate_backing(size_t chunks)
 {
-    backing.block = aligned_alloc(SWITCH_CHUNK_BYTES, chunks * SWITCH_CHUNK_BYTES);
+    backing.sources = calloc(chunks, sizeof *backing.sources);
     backing.slots = calloc(chunks, sizeof *backing.slots);
-    if (backing.block != NULL && backing.slots != NULL)
+    backing.capacity = chunks;
+    if (backing.sources != NULL && backing.slots != NULL && allocate_sources(chunks) == 0)
         return 0;
-    free(backing.block);
-    free(backing.slots);
-    backing.block = NULL;
-    backing.slots = NULL;
+    release_backing();
     return -ENOMEM;
 }
 
-/* pages are 4 KiB pages; the pool is rounded up to whole chunks, each source 2 MiB aligned. */
+/* pages are 4 KiB pages; the pool is rounded up to whole chunks, each backed by its own block. */
 static int prepare_backing(size_t pages)
 {
     if (pages == 0)
         return -EINVAL;
-    if (backing.block != NULL)
+    if (backing.sources != NULL)
         return -EBUSY;
     if (!envIsSyscallHinted(SVC_CREATE_CODE_MEMORY) || !envIsSyscallHinted(SVC_CONTROL_CODE_MEMORY)) {
         log_message("SVC_FAIL svcCreateCodeMemory not hinted by the loader");
@@ -112,7 +134,6 @@ static int prepare_backing(size_t pages)
     int result = allocate_backing(chunks);
     if (result != 0)
         return result;
-    backing.capacity = chunks;
     return 0;
 }
 
@@ -236,7 +257,7 @@ static int map_chunk(uint64_t destination, size_t size)
         return -ENOMEM;
     }
     size_t chunk_index = (size_t)(slot - backing.slots);
-    void *source = backing.block + chunk_index * SWITCH_CHUNK_BYTES;
+    void *source = backing.sources[chunk_index];
     Handle handle = INVALID_HANDLE;
     int result = check_chunk_result("svcCreateCodeMemory", svcCreateCodeMemory(&handle, source, size),
                                     size, chunk_index);
@@ -277,14 +298,14 @@ static int size_is_valid(size_t size)
 /* One code-memory object per call: size is page aligned and at most one chunk. */
 static int map_pages(void *address, size_t size)
 {
-    if (backing.block == NULL || !size_is_valid(size))
+    if (backing.sources == NULL || !size_is_valid(size))
         return -EINVAL;
     return map_chunk((uintptr_t)address, size);
 }
 
 static int unmap_pages(void *address, size_t size)
 {
-    if (backing.block == NULL || !size_is_valid(size))
+    if (backing.sources == NULL || !size_is_valid(size))
         return -EINVAL;
     return unmap_chunk((uintptr_t)address, size);
 }

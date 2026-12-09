@@ -13,7 +13,7 @@ PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_en
                 "platform_posix.c", "hid_snapshot.c", "view_fit.c", "input_bridge.c", "input_pump.c",
                 "input_bridge_desktop.c", "desktop_feed.c", "input_session.c", "pad_trace.c", "trap_facts.c", "open_failures.c", "cursor_image.c", "cursor_registry.c", "cursor_visibility.c",
                 "thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
-                "thread_profile_format.c")
+                "thread_profile_format.c", "mem_stress.c")
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
                  "touch_down.c", "touch_pair.c", "touch_pointer.c", "touch_query.c", "touch_recognizer.c",
                  "touch_scroll.c", "touch_single.c", "touch_timers.c", "touch_up.c", "input_frame.c"]
@@ -47,6 +47,7 @@ def main():
     host.run_probe("cursor_registry", "cursor_registry_check.c", [], ["cursor_registry.c", "cursor_image.c"])
     host.run_probe("cursor_visibility", "cursor_visibility_check.c", ["pad_mapper.c", "input_frame.c"], ["cursor_visibility.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])
+    host.run_probe("mem_stress", "mem_stress_check.c", [], ["mem_stress.c"])
     host.run_probe("thread_profile", "thread_profile_check.c", [],
                    ["thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                     "thread_profile_format.c"])

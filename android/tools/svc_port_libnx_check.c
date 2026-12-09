@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "backing_config.h"
@@ -20,7 +21,7 @@ u64 stub_last_find_size;
 u64 stub_last_size;
 
 #define CHUNK SWITCH_CHUNK_BYTES
-_Static_assert(SWITCH_CHUNK_BYTES == (128u << 20), "128 MiB chunks (8-object pool)");
+_Static_assert(SWITCH_CHUNK_BYTES == (256u << 20), "256 MiB chunks (8-object pool)");
 _Static_assert(SWITCH_CODEMEM_MAX_OBJECTS == 8u, "8 pool objects; Atmosphere SlabCountKCodeMemory=10 leaves 2 spare");
 #define CHUNK_PAGES (CHUNK / 4096)
 #define GIB 0x40000000ull
@@ -93,6 +94,20 @@ Result svcSetMemoryPermission(void *address, u64 size, u32 permission)
 }
 Result svcOutputDebugString(const char *text, u64 size) { (void)text; (void)size; stub_debug_string_calls++; return 0; }
 
+/* Interposes the libc call so a test can make the Nth chunk block fail; everything else is the real thing. */
+static size_t aligned_alloc_calls, aligned_alloc_failing_call;
+static size_t largest_aligned_alloc;
+
+void *aligned_alloc(size_t alignment, size_t size)
+{
+    void *block = NULL;
+    aligned_alloc_calls++;
+    largest_aligned_alloc = size > largest_aligned_alloc ? size : largest_aligned_alloc;
+    if (aligned_alloc_calls == aligned_alloc_failing_call)
+        return NULL;
+    return posix_memalign(&block, alignment, size) == 0 ? block : NULL;
+}
+
 static void capture_line(const char *line)
 {
     captured_count++;
@@ -115,6 +130,22 @@ static void test_prepare_requires_hinted_syscalls(void)
     assert(captured_count == 1 && strstr(captured, "svcCreateCodeMemory not hinted"));
     stub_code_memory_hinted = true;
     assert(port->prepare_backing(0) == -EINVAL);
+}
+
+/* Runs before the first successful prepare: a failure halfway through leaves the port unprepared and retryable. */
+static void test_partial_backing_allocation_is_released(void)
+{
+    const struct svc_port *port = svc_port_libnx();
+    aligned_alloc_calls = 0;
+    aligned_alloc_failing_call = 3;
+    assert(port->prepare_backing(4 * CHUNK_PAGES) == -ENOMEM);
+    assert(aligned_alloc_calls == 3);
+    assert(port->map_pages((void *)CHUNK, CHUNK) == -EINVAL);
+    aligned_alloc_failing_call = 0;
+    aligned_alloc_calls = 0;
+    largest_aligned_alloc = 0;
+    prepare(2 * CHUNK_PAGES);
+    assert(aligned_alloc_calls == 2 && largest_aligned_alloc == CHUNK);
 }
 
 static void test_create_failure_logs_size_and_chunk_index(void)
@@ -153,7 +184,7 @@ static void test_map_unmap_pairs_chunks_with_distinct_sources(void)
     stub_map_owner_calls = stub_unmap_owner_calls = 0;
     assert(port->map_pages((void *)(1 * CHUNK), CHUNK) == 0);
     void *first_source = stub_last_source;
-    assert((uintptr_t)first_source % CHUNK == 0 && stub_last_size == CHUNK);
+    assert((uintptr_t)first_source % 4096 == 0 && stub_last_size == CHUNK);
     assert(port->map_pages((void *)(2 * CHUNK), CHUNK) == 0);
     assert(stub_last_source != first_source && stub_open_handles == 2);
     assert(port->map_pages((void *)(3 * CHUNK), CHUNK) == -ENOMEM);
@@ -259,7 +290,7 @@ int main(void)
 {
     svc_port_libnx_set_log(capture_line);
     test_prepare_requires_hinted_syscalls();
-    prepare(2 * CHUNK_PAGES);
+    test_partial_backing_allocation_is_released();
     test_create_failure_logs_size_and_chunk_index();
     test_map_failure_logged_once_and_handle_closed();
     test_map_unmap_pairs_chunks_with_distinct_sources();

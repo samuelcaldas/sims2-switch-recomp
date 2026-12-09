@@ -82,6 +82,7 @@ consumption numbers from the emulator gate show whether it is needed.
 
 Implemented in Task 5 (`switch/platform/guest_mem_switch.c`, `page_bitmap.c`, `backing_config.h`):
 
+- Superseded in part by [ADR 0012](0012-switch-guest-backing-pool.md): the chunk is 256 MiB and the pool 4 to 8 chunks.
 - Constants: `SWITCH_CHUNK_BYTES` 2 MiB, `SWITCH_BACKING_POOL_BYTES` 768 MiB, `SWITCH_HANDLE_BUDGET` =
   pool / chunk = 384 (derived; a compile-time assert in `guest_mem_switch_check.c` pins it). The budget is a
   backend field (`guest_mem_switch_set_handle_budget`) so tests inject a small one.

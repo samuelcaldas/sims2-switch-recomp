@@ -9,7 +9,9 @@
 #include "host.h"
 #include "guest_mem.h"
 #if VOID_PLATFORM_IS_SWITCH
+#include "guest_mem_switch.h"
 #include "switch_hooks.h"
+#include "va_policy.h"
 #endif
 #include <errno.h>
 #include <stdatomic.h>
@@ -353,6 +355,27 @@ static int valid_protect(uint32_t protect)
     }
 }
 
+#if VOID_PLATFORM_IS_SWITCH
+/* Switch: a range inside chunks that are already mapped needs no new kernel object, and only a handful exist, so those
+ * ranges come first (E16: the first fit opened a new chunk while the ones holding the EXE and the DLL sat nearly empty). */
+static int switch_blocked(uint32_t granule, void *context)
+{
+    (void)context;
+    return granule_blocked(granule);
+}
+
+static int switch_backed(uint32_t base, uint32_t span, void *context)
+{
+    (void)context;
+    return guest_mem_switch_range_is_backed(GPTR(base), span);
+}
+
+static uint32_t find_free(uint32_t size, int top_down)
+{
+    struct va_policy_view view = { switch_blocked, switch_backed, NULL };
+    return va_policy_pick(&view, size, GUEST_USER_TOP >> 16, top_down);
+}
+#else
 static uint32_t find_free(uint32_t size, int top_down)
 {
     uint32_t need = (size + GUEST_GRANULARITY - 1) / GUEST_GRANULARITY;
@@ -373,6 +396,7 @@ static uint32_t find_free(uint32_t size, int top_down)
     }
     return 0;
 }
+#endif
 
 static void set_pages(uint32_t first, uint32_t count, uint8_t state, uint16_t protect, uint32_t base_page)
 {

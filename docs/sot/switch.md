@@ -73,12 +73,15 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
     `compat_wrappers.c`) are host-tested with `cc`; only `compat_nx.c` touches libnx.
   - `switch/runtime`: `void_log` sink and milestone markers via `svcOutputDebugString`
     (`switch_milestone.c`), exception hook, platform and zip-mount stubs.
-  - `switch/m3/src`: the NRO entry; it binds the backend (8 x 128 MiB code-memory chunks, 1024 MiB pool; `switch/platform/backing_config.h`), reports the default 1280x720 nwindow as the screen size (`void_android_screen_size` in `switch/runtime/switch_platform.c`; before, the host kept its 2780x1264 Android default), starts a 64 MiB game thread and calls
+  - `switch/m3/src`: the NRO entry; it binds the backend (4 to 8 code-memory chunks of 256 MiB, sized at boot from the free heap, 1024 to 2048 MiB; `switch/platform/backing_config.h`, ADR 0012), reports the default 1280x720 nwindow as the screen size (`void_android_screen_size` in `switch/runtime/switch_platform.c`; before, the host kept its 2780x1264 Android default), starts a 64 MiB game thread and calls
     `void_game_main` with `sdmc:/switch/sims2/...` paths. `android/` has only
     `VOID_PLATFORM_IS_SWITCH` guarded edits, covered by `tools/check_switch_m3_identity.py`.
-  - Chunked backing: 2 MiB code-memory chunks, one kernel handle per chunk, a handle budget derived
-    from the pool (768 MiB / 2 MiB = 384), contents kept on re-commit. Decommit and reset return
-    memory only at chunk granularity (contract deviation; owner approval APPROVED 2026-12-04, ADR 0004).
+  - Chunked backing: 256 MiB code-memory chunks (4 to 8 per boot, `pool_plan.h`), one kernel object per mapped
+    chunk, a handle budget equal to the pool's chunk count (at most 8: Atmosphere 1.12.2 keeps 10 `KCodeMemory`
+    objects), contents kept on re-commit. New guest address ranges are placed inside chunks that are already mapped
+    before a new one is opened (`va_policy.h`, `android/host/memory.c`, Switch only). Decommit and reset return
+    memory only at chunk granularity (contract deviation; owner approval APPROVED 2026-12-04, ADR 0004; sizes:
+    ADR 0012).
   - The physical-console run failed to commit the 18.99 MiB `Sims2EP9.exe` image. Host reproduction
     showed that `guest_mem_switch` masked provider errors as `ENOMEM`; it now preserves the errno and
     sends the raw libnx SVC result plus chunk/budget counters to the marker/file-log sink. The range
@@ -413,6 +416,25 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   failure, `sims2-log.prev.txt` starts with `sha=4aef781` (rotation works); `[void] registry: 5 keys` was loaded, as
   expected for a first run (27 keys expected from the next run). The same run reached the neighborhood and a lot (in-game
   at about 1373 s) and ended with the out-of-memory abort recorded as E16 in `docs/sot/emulator-errors-todo.md`.
+- E16, the first in-game console crash (`hw-run-20261209-123838`, VERIFIED-LOG, `docs/sot/emulator-errors-todo.md`): the
+  8 x 128 MiB backing ran out (`SVC_FAIL handle budget live=8 need=1 budget=8`), the 4 MiB `HeapAlloc` failed and the
+  game threw `std::bad_alloc`. Branch `switch-backing-256` changes three things: (1) `va_policy` picks guest address
+  ranges inside already mapped chunks first (`tools/check_guest_mem_va_policy.py`); (2) chunks are 256 MiB, 4 to 8 of
+  them, one `aligned_alloc` block each, the count chosen at boot so the host keeps 1024 MiB
+  (`tools/check_guest_mem_pool_plan.py`); (3) the log shows what happened. EMULATOR-ONLY once the job below passes;
+  CONSOLE UNVERIFIED until the owner runs it. Reading the next console log: `SIMS2_SWITCH_POOL chunks=N ... result=0`
+  (N is the pool this console got; a retry line with a smaller N means the heap was fragmented), `SIMS2_SWITCH_HEAP
+  heap_mib= total_mib= used_mib= arena_mib= in_use_mib= largest_block_mib= largest_pieces_mib=` (printed just before it: how
+  much the heap can really give, which decides N), `SIMS2_SWITCH_CHUNKS
+  c<window chunk>=<KiB committed> ...` (printed when the live chunk count changes, once a minute, and with every capacity
+  failure), `[mem] ... host malloc` (includes the pool). Emulator (EMULATOR-ONLY): 8 chunks, 2020 MiB reached by the memory stress. Not measured on the console: a 256 MiB
+  `svcCreateCodeMemory`/`MapOwner` object.
+- Emulator memory stress (E16 check, EMULATOR-ONLY): with `userdata/mem_stress` on the emulator SD card (a MiB count,
+  default 1536, at most 4096; never put it on the console) the host asks the guest allocator for that much in 4 MiB
+  steps right after the modules load (so the chunks holding the EXE and the DLL are mapped as in the real game), logs
+  `SIMS2_SWITCH_MEM_STRESS target= reached= steps= failed=` and `[mem-stress] peak ... mapped chunks: ...`, and frees it
+  all before the game starts. `reached` tells how much guest memory the pool really gives (`switch/host/mem_stress.h`,
+  `switch/runtime/switch_mem_stress.c`).
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
