@@ -123,6 +123,15 @@ int switch_milestone_stop(const char *reason, const char *detail)
     return first;
 }
 
+void switch_milestone_exception(const char *detail)
+{
+    if (detail == NULL)
+        return;
+    lock(&state_lock);
+    emit_marker("SIMS2_SWITCH_EXCEPTION", detail, NULL);
+    unlock(&state_lock);
+}
+
 int switch_milestone_first_present(void)
 {
     lock(&state_lock);

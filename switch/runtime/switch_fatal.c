@@ -4,24 +4,14 @@
  * then hands over to the real handler. Spike, not playable. */
 #include <switch.h>
 #include "switch_milestone.h"
+#include "switch_text_base.h"
 
 void NX_NORETURN __real_fatalThrow(Result result);
-
-/* The executable's text region starts at ELF address 0, so the region base turns a runtime address into an
- * address addr2line understands. */
-static uintptr_t text_base(void)
-{
-    MemoryInfo info = {0};
-    u32 page_info = 0;
-    if (R_FAILED(svcQueryMemory(&info, &page_info, (u64)(uintptr_t)text_base)))
-        return 0;
-    return (uintptr_t)info.addr;
-}
 
 static void stop_fatal(Result result, const void *caller)
 {
     char detail[96];
-    uintptr_t offset = (uintptr_t)caller - text_base();
+    uintptr_t offset = (uintptr_t)caller - switch_text_base();
     if (switch_fatal_detail(detail, sizeof detail, (uint32_t)result, offset) != 0)
         switch_milestone_stop("fatal", detail);
 }
