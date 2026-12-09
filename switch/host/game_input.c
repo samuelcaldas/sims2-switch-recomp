@@ -36,6 +36,7 @@ static struct game_input_state game_input;
 /* Outside game_input: the game thread may still call switch_game_input_frame while it is torn down. */
 static struct input_pump input_pump;
 static atomic_bool pump_running;
+static atomic_bool input_started; /* start succeeded and stop has not run: the first stop wins (see userAppExit) */
 static atomic_bool cursor_shown;
 
 static void emit(const char *line)
@@ -129,7 +130,9 @@ bool switch_game_input_start(const struct launcher_config *config)
             return false;
         }
     }
-    return start_pump(config);
+    if (!start_pump(config)) return false;
+    atomic_store(&input_started, true);
+    return true;
 }
 
 static enum input_frame_status next_frame(struct input_frame *frame)
@@ -153,6 +156,7 @@ static void input_tick(void *user)
     unsigned before;
     enum input_frame_status status;
     (void)user;
+    if (!atomic_load(&pump_running)) return; /* stop was requested: no HID read may start */
     before = runtime_input_touch_event_count();
     if (next_frame(&frame) != INPUT_FRAME_OK) return;
     game_input.world_context.mode = frame.mode;
@@ -167,7 +171,9 @@ static void input_tick(void *user)
     }
     report_new_touch_calls(before);
     /* USB mouse and keyboard: live input only, after the report (its pointer-intent calls are not touch events) */
-    if (!game_input.script_file) desktop_feed_tick(&game_input.desktop, hid_libnx_read_desktop, &game_input.session, emit);
+    /* a pick query above can outlast a stop request: the desktop read must not start after it */
+    if (!game_input.script_file && atomic_load(&pump_running))
+        desktop_feed_tick(&game_input.desktop, hid_libnx_read_desktop, &game_input.session, emit);
     cursor_visibility_observe(&game_input.cursor, &frame, game_input.desktop.last_sources,
                               game_input.session.mapper.deadzone);
     atomic_store(&cursor_shown, cursor_visibility_shown(&game_input.cursor));
@@ -175,7 +181,7 @@ static void input_tick(void *user)
 
 static bool start_pump(const struct launcher_config *config)
 {
-    struct input_pump_config pump_config = {input_tick, NULL, INPUT_TICK_MS, config->input_script};
+    struct input_pump_config pump_config = {input_tick, NULL, INPUT_TICK_MS, config->input_script, 0};
     if (!input_pump_start(&input_pump, &pump_config)) {
         emit("SIMS2_SWITCH_INPUT error=thread");
         input_applet_stop(&game_input.applet);
@@ -199,11 +205,22 @@ void switch_game_input_frame(void)
 
 void switch_game_input_stop(void)
 {
+    /* main calls this on a normal return and userAppExit on every other way out: the first call does the work */
+    if (!atomic_exchange(&input_started, false)) return;
     atomic_store(&pump_running, false);
     atomic_store(&cursor_shown, false);
-    input_pump_stop(&input_pump);
+    if (!input_pump_stop(&input_pump)) {
+        emit("SIMS2_SWITCH_INPUT thread=abandoned"); /* a tick is stuck: its state stays alive for it */
+        return;
+    }
     input_session_release_desktop(&game_input.session);
     if (game_input.script_file) fclose(game_input.script_file);
     input_applet_stop(&game_input.applet);
     game_input = (struct game_input_state){0};
+    emit("SIMS2_SWITCH_INPUT thread=stopped");
+}
+
+void userAppExit(void)
+{
+    switch_game_input_stop();
 }

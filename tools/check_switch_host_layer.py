@@ -83,12 +83,56 @@ def require_desktop_wiring():
             sys.exit("%s lacks the desktop input wiring: %s" % (relative, ", ".join(absent)))
 
 
+EXIT_WIRING = (
+    ("switch/host/game_input.h", ("void userAppExit(void);",)),
+    ("switch/host/game_input.c", ("void userAppExit(void)", "atomic_exchange(&input_started, false)",
+                                  "SIMS2_SWITCH_INPUT thread=stopped", "SIMS2_SWITCH_INPUT thread=abandoned")),
+)
+LIBNX_INIT = "reference/libnx/nx/source/runtime/init.c"
+
+
+def function_body(text, signature, where):
+    """The C function that starts at signature, up to its closing brace at column 0."""
+    start = text.find(signature)
+    if start < 0:
+        sys.exit("%s has no %s" % (where, signature))
+    return text[start:text.index("\n}\n", start)]
+
+
+def require_in_order(body, markers, where):
+    positions = [body.find(marker) for marker in markers]
+    if -1 in positions or positions != sorted(positions):
+        sys.exit("%s must do, in this order: %s" % (where, " -> ".join(markers)))
+
+
+def require_exit_wiring():
+    """E18 (console crash report 0x1159 when the player chose Sair): libnx closes the HID service in __appExit,
+    so the input pump must be stopped by then whichever thread leaves the process. libnx calls userAppExit
+    first; the stop is idempotent (main calls it too) and waits for the pump before it touches the session."""
+    for relative, words in EXIT_WIRING:
+        text = (host.ROOT / relative).read_text(encoding="utf-8")
+        absent = [word for word in words if word not in text]
+        if absent:
+            sys.exit("%s lacks the exit wiring: %s" % (relative, ", ".join(absent)))
+    source = (host.ROOT / "switch/host/game_input.c").read_text(encoding="utf-8")
+    require_in_order(function_body(source, "void switch_game_input_stop(void)", "game_input.c"),
+                     ("atomic_exchange(&input_started", "input_pump_stop(&input_pump)",
+                      "input_session_release_desktop("), "switch_game_input_stop")
+    if "switch_game_input_stop();" not in function_body(source, "void userAppExit(void)", "game_input.c"):
+        sys.exit("userAppExit must call switch_game_input_stop()")
+    libnx = host.ROOT / LIBNX_INIT
+    if libnx.exists():
+        require_in_order(function_body(libnx.read_text(encoding="utf-8"), "void __attribute__((weak)) __appExit(void)",
+                                       LIBNX_INIT), ("userAppExit();", "hidExit();"), "libnx __appExit")
+
+
 def require_build_wiring():
     makefile = (host.ROOT / "switch/Makefile").read_text()
     app_mk = (host.ROOT / "switch/app.mk").read_text()
     if "include app.mk" not in makefile or "$(wildcard app/*.c)" not in app_mk:
         sys.exit("switch/Makefile must include app.mk, which must build switch/app")
     require_desktop_wiring()
+    require_exit_wiring()
 
 
 if __name__ == "__main__":
