@@ -38,7 +38,7 @@ EXTRA_SOURCES += host/game_input.c host/input_world.c host/input_applet.c host/i
                  host/input_session.c host/input_pump.c host/hid_libnx.c host/hid_snapshot.c host/platform_libnx.c host/fs_probe_libnx.c \
                  host/runtime_input_port_host.c host/view_fit.c host/input_bridge_desktop.c host/desktop_feed.c host/pad_trace.c host/trap_facts.c host/open_failures.c host/cursor_image.c host/cursor_registry.c host/cursor_visibility.c
 # R1: the per-thread core and CPU log (pure core here, libnx glue and the pthread_create wrapper in runtime/).
-EXTRA_SOURCES += host/thread_profile.c host/thread_profile_sample.c host/thread_profile_report.c host/thread_profile_format.c
+EXTRA_SOURCES += host/thread_profile.c host/thread_profile_sample.c host/thread_profile_report.c host/thread_profile_format.c host/mem_stress.c
 RUNTIME_OBJECT_DIR ?= /runtime_obj
 GEN_OBJECT_DIR ?= /gen_obj
 EXTRA_OBJECTS := $(filter-out %/android__host__audio.c.o,$(wildcard $(RUNTIME_OBJECT_DIR)/*.o)) $(wildcard $(GEN_OBJECT_DIR)/*.o)

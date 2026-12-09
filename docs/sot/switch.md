@@ -427,6 +427,12 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   c<window chunk>=<KiB committed> ...` (printed when the live chunk count changes, once a minute, and with every capacity
   failure), `[mem] ... host malloc` (includes the pool). Not measured anywhere before this branch: a 256 MiB
   `svcCreateCodeMemory`/`MapOwner` object.
+- Emulator memory stress (E16 check, EMULATOR-ONLY): with `userdata/mem_stress` on the emulator SD card (a MiB count,
+  default 1536, at most 4096; never put it on the console) the host asks the guest allocator for that much in 4 MiB
+  steps right after the modules load (so the chunks holding the EXE and the DLL are mapped as in the real game), logs
+  `SIMS2_SWITCH_MEM_STRESS target= reached= steps= failed=` and `[mem-stress] peak ... mapped chunks: ...`, and frees it
+  all before the game starts. `reached` tells how much guest memory the pool really gives (`switch/host/mem_stress.h`,
+  `switch/runtime/switch_mem_stress.c`).
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);

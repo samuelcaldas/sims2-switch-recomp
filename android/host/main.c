@@ -209,6 +209,7 @@ int void_game_main(const char *game, const char *data, const char *images, int s
 #if VOID_PLATFORM_IS_SWITCH
     switch_milestone_stage("modules");
     if (!void_modules_init(binaries)) return host_stage_failed("modules", 67);
+    switch_mem_stress(data);
     switch_milestone_stage("machine_enter");
 #else
     if (!void_modules_init(binaries)) return 67;
