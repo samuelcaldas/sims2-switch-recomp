@@ -154,7 +154,8 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   `sims2_m3.map`; if the first read fails the log says `[thread-profile] unavailable (rc=0x...)` once and the profile
   stops. Threads are found by `-Wl,--wrap=pthread_create` in the M3 link (a direct call of the real function while the
   key is off) plus `main`, `game` and `input`, named in `main.c`; a thread made straight with `threadCreate` is not
-  listed. It stops after 900 windows because the file log is capped at 1 MiB. The pure core is host-tested
+  listed. It stops after 900 windows (at most about 1 MiB of lines) so that the profile cannot take over the
+  rolling file log. The pure core is host-tested
   (`switch/tests/thread_profile_check.c`) and so is the glue against a libnx stand-in
   (`switch/tests/thread_profile_glue_check.c`, via `python3 tools/check_switch_thread_profile.py`); what the console
   accepts (the info ids, the tick unit, `_start` as the image base) is UNVERIFIED.
@@ -537,26 +538,66 @@ and reading back the report. Emulator evidence is EMULATOR-ONLY.
 - **Launcher `sims2.ini`:** `sims2.ini` replaces the launcher UI in v1; when `data=zip` is missing, startup blocks with `SIMS2_SWITCH_STARTUP_BLOCKED`.
 - **Test Queue:** `tools/tq.py` (protocol in `docs/sot/test-queue.md`) serializes Docker builds, emulator runs, and `check_switch_all.py`.
 - **Worktree helper and Android env:** `tools/prepare_worktree.py` seeds Switch object caches (independent copies, never hardlinks) and submodules into new worktrees; `docker/android-verify` pins the Android NDK r27c verification image (task 02).
-- **Emulator debug tools (task 06, ADR 0008):** `tools/run_switch_emulator.py --out DIR --input-script FILE` and `tools/switch_symbolize.py` (map-file symbolization of `SIMS2_SWITCH_STOP` offsets). Screenshot capture is NOT included (owner approval pending).
+- **Emulator debug tools (task 06, ADR 0008):** `tools/run_switch_emulator.py --out DIR --input-script FILE` and `tools/switch_symbolize.py` (map-file symbolization of `SIMS2_SWITCH_STOP` offsets; `tools/switch_crash_report.py` uses it for a whole Atmosphere crash report, see "Native exception report"). Screenshot capture is NOT included (owner approval pending).
+- **Audio Probe (`switch/probe_audio/src/probe_audio.c`):** Verified in emulator (`20261204-195215-fed0e8`, EMULATOR-ONLY) that Ryujinx 1.3.31 falls back `SDL2 -> SoundIo -> OpenAl -> Dummy` due to missing ALSA/PulseAudio device in `sims2-switch-emulator` (see `docs/adr/0010-switch-emulator-audio.md`).
 
 ## SDMC File Log (`switch/launcher/file_log.c/.h`) — WIRED (launcher)
 
 Wired in `switch/launcher/startup_libnx.c` (`launcher_startup` + `emit`): when
-`[debug] log = true` in `sims2.ini`, every `SIMS2_SWITCH_*` marker emitted by the
-launcher is mirrored to `sdmc:/switch/sims2/sims2-log.txt` (rotating the
-previous run's log to `sims2-log.prev.txt`, `fflush` + `fsync` per marker line
-only, capped at 1 MiB with `LOG TRUNCATED`, non-fatal on write failure).
-The rotation renames through `rename_replace` (E15): with libnx's plain `rename` an existing
-`sims2-log.prev.txt` was never replaced, so it kept the first rotated log.
-Host-tested in `tools/check_switch_file_log.py`; hardware/emulator verification
-is **UNVERIFIED** (pendrive with game zip unplugged).
+`[debug] log = true` in `sims2.ini`, every line of the run reaches
+`sdmc:/switch/sims2/sims2-log.txt` through `file_log_write`: the launcher markers, the M3 lines of
+`emit_debug_line` (heartbeat, `BACKING`, `FS`, `IPC_GUARD`, thread profile), the svc_port marker sink (`SVC_FAIL`) and the
+milestone sink (`STOP`, `FIRST_PRESENT`, `EXCEPTION`). Each line is `fflush` + `fsync`ed; a write failure is non-fatal.
 
-**Limit:** only markers emitted by the launcher are mirrored. Runtime markers
-(`SIMS2_SWITCH_BOOT_OK`, `SIMS2_SWITCH_FIRST_PRESENT`, emitted from
-`switch/runtime/switch_milestone.c` and the M3 code) are NOT in the file yet, so
-a console run cannot yet show whether the game reached its first present from
-the log alone.
-- **Audio Probe (`switch/probe_audio/src/probe_audio.c`):** Verified in emulator (`20261204-195215-fed0e8`, EMULATOR-ONLY) that Ryujinx 1.3.31 falls back `SDL2 -> SoundIo -> OpenAl -> Dummy` due to missing ALSA/PulseAudio device in `sims2-switch-emulator` (see `docs/adr/0010-switch-emulator-audio.md`).
+**Rolling, two segments of 5 MiB (E17).** `sims2-log.txt` grows to `SIMS2_FILE_LOG_SEGMENT_BYTES` (5 MiB). When the
+next line would not fit, it becomes `sims2-log.old.txt` (replacing the older segment) and a fresh `sims2-log.txt`
+starts, so the pair always holds the newest 5 to 10 MiB and the oldest lines go away one segment at a time; the log no
+longer stops for everyone. Before this the file stopped at 1 MiB with `LOG TRUNCATED` (about 49 active minutes into the
+long E16/E17 console run), so the exception that ended the run left no trace. A roll that fails (rename or open error)
+falls back to the old behaviour: `LOG TRUNCATED` once and stop. A single line longer than a segment is dropped and
+counted. Every segment after a roll starts with the `SIMS2_SWITCH_BUILD` line (`file_log_set_segment_header`, set by
+`launcher_log_set_segment_header(build_line)` in the M3 start-up) and a `SIMS2_SWITCH_LOG_ROLL n=<rolls>
+dropped_lines=<count>` notice, so a rolled segment still names the build that wrote it: an Atmosphere crash report has no
+build id (its Module Id is all zero) and must be symbolized against the link map of that exact build. At launch the
+previous run's pair is kept as `sims2-log.prev.txt` + `sims2-log.prev.old.txt` (a run that never rolled leaves no
+stale `prev.old`), so the SD holds up to about 20 MiB of launcher log. All renames go through
+`rename_replace` (E15): with libnx's plain `rename` an existing target was never replaced, so `sims2-log.prev.txt` kept the
+first rotated log. Readers: `tools/collect_hw_logs.py` (copies the four names, oldest segment first) and
+`tools/run_switch_emulator.py` (`LAUNCHER_LOG_FILES`).
+
+Host-tested in `tools/check_switch_file_log.py` (the newest lines survive a roll, a failed roll falls back to the
+truncation, the lock stays balanced across a roll, real files over three runs). The rolled files on a device are
+**UNVERIFIED** until an emulator run and the console show them.
+
+Not bounded by this module: `userdata/sims2.log` (the game's own log, about 1 MB per hour on the console) and
+`userdata/iotrace.log` (8 to 17 MB per run) are written outside `file_log`.
+
+## Native exception report (E17) — host-tested, device UNVERIFIED
+
+When the game thread takes a CPU exception (a bad pointer, a misaligned access), libnx calls
+`__libnx_exception_handler` (`switch/runtime/switch_exception.c`) and, when it returns, ends the process with
+`svcBreak(0, 0, 0)` from `__libnx_exception_returnentry`. The Atmosphere crash report therefore shows only that
+break (PC `svcBreak`, LR `__libnx_exception_returnentry+0x14`, X0 to X28 zero; the frame-pointer chain is the faulting
+thread's), and the facts of the fault exist only in the dump the handler receives. Since E17 the handler:
+
+- runs on a 16 KiB `__nx_exception_stack` (libnx's default is 0x400 bytes, less than the 1 KiB buffer of the marker
+  line), checked by `tools/check_switch_m3_milestones.py`;
+- logs `SIMS2_SWITCH_EXCEPTION desc=0x.. esr=0x.. pc=0x.. far=0x.. guest=0x........|none lr=0x.. sp=0x.. fp=0x.. base=0x..`
+  (`switch_milestone_exception`, outside the one-shot STOP latch, so an earlier STOP cannot hide it; the text is built by
+  `switch_exception_detail`, `switch/runtime/switch_exception_detail.c`, host-tested in
+  `android/tools/switch_milestone_check.c`). `guest` is `far` minus `g_void_guest_base` when it lies inside the 4 GiB guest
+  window (a guest memory access that faulted), else `none`; `pc - base` is an address of the link map;
+- then logs the usual `SIMS2_SWITCH_STOP exception` line.
+
+`python3 tools/switch_crash_report.py <report.log> --map <sims2_m3.map> [--log <log segment> ...]` turns an Atmosphere
+crash report (`atmosphere/crash_reports/*.log`) into `outputs/switch_crash_report/<report name>.md`: the break site, the
+crashed thread's frames and the other threads, named from the link map, plus the decoded `SIMS2_SWITCH_EXCEPTION` line
+of the logs (`tools/switch_exception_decode.py`: the exception class, read or write, the kind of fault and the guest
+address; `python3 tools/check_switch_crash_report.py` is its host check). The report has no build id (its Module Id is
+all zero), so the map must be the one of the build that ran: the tool prints the map's hash and the BUILD line of the
+log, and warns when a User Break is not in `svcBreak`. Delivery of the exception to the handler under Ryujinx and on the
+console is **UNVERIFIED**; E17 itself is the only console case, and it reached the handler (LR in the return entry) but
+left no log line.
 
 ## Docker config versionada
 
