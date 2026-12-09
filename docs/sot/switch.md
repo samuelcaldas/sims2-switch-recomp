@@ -290,6 +290,9 @@ while the pointer stays within 0.02 of the view and the pan goes on (gap under 1
 `check_switch_touch_recognizer.py`, `check_switch_host_layer.py` (the `handheld_pad` probe drives the whole path with the fake
 runtime port). The speeds (`PAD_CAMERA_TILT_RATE`, `PAD_DPAD_PAN_RATE`) are INFERRED and need tuning on the console.
 
+Console: build `35f01cc` (NRO sha256 `419e77fd...`, merged into `main` as `89ea70f`) was copied to the SD on 2026-12-09 at the
+owner's request, with a byte-identical readback; the owner's verdict on the controls is pending (UNVERIFIED).
+
 ## IPC buffer guard
 
 Console runs end with the Atmosphère fatal `ams.mitm`, `std::abort() called (0xffe)`. Working cause (INFERRED,
