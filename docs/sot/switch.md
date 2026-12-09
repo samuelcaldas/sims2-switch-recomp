@@ -401,7 +401,10 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   flag `183`; target held open `5`), `registry.txt` was replaced at least 8 times (the log stops at 8) with no failure
   and ended at 4143 B, byte-identical to the stale `.tmp` (the game writes the same 27 keys at every boot), with no
   `.tmp` or `.replace-old` left. The log rotation cannot be seen in the emulator (the runner clears the logs before a
-  run). Console: UNVERIFIED.
+  run). The console build is NRO `e5d5a041…` (built at `ff9388e`, which also restores the game's last error after the
+  self-test; staged in `tmp/switch-nro-staging/20261208-ff9388e-e5d5a041/`): emulator run `20261208-205921-2dad16` with
+  that exact file says PASS again (3 of 3 cases, 5 replacements, no failure, nothing left behind; EMULATOR-ONLY).
+  Console: UNVERIFIED.
 - M2 spike, not playable: the Switch NRO prints markers only; no gameplay, performance or
   compatibility claims. The window self-test reaches `SIMS2_SWITCH_WINDOW_OK` in the emulator
   (EMULATOR-ONLY; see the ADR 0002 emulator rows) and the hardware gate is PENDING OWNER (ADR 0003);
