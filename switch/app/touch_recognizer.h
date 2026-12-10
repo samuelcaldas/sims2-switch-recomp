@@ -62,6 +62,16 @@ void touch_recognizer_controller_options(struct touch_recognizer *recognizer);
  * finger down. touch_controller.c. */
 void touch_recognizer_controller_floor(struct touch_recognizer *recognizer, int direction);
 
+/* Y: cycle the game speed Normal, Fast, Ultra, Normal... by tapping the key of the next speed (1, 2 or 3). The recogniser keeps
+ * the count of the speed it set last (the game cannot be asked), starting at Normal; the count advances only when a key is sent
+ * and goes back to Normal when the tick sees Town or Create-a-Sim. Only when the context is exactly Live; nothing anywhere
+ * else, while blocked or with a finger down. touch_controller.c. */
+void touch_recognizer_controller_speed(struct touch_recognizer *recognizer);
+
+/* R3: tap Enter, which centres the camera on the active Sim. Only when the context is exactly Live (Enter confirms a dialog
+ * and is typed into a text field, so nothing anywhere else), and not while blocked or with a finger down. touch_controller.c. */
+void touch_recognizer_controller_center(struct touch_recognizer *recognizer);
+
 /* Held D-pad: pan the camera by (dx, dy) as one TOUCH_EVENT_CAMERA. (x, y) is the pointer, normalised: over a list (finger drag
  * scrolls it, or the catalog) the pan is dropped, because there the D-pad scrolls. Ignored while blocked or a finger is down.
  * Asks the world what is under the pointer only when the answer is stale (TOUCH_PAN_GATE_*). */

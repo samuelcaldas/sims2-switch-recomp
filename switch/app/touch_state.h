@@ -100,6 +100,7 @@ struct touch_recognizer {
     uint32_t velocity_count;
     int64_t pointer, second;
     uint32_t origin_kind, context, origin_context, option_return_context;
+    int controller_speed; /* 0 Normal, 1 Fast, 2 Ultra: the speed Y set last (the game cannot be asked); touch_controller.c */
     int tool;
     uint64_t token, origin_token, chord_time, origin_size, origin_epoch, scroll_owner;
     uint32_t origin_width, origin_height;

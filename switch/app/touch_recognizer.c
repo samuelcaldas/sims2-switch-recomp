@@ -30,6 +30,7 @@ static void sync_context(struct touch_recognizer *recognizer, uint32_t value)
     if ((value & TOUCH_CONTEXT_OPTIONS) != 0 && (old & TOUCH_CONTEXT_OPTIONS) == 0
         && (old & TOUCH_CONTEXT_WORLD_MODES) != 0)
         recognizer->option_return_context = old & TOUCH_CONTEXT_WORLD_MODES;
+    touch_controller_sync(recognizer, value);
     if (flag->camera_contact
         && (value & (TOUCH_CONTEXT_BLOCKERS | text | TOUCH_CONTEXT_CAS)) != 0)
         touch_release_all(recognizer);

@@ -1,5 +1,6 @@
 /* Internal contract between the touch_recognizer modules. Not for callers outside switch/app.
- * Modules: touch_back.c (back, controller helpers), touch_clear.c (clear, release), touch_recognizer.c (public API, frame ingestion, sync, back), touch_timers.c (emit
+ * Modules: touch_back.c (back, controller helpers), touch_controller.c (controller buttons by context: Options, floors, speed,
+ * centre), touch_clear.c (clear, release), touch_recognizer.c (public API, frame ingestion, sync, back), touch_timers.c (emit
  * helpers, keys, timers, clear), touch_click.c (clicks, long press, capture), touch_single.c
  * (primary finger), touch_chord.c (chord, tap, floor swipe), touch_pair.c (second finger, pinch), touch_scroll.c (scroll,
  * widget swipe, velocity, fling). */
@@ -31,6 +32,9 @@ void touch_run_timers(struct touch_recognizer *recognizer, uint64_t until_ms);
 void touch_clear(struct touch_recognizer *recognizer, bool send, bool escape);
 void touch_release_all(struct touch_recognizer *recognizer);
 void touch_cancel_all_timers(struct touch_recognizer *recognizer);
+
+/* touch_controller.c */
+void touch_controller_sync(struct touch_recognizer *recognizer, uint32_t context);
 
 /* touch_recognizer.c */
 float touch_threshold(const struct touch_recognizer *recognizer);
