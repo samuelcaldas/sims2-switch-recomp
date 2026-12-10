@@ -2,8 +2,9 @@
 
 Status: **approved** by the owner on 2026-12-10. The owner asked "qual a melhor funcionalidade para o Y?"; the builder
 recommended the game speed for Y and, as a second pick, centring the camera on the active Sim for R3; the owner answered "y
-deve controlar speed e r3 deve centralizar a camera". Status of the implementation: **pending** until the plan below is done;
-console and emulator behaviour will stay **UNVERIFIED** (the emulator never presses a button). Plan:
+deve controlar speed e r3 deve centralizar a camera". Status of the implementation: **implemented and host-tested** on
+2026-12-10 (the three host checks pass); console and emulator behaviour stay **UNVERIFIED** (the emulator never presses a
+button), and the keys are INFERRED. Plan:
 [2026-12-10-switch-controller-speed-center.md](../plans/2026-12-10-switch-controller-speed-center.md). Fills the two buttons the
 approved [buttons design](2026-12-09-switch-controller-buttons-design.md) left free (Y and R3).
 

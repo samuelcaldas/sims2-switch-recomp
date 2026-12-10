@@ -1,7 +1,8 @@
 # Switch controller speed and camera centring (Y speed, R3 centre) — implementation plan
 
 > For agentic workers: execute task by task, test first (RED recorded, then GREEN), one commit per task.
-> Status 2026-12-10: written with the spec; console behaviour is the owner's verdict and stays UNVERIFIED.
+> Status 2026-12-10: tasks 1 to 5 are done and host-tested (each guard was broken on purpose and a failing test caught all 31
+> mutants); task 6 (queue jobs, staged NRO) follows. Console behaviour is the owner's verdict and stays UNVERIFIED.
 
 **Goal:** Y cycles the game speed (keys 1, 2, 3) and R3 centres the camera on the active Sim (key Enter), both only in Live.
 **Spec:** [2026-12-10-switch-controller-speed-center-design.md](../specs/2026-12-10-switch-controller-speed-center-design.md).

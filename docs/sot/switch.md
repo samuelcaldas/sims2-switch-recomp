@@ -277,10 +277,10 @@ deviation from `GamepadLayer.java` (rows P15 to P19 and P38 to P41 of [switch-ja
 
 | Input | Does |
 |---|---|
-| Right stick X / Y | orbit: X turns the camera (yaw, like R), Y tilts it (pitch, no R3 chord) |
+| Right stick X / Y | orbit: X turns the camera (yaw), Y tilts it (pitch); clicking the stick (R3) centres the camera on the active Sim, see the speed and centring section below |
 | D-pad held | pans the camera in 8 directions, speed ramps like the pointer; over a list the D-pad keeps scrolling |
 | D-pad press | still one scroll notch (150 ms debounce) |
-| ZL / ZR | zoom (unchanged); R3 has no job now. L / R no longer turn the camera: they change floors (next section) |
+| ZL / ZR | zoom (unchanged). L / R no longer turn the camera: they change floors (next section) |
 
 `pad_mapper` emits `PAD_EVENT_DPAD_PAN` (pointer position and the pan step); `touch_recognizer_controller_pan` drops it when a
 finger is down, when input is blocked or when the pointer is over a list (`TOUCH_KIND_LIST_MASK`: drag-scroll list, native
@@ -305,7 +305,7 @@ from `GamepadLayer.java` (rows P18, P24 to P27 and P42 to P44 of [switch-java-po
 | Plus | opens the game's Options (key F5) from Town, Live, Buy or Build; with Options open it closes them like B (F1, F2, F3 or Escape by the mode it was opened from) |
 | Minus | pause (key P); not sent while a text field has focus |
 | L / R | one floor down / up (PageDown / PageUp, the keys of the three-finger swipe), only in Live, Buy or Build |
-| Y, R3 | no job |
+| Y, R3 | game speed and camera centring, added on 2026-12-10 (next section) |
 
 Each press is one event (no repeat while held). `pad_mapper` emits `PAD_EVENT_OPTIONS` and `PAD_EVENT_FLOOR`;
 `touch_recognizer_controller_options` and `touch_recognizer_controller_floor` (`switch/app/touch_controller.c`) tap the key
@@ -320,6 +320,34 @@ that reports EA's Legacy Collection control guide listing F5 for the Options pan
 out); no emulator or console run has pressed it. Not done: rotating the object being placed with L/R (the Java does it with
 L1/R1); it needs the object tool, which is not ported (rows S27, X1, X7), so for now a catalog item probably cannot be
 dropped with the pad at all (read from `tap_qualifies`, not tested).
+
+### Controller buttons: Y game speed, R3 centres the camera (owner decision 2026-12-10) — host-tested, device UNVERIFIED
+
+Same buttons in Handheld and Docked, Joy-Con or Pro Controller (spec:
+[2026-12-10-switch-controller-speed-center-design.md](../superpowers/specs/2026-12-10-switch-controller-speed-center-design.md),
+plan: [2026-12-10-switch-controller-speed-center.md](../superpowers/plans/2026-12-10-switch-controller-speed-center.md)). A
+deliberate deviation from `GamepadLayer.java`, where Y paused and R3 was a tilt modifier (rows P17, P24, P45 and P46 of
+[switch-java-port-map.md](switch-java-port-map.md)).
+
+| Input | Does |
+|---|---|
+| Y | cycles the game speed Normal, Fast, Ultra, Normal (keys 1, 2, 3), only in Live |
+| R3 (right stick click) | centres the camera on the active Sim (key Enter), only in Live |
+
+Each press is one event (no repeat while held). `pad_mapper` emits `PAD_EVENT_SPEED` and `PAD_EVENT_CENTER`; the bridge hands
+them to `touch_recognizer_controller_speed` and `touch_recognizer_controller_center` (`switch/app/touch_controller.c`), which
+tap the key only when the game context is exactly Live and never while input is blocked or a finger is down, so a dialog, a
+text field, Options, Create-a-Sim, a chooser or a loading screen never receives a stray 1, 2, 3 or Enter. The game cannot be
+asked for its speed (the Java port read it only when a finger touched the time widget, row L10, whose overlay is not ported),
+so the recogniser keeps the speed Y set last: the count starts at Normal, advances only when a key was really sent and goes
+back to Normal when the tick sees Town or Create-a-Sim. Clicking the game's own speed buttons is not seen, so a press may
+then repeat or skip a speed. Checks: `check_switch_pad_mapper.py`, `check_switch_touch_recognizer.py`,
+`check_switch_host_layer.py` (the `handheld_pad` probe drives the whole path).
+
+UNVERIFIED and INFERRED: the keys 1, 2, 3 and Enter come from a web search that summarises EA's Legacy Collection control
+guide (the page was not opened, and the summary warned that EA's pages sometimes mix in The Sims 1 content); no emulator or
+console run has pressed them, and the emulator never presses a button. Also INFERRED: that a lot starts at Normal speed and
+that a speed key resumes a paused game. The console run has to answer those three; the verdict is the owner's.
 
 ## IPC buffer guard
 
