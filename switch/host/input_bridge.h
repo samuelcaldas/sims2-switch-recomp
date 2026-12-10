@@ -5,8 +5,9 @@
  * runtime_input_port with the same guards as android_main.c: keys outside 1..255 and mouse buttons
  * outside 0..7 are filtered, a pointer-intent call precedes pointer motion, clicks and wheel,
  * scroll/fling/catalog events with an epoch above UINT32_MAX or a non-finite point return false
- * without calling the runtime. UI events (cheats, text, notices, target chooser, settings, help)
- * go to optional bridge_ui callbacks; a NULL callback drops that event.
+ * without calling the runtime. UI events (cheats, text, notices, target chooser)
+ * go to optional bridge_ui callbacks; a NULL callback drops that event. Controller events (click, key, scroll,
+ * D-pad pan, Options, floors, back) go through the attached recogniser and are dropped when none is attached.
  *
  * Desktop input (input_bridge_desktop.c): the sink for desktop_input, the USB mouse and keyboard.
  * It repeats what GameActivity.nativeMouseMove(relative), nativeMouseButton, nativeMouseWheel and
@@ -34,8 +35,6 @@ struct bridge_ui {
     void (*text_requested)(void *user, float x, float y);
     void (*notice)(void *user, enum touch_notice notice);
     void (*target_chooser)(void *user, uint32_t count);
-    void (*settings_requested)(void *user);
-    void (*help_notice)(void *user);
 };
 
 struct input_bridge {

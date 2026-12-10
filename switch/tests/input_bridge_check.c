@@ -50,14 +50,12 @@ static bool catalog(void *u, int x, int y, unsigned c, uint64_t s, unsigned e)
 { (void)x; (void)y; (void)c; (void)s; (void)e; ++rec(u)->catalogs; return rec(u)->accept; }
 static bool clear_catalog(void *u) { ++rec(u)->clears; return rec(u)->accept; }
 
-struct ui_log { int cheats, hint, text, notice, chooser, settings, help; uint32_t count; enum touch_notice last; };
+struct ui_log { int cheats, hint, text, notice, chooser; uint32_t count; enum touch_notice last; };
 static void ui_cheats(void *u) { ++((struct ui_log *)u)->cheats; }
 static void ui_hint(void *u) { ++((struct ui_log *)u)->hint; }
 static void ui_text(void *u, float x, float y) { (void)x; (void)y; ++((struct ui_log *)u)->text; }
 static void ui_notice(void *u, enum touch_notice n) { ((struct ui_log *)u)->last = n; ++((struct ui_log *)u)->notice; }
 static void ui_chooser(void *u, uint32_t c) { ((struct ui_log *)u)->count = c; ++((struct ui_log *)u)->chooser; }
-static void ui_settings(void *u) { ++((struct ui_log *)u)->settings; }
-static void ui_help(void *u) { ++((struct ui_log *)u)->help; }
 
 struct rig {
     struct recorder recorder;
@@ -70,7 +68,7 @@ static void rig_init(struct rig *rig)
     struct runtime_input_port port = {&rig->recorder, screen_size, cursor, intent, move, warp, button, wheel,
                                       key, contact, camera, pan, pan_cas, scroll, fling, stop_fling, catalog,
                                       clear_catalog};
-    struct bridge_ui ui = {&rig->ui, ui_cheats, ui_hint, ui_text, ui_notice, ui_chooser, ui_settings, ui_help};
+    struct bridge_ui ui = {&rig->ui, ui_cheats, ui_hint, ui_text, ui_notice, ui_chooser};
     memset(rig, 0, sizeof *rig);
     rig->recorder.width = 1280; rig->recorder.height = 720; rig->recorder.accept = true;
     port.user = &rig->recorder;
@@ -204,17 +202,19 @@ static void check_pad_events(void)
     event.kind = PAD_EVENT_CAMERA; event.dx = 1.0f;
     sink.emit(sink.user, &event);
     CHECK_EQ(rig.recorder.cameras, 1);
-    event.kind = PAD_EVENT_SETTINGS_REQUESTED;
-    sink.emit(sink.user, &event);
-    event.kind = PAD_EVENT_HELP_NOTICE;
-    sink.emit(sink.user, &event);
-    CHECK_EQ(rig.ui.settings + rig.ui.help, 2);
     event.kind = PAD_EVENT_CLICK; /* no recogniser attached: dropped without crashing */
     sink.emit(sink.user, &event);
     event.kind = PAD_EVENT_BACK;
     sink.emit(sink.user, &event);
     event.kind = PAD_EVENT_DPAD_PAN; event.dx = 0.01f; event.dy = 0.02f; /* likewise: it needs the recogniser */
     sink.emit(sink.user, &event);
+    event.kind = PAD_EVENT_OPTIONS; /* Plus and the shoulders also need it: dropped without a crash, no UI callback */
+    sink.emit(sink.user, &event);
+    event.kind = PAD_EVENT_FLOOR; event.amount = 1;
+    sink.emit(sink.user, &event);
+    event.amount = -1;
+    sink.emit(sink.user, &event);
+    CHECK_EQ(rig.ui.cheats + rig.ui.hint + rig.ui.text + rig.ui.notice + rig.ui.chooser, 0);
     CHECK_EQ(rig.recorder.cameras, 1);
 }
 

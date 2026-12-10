@@ -64,7 +64,7 @@ static void handle_dpad(struct pad_mapper *mapper, uint32_t pressed, uint64_t no
         emit_scroll(mapper, now_ms, -1);
 }
 
-static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t now_ms)
+static void handle_clicks(struct pad_mapper *mapper, uint32_t pressed)
 {
     if ((pressed & INPUT_BUTTON_A) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y});
@@ -72,12 +72,25 @@ static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y, .right = true});
     if ((pressed & INPUT_BUTTON_B) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_BACK});
-    if ((pressed & INPUT_BUTTON_Y) != 0)
+}
+
+/* Minus pauses, Plus opens the game's Options, L/R change the floor, one per press. Y does nothing (owner 2026-12-09). */
+static void handle_menu_buttons(struct pad_mapper *mapper, uint32_t pressed)
+{
+    if ((pressed & INPUT_BUTTON_MINUS) != 0)
         emit(mapper, (struct pad_event){.kind = PAD_EVENT_KEY, .vk = PAD_VK_PAUSE_KEY});
     if ((pressed & INPUT_BUTTON_PLUS) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_SETTINGS_REQUESTED});
-    if ((pressed & INPUT_BUTTON_MINUS) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_HELP_NOTICE});
+        emit(mapper, (struct pad_event){.kind = PAD_EVENT_OPTIONS});
+    if ((pressed & INPUT_BUTTON_L) != 0)
+        emit(mapper, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = -1});
+    if ((pressed & INPUT_BUTTON_R) != 0)
+        emit(mapper, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = 1});
+}
+
+static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t now_ms)
+{
+    handle_clicks(mapper, pressed);
+    handle_menu_buttons(mapper, pressed);
     handle_dpad(mapper, pressed, now_ms);
 }
 
@@ -103,13 +116,13 @@ static void move_pointer(struct pad_mapper *mapper, float ax, float ay, bool slo
         mapper->hold_ms += (uint64_t)(dt * 1000.0f + 0.5f);
 }
 
-/* Right stick: X yaws like R, Y tilts (up is negative, as the old R3 chord was). L/R and ZL/ZR as before. */
+/* Right stick: X yaws, Y tilts (up is negative, as the old R3 chord was). ZL/ZR zoom. L/R no longer turn (floors). */
 static void move_camera(struct pad_mapper *mapper, const struct input_frame *frame, float dt)
 {
     float rx = pad_normalize_axis(frame->right_stick.x, mapper->deadzone);
     float ry = pad_normalize_axis(-frame->right_stick.y, mapper->deadzone);
     uint32_t held = frame->button_mask;
-    float turn = (((held & INPUT_BUTTON_R) != 0) - ((held & INPUT_BUTTON_L) != 0) + rx) * PAD_CAMERA_TURN_RATE * dt;
+    float turn = rx * PAD_CAMERA_TURN_RATE * dt;
     float zoom = (((held & INPUT_BUTTON_ZR) != 0) - ((held & INPUT_BUTTON_ZL) != 0)) * PAD_CAMERA_ZOOM_RATE * dt;
     float pitch = ry * PAD_CAMERA_TILT_RATE * dt;
     if (turn == 0 && zoom == 0 && pitch == 0)
@@ -143,7 +156,7 @@ static void pan_with_dpad(struct pad_mapper *mapper, uint32_t held, float dt)
 static bool anything_moving(const struct input_frame *frame, float ax, float ay)
 {
     uint32_t held = frame->button_mask;
-    uint32_t moving_buttons = INPUT_BUTTON_L | INPUT_BUTTON_R | INPUT_BUTTON_ZL | INPUT_BUTTON_ZR;
+    uint32_t moving_buttons = INPUT_BUTTON_ZL | INPUT_BUTTON_ZR;
     return ax != 0 || ay != 0 || frame->right_stick.x != 0 || frame->right_stick.y != 0
         || (held & moving_buttons) != 0;
 }

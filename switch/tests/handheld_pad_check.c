@@ -70,14 +70,20 @@ static struct runtime_input_port fake_port(struct recorder *recorder)
                                        port_clear_catalog};
 }
 
-/* Everything under the pointer is original UI, the game is on a menu screen. */
-static uint32_t world_context(void *user) { (void)user; return TOUCH_CONTEXT_TOWN; }
+/* What the fake game says: the pointer is over `hit_kind`, the screen is `context` (a menu screen unless a test says
+ * otherwise). */
+struct fake_game {
+    uint32_t hit_kind;
+    uint32_t context;
+};
+
+static uint32_t world_context(void *user) { return ((struct fake_game *)user)->context; }
 static uint64_t world_tool(void *user) { (void)user; return 0; }
 static uint64_t world_size(void *user) { (void)user; return (uint64_t)720 << 32 | 1280u; }
 static uint64_t world_epoch(void *user) { (void)user; return 1; }
 static uint64_t world_owner(void *user) { (void)user; return 0; }
 static bool world_rewards(void *user) { (void)user; return false; }
-static uint32_t world_hit(void *user, float x, float y) { (void)x; (void)y; return *(uint32_t *)user; }
+static uint32_t world_hit(void *user, float x, float y) { (void)x; (void)y; return ((struct fake_game *)user)->hit_kind; }
 static bool world_pick(void *user, float x, float y, float diameter, struct touch_pick *out)
 { (void)user; (void)diameter; *out = (struct touch_pick){TOUCH_KIND_UI, x, y}; return true; }
 static int world_targets(void *user, float x, float y, int radius, struct touch_world_target *out, int max)
@@ -85,9 +91,9 @@ static int world_targets(void *user, float x, float y, int radius, struct touch_
 static bool world_confirm(void *user, int x, int y, int64_t key)
 { (void)user; (void)x; (void)y; (void)key; return false; }
 
-static struct touch_world fake_world(uint32_t *hit_kind)
+static struct touch_world fake_world(struct fake_game *game)
 {
-    return (struct touch_world){hit_kind, world_context, world_tool, world_size, world_epoch, world_owner,
+    return (struct touch_world){game, world_context, world_tool, world_size, world_epoch, world_owner,
                                 world_rewards, world_hit, world_pick, world_targets, world_confirm};
 }
 
@@ -95,7 +101,7 @@ struct rig {
     struct recorder recorder;
     struct input_session session;
     uint64_t now_ms;
-    uint32_t hit_kind; /* what the fake game says is under the pointer */
+    struct fake_game game;
 };
 
 static void rig_init(struct rig *rig)
@@ -104,8 +110,8 @@ static void rig_init(struct rig *rig)
     struct touch_world world;
     struct preferences preferences;
     memset(rig, 0, sizeof *rig);
-    rig->hit_kind = TOUCH_KIND_UI;
-    world = fake_world(&rig->hit_kind);
+    rig->game = (struct fake_game){TOUCH_KIND_UI, TOUCH_CONTEXT_TOWN};
+    world = fake_world(&rig->game);
     port = fake_port(&rig->recorder);
     preferences_defaults(&preferences);
     input_session_init(&rig->session, &port, NULL, &world, &preferences, 1280, 720);
@@ -212,7 +218,7 @@ static void the_dpad_pans_the_camera_over_the_world(void)
     struct rig rig;
     for (enum input_mode mode = INPUT_MODE_HANDHELD; mode <= INPUT_MODE_DOCKED; ++mode) {
         rig_init(&rig);
-        rig.hit_kind = TOUCH_KIND_WORLD;
+        rig.game.hit_kind = TOUCH_KIND_WORLD;
         idle_for(&rig, mode, 40);
         for (int frames = 0; frames < 20; ++frames)
             tick(&rig, mode, INPUT_BUTTON_DPAD_RIGHT, 0.0f, 0.0f);
@@ -230,7 +236,7 @@ static void the_dpad_keeps_scrolling_lists_and_does_not_pan_them(void)
 {
     struct rig rig;
     rig_init(&rig);
-    rig.hit_kind = TOUCH_KIND_UI | TOUCH_KIND_NATIVE_SCROLL;
+    rig.game.hit_kind = TOUCH_KIND_UI | TOUCH_KIND_NATIVE_SCROLL;
     idle_for(&rig, INPUT_MODE_DOCKED, 40);
     for (int frames = 0; frames < 20; ++frames)
         tick(&rig, INPUT_MODE_DOCKED, INPUT_BUTTON_DPAD_DOWN, 0.0f, 0.0f);
@@ -242,7 +248,7 @@ static void the_dpad_pans_over_plain_ui_as_the_right_stick_did(void)
 {
     struct rig rig;
     rig_init(&rig);
-    rig.hit_kind = TOUCH_KIND_UI;
+    rig.game.hit_kind = TOUCH_KIND_UI;
     idle_for(&rig, INPUT_MODE_DOCKED, 40);
     for (int frames = 0; frames < 20; ++frames)
         tick(&rig, INPUT_MODE_DOCKED, INPUT_BUTTON_DPAD_UP, 0.0f, 0.0f);
@@ -253,7 +259,7 @@ static void the_right_stick_orbits_and_no_longer_pans(void)
 {
     struct rig rig;
     rig_init(&rig);
-    rig.hit_kind = TOUCH_KIND_WORLD;
+    rig.game.hit_kind = TOUCH_KIND_WORLD;
     idle_for(&rig, INPUT_MODE_DOCKED, 40);
     for (int frames = 0; frames < 20; ++frames)
         tick_sticks(&rig, INPUT_MODE_DOCKED, 0, (struct stick_vector){0.0f, 0.0f}, (struct stick_vector){1.0f, 1.0f});
@@ -271,6 +277,89 @@ static void the_right_stick_orbits_and_no_longer_pans(void)
     }
 }
 
+/* Plus, Minus and the shoulders end to end (spec 2026-12-09 buttons): what reaches the runtime port as a key. */
+static void hold(struct rig *rig, uint32_t buttons, int frames)
+{
+    for (int count = 0; count < frames; ++count)
+        tick(rig, INPUT_MODE_HANDHELD, buttons, 0.0f, 0.0f);
+}
+
+static void plus_opens_the_options_with_f5_and_closes_them_with_the_mode_key(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_PLUS, 20); /* held for 160 ms: one press */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x74, 1), 1);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x74, 0), 1);
+    rig.game.context = TOUCH_CONTEXT_OPTIONS; /* the game opened the panel over Live */
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_PLUS, 4);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x70, 1), 1); /* back to Live with F1, never F5 again */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x74, 1), 1);
+}
+
+static void plus_does_nothing_while_a_dialog_or_a_text_field_is_up(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_MODAL;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_PLUS, 4);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    rig.game.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_TEXT_FOCUS;
+    hold(&rig, INPUT_BUTTON_PLUS, 4);
+    CHECK_EQ(count_any(&rig, ENTRY_KEY), 0);
+}
+
+static void minus_pauses_and_y_does_nothing(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_Y, 4);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    CHECK_EQ(count_any(&rig, ENTRY_KEY), 0); /* Y is free */
+    hold(&rig, INPUT_BUTTON_MINUS, 20);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x50, 1), 1); /* the P key, once */
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x50, 0), 1);
+    rig.game.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_TEXT_FOCUS; /* a Sim is being named: no "p" is typed */
+    hold(&rig, INPUT_BUTTON_MINUS, 4);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x50, 1), 1);
+}
+
+static void the_shoulders_change_floors_in_a_lot_and_do_not_turn_the_camera(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.hit_kind = TOUCH_KIND_WORLD;
+    rig.game.context = TOUCH_CONTEXT_BUY;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_R, 20); /* held: one floor up (PageUp) */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x21, 1), 1);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    hold(&rig, INPUT_BUTTON_L, 20); /* one floor down (PageDown) */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x22, 1), 1);
+    CHECK_EQ(count_any(&rig, ENTRY_ORBIT), 0); /* no yaw from the buttons */
+    CHECK_EQ(count_any(&rig, ENTRY_WARP), 0); /* and no pointer warp from them either */
+}
+
+static void the_shoulders_do_nothing_in_town(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.hit_kind = TOUCH_KIND_WORLD;
+    rig.game.context = TOUCH_CONTEXT_TOWN;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_R | INPUT_BUTTON_L, 20);
+    CHECK_EQ(count_any(&rig, ENTRY_KEY), 0);
+    CHECK_EQ(count_any(&rig, ENTRY_ORBIT), 0);
+}
+
 int main(void)
 {
     the_left_stick_moves_the_pointer_in_handheld_mode();
@@ -282,5 +371,10 @@ int main(void)
     the_dpad_keeps_scrolling_lists_and_does_not_pan_them();
     the_dpad_pans_over_plain_ui_as_the_right_stick_did();
     the_right_stick_orbits_and_no_longer_pans();
+    plus_opens_the_options_with_f5_and_closes_them_with_the_mode_key();
+    plus_does_nothing_while_a_dialog_or_a_text_field_is_up();
+    minus_pauses_and_y_does_nothing();
+    the_shoulders_change_floors_in_a_lot_and_do_not_turn_the_camera();
+    the_shoulders_do_nothing_in_town();
     return check_finish("handheld_pad");
 }
