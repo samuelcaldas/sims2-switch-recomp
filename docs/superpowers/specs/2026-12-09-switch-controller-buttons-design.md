@@ -7,7 +7,9 @@ object is not (see Deferred), so L/R change floors and the rotation waits for th
 implementation: **implemented, host-tested** (`pad_mapper`, `touch_recognizer_multi`, `input_bridge`, `handheld_pad`
 probes); **console and emulator behaviour UNVERIFIED**. Plan:
 [2026-12-09-switch-controller-buttons.md](../plans/2026-12-09-switch-controller-buttons.md). Amends the approved
-[camera design](2026-12-09-switch-controller-camera-design.md), whose "L / R unchanged" row no longer holds.
+[camera design](2026-12-09-switch-controller-camera-design.md), whose "L / R unchanged" row no longer holds. Amended on
+2026-12-10 by the [speed and centre design](2026-12-10-switch-controller-speed-center-design.md): Y now cycles the game speed
+and R3 centres the camera, so every "Y is free" and "R3 stays free" below is the 2026-12-09 state.
 
 ## Intent
 Before this change Plus and Minus raised "settings" and "help" events that nothing handled on the Switch (the input session
@@ -79,4 +81,5 @@ Rows P21 to P27 (Y pause, Plus settings, Minus help), P18 (L/R yaw) and X7 (L1/R
 `pad_mapper.h` say so.
 
 ## Out of scope
-A function for Y and R3, help text on screen, the object tool, touch gestures, measuring anything on the console.
+A function for Y and R3 (given on 2026-12-10, see the speed and centre design), help text on screen, the object tool,
+touch gestures, measuring anything on the console.
