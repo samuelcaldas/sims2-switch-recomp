@@ -157,18 +157,28 @@ static bool touch_emit(void *user, const struct touch_event *event)
     return route_world(bridge, event);
 }
 
+/* The buttons that act on the game by its context: Options, floors, speed, camera centring. False for any other event. */
+static bool pad_button(struct touch_recognizer *recognizer, const struct pad_event *event)
+{
+    switch (event->kind) {
+    case PAD_EVENT_OPTIONS: touch_recognizer_controller_options(recognizer); return true;
+    case PAD_EVENT_FLOOR: touch_recognizer_controller_floor(recognizer, event->amount); return true;
+    case PAD_EVENT_SPEED: touch_recognizer_controller_speed(recognizer); return true;
+    case PAD_EVENT_CENTER: touch_recognizer_controller_center(recognizer); return true;
+    default: return false;
+    }
+}
+
 static void pad_controller(struct input_bridge *bridge, const struct pad_event *event)
 {
     struct touch_recognizer *recognizer = bridge->recognizer;
-    if (!recognizer)
+    if (!recognizer || pad_button(recognizer, event))
         return;
     switch (event->kind) {
     case PAD_EVENT_CLICK: touch_recognizer_controller_click(recognizer, event->x, event->y, event->right); break;
     case PAD_EVENT_KEY: touch_recognizer_controller_key(recognizer, event->vk); break;
     case PAD_EVENT_SCROLL: touch_recognizer_controller_scroll(recognizer, event->x, event->y, event->amount); break;
     case PAD_EVENT_DPAD_PAN: touch_recognizer_controller_pan(recognizer, event->x, event->y, event->dx, event->dy); break;
-    case PAD_EVENT_OPTIONS: touch_recognizer_controller_options(recognizer); break;
-    case PAD_EVENT_FLOOR: touch_recognizer_controller_floor(recognizer, event->amount); break;
     case PAD_EVENT_BACK: touch_recognizer_back(recognizer); break;
     default: break;
     }

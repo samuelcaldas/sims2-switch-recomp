@@ -1,6 +1,7 @@
-/* touch_recognizer: controller buttons that become game hotkeys by context (Plus: Options, L/R: floors).
- * Spec: docs/superpowers/specs/2026-12-09-switch-controller-buttons-design.md. GamepadLayer.java has neither (owner decision
- * 2026-12-09). The other controller helpers (key, scroll, pan, click) are in touch_back.c. */
+/* touch_recognizer: controller buttons that become game hotkeys by context (Plus: Options, L/R: floors, Y: speed, R3: centre).
+ * Specs: docs/superpowers/specs/2026-12-09-switch-controller-buttons-design.md and
+ * docs/superpowers/specs/2026-12-10-switch-controller-speed-center-design.md. GamepadLayer.java has none of them (owner decisions
+ * 2026-12-09 and 2026-12-10). The other controller helpers (key, scroll, pan, click) are in touch_back.c. */
 #include "touch_internal.h"
 
 /* Options is open when its flag is set and no dialog or text field sits over it: the same test as TouchLayer.back(). */
@@ -37,4 +38,34 @@ void touch_recognizer_controller_floor(struct touch_recognizer *recognizer, int 
         return;
     if (in_lot_mode(world->context(world->user)))
         touch_key_tap(recognizer, direction > 0 ? TOUCH_VK_PAGE_UP : TOUCH_VK_PAGE_DOWN);
+}
+
+/* Exactly Live and nothing else: the speed keys have no known meaning in Buy and Build, Town has no active Sim, and Enter
+ * confirms a dialog or is typed into a text field, so every other flag keeps both buttons quiet. */
+static bool controller_in_live(const struct touch_recognizer *recognizer)
+{
+    const struct touch_world *world = &recognizer->world;
+    return controller_idle(recognizer) && world->context(world->user) == TOUCH_CONTEXT_LIVE;
+}
+
+void touch_recognizer_controller_speed(struct touch_recognizer *recognizer)
+{
+    if (!controller_in_live(recognizer))
+        return;
+    recognizer->controller_speed = (recognizer->controller_speed + 1) % TOUCH_SPEED_COUNT;
+    touch_key_tap(recognizer, TOUCH_VK_SPEED_NORMAL + (uint32_t)recognizer->controller_speed);
+}
+
+void touch_recognizer_controller_center(struct touch_recognizer *recognizer)
+{
+    if (controller_in_live(recognizer))
+        touch_key_tap(recognizer, TOUCH_VK_ENTER_CENTER);
+}
+
+/* Called on every tick with the game context: the speed belongs to the lot, so leaving it for the neighbourhood or for
+ * Create-a-Sim restarts the cycle at Normal (INFERRED that a lot starts at Normal). Options or a dialog over the lot do not. */
+void touch_controller_sync(struct touch_recognizer *recognizer, uint32_t context)
+{
+    if ((context & (TOUCH_CONTEXT_TOWN | TOUCH_CONTEXT_CAS)) != 0)
+        recognizer->controller_speed = 0;
 }

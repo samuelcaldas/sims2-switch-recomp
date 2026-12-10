@@ -64,33 +64,33 @@ static void handle_dpad(struct pad_mapper *mapper, uint32_t pressed, uint64_t no
         emit_scroll(mapper, now_ms, -1);
 }
 
-static void handle_clicks(struct pad_mapper *mapper, uint32_t pressed)
+/* One event for every press (rising edge) of `button`, none while it is held. */
+static void on_press(struct pad_mapper *mapper, uint32_t pressed, uint32_t button, struct pad_event event)
 {
-    if ((pressed & INPUT_BUTTON_A) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y});
-    if ((pressed & INPUT_BUTTON_X) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y, .right = true});
-    if ((pressed & INPUT_BUTTON_B) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_BACK});
+    if ((pressed & button) != 0)
+        emit(mapper, event);
 }
 
-/* Minus pauses, Plus opens the game's Options, L/R change the floor, one per press. Y does nothing (owner 2026-12-09). */
-static void handle_menu_buttons(struct pad_mapper *mapper, uint32_t pressed)
+/* A and X click at the pointer, B goes back. Owner decisions 2026-12-09 and 2026-12-10 for the rest: Minus pauses, Y asks for the
+ * next game speed, Plus opens the game's Options, L/R change the floor, R3 centres the camera on the active Sim. */
+static void handle_buttons(struct pad_mapper *mapper, uint32_t pressed)
 {
-    if ((pressed & INPUT_BUTTON_MINUS) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_KEY, .vk = PAD_VK_PAUSE_KEY});
-    if ((pressed & INPUT_BUTTON_PLUS) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_OPTIONS});
-    if ((pressed & INPUT_BUTTON_L) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = -1});
-    if ((pressed & INPUT_BUTTON_R) != 0)
-        emit(mapper, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = 1});
+    struct pad_event click = {.kind = PAD_EVENT_CLICK, .x = mapper->x, .y = mapper->y};
+    on_press(mapper, pressed, INPUT_BUTTON_A, click);
+    click.right = true;
+    on_press(mapper, pressed, INPUT_BUTTON_X, click);
+    on_press(mapper, pressed, INPUT_BUTTON_B, (struct pad_event){.kind = PAD_EVENT_BACK});
+    on_press(mapper, pressed, INPUT_BUTTON_MINUS, (struct pad_event){.kind = PAD_EVENT_KEY, .vk = PAD_VK_PAUSE_KEY});
+    on_press(mapper, pressed, INPUT_BUTTON_Y, (struct pad_event){.kind = PAD_EVENT_SPEED});
+    on_press(mapper, pressed, INPUT_BUTTON_PLUS, (struct pad_event){.kind = PAD_EVENT_OPTIONS});
+    on_press(mapper, pressed, INPUT_BUTTON_L, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = -1});
+    on_press(mapper, pressed, INPUT_BUTTON_R, (struct pad_event){.kind = PAD_EVENT_FLOOR, .amount = 1});
+    on_press(mapper, pressed, INPUT_BUTTON_STICK_RIGHT, (struct pad_event){.kind = PAD_EVENT_CENTER});
 }
 
 static void handle_pressed(struct pad_mapper *mapper, uint32_t pressed, uint64_t now_ms)
 {
-    handle_clicks(mapper, pressed);
-    handle_menu_buttons(mapper, pressed);
+    handle_buttons(mapper, pressed);
     handle_dpad(mapper, pressed, now_ms);
 }
 

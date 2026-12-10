@@ -634,6 +634,171 @@ static void check_controller_floor_does_nothing_outside_a_lot(void) /* criterion
     CHECK_EQ(all_key_events(&rig), 0);
 }
 
+/* Y cycles the game speed and R3 centres the camera on the active Sim, in Live only (spec 2026-12-10, criteria 2 and 3). The
+ * keys are numbers on purpose: 0x31, 0x32, 0x33 are the keys 1, 2, 3 (Normal, Fast, Ultra) and 0x0D is Enter. */
+static void press_speed(struct rig *rig) { touch_recognizer_controller_speed(&rig->recognizer); }
+static void press_center(struct rig *rig) { touch_recognizer_controller_center(&rig->recognizer); }
+
+static void check_controller_speed_cycles_the_three_speed_keys_in_live(void) /* criterion 2 */
+{
+    struct rig rig;
+    static const uint32_t cycle[] = {0x32, 0x33, 0x31, 0x32, 0x33, 0x31, 0x32}; /* a fresh start is Normal: Fast comes first */
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    for (size_t index = 0; index < sizeof cycle / sizeof cycle[0]; ++index) {
+        rig_clear_log(&rig);
+        press_speed(&rig);
+        CHECK_EQ(rig_key_events(&rig, cycle[index], true), 1);
+        CHECK_EQ(all_key_events(&rig), 1);
+        rig_step(&rig, 1100 + (uint64_t)index * 200); /* the tap lasts 90 ms like every key tap */
+        CHECK_EQ(rig_key_events(&rig, cycle[index], false), 1);
+    }
+}
+
+static void check_controller_speed_does_nothing_outside_live_and_does_not_advance(void) /* criterion 2 */
+{
+    struct rig rig;
+    for (size_t mode = 0; mode < sizeof WORLD_MODES / sizeof WORLD_MODES[0]; ++mode) {
+        if (WORLD_MODES[mode] == TOUCH_CONTEXT_LIVE)
+            continue;
+        button_rig(&rig, WORLD_MODES[mode]); /* Town, Buy and Build: the speed keys have no known meaning there */
+        press_speed(&rig);
+        CHECK_EQ(all_key_events(&rig), 0);
+    }
+    for (size_t flag = 0; flag < sizeof OTHER_FLAGS / sizeof OTHER_FLAGS[0]; ++flag) {
+        button_rig(&rig, TOUCH_CONTEXT_LIVE | OTHER_FLAGS[flag]);
+        press_speed(&rig);
+        CHECK_EQ(all_key_events(&rig), 0);
+    }
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE);
+    press_speed(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, 0); /* no mode at all (loading screens) */
+    press_speed(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_TOWN); /* one recogniser refused four times, then Live: the refusals did not advance the cycle */
+    press_speed(&rig);
+    rig.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_MODAL;
+    press_speed(&rig);
+    rig.context = TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE;
+    press_speed(&rig);
+    rig.context = TOUCH_CONTEXT_BUY;
+    press_speed(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    rig.context = TOUCH_CONTEXT_LIVE;
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x32, true), 1); /* still the first step: Fast */
+    CHECK_EQ(all_key_events(&rig), 1);
+}
+
+static void check_controller_speed_ignored_while_blocked_or_touched(void) /* criterion 2 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    press_speed(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    touch_recognizer_set_blocked(&rig.recognizer, false);
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x32, true), 1); /* the blocked press did not advance the cycle */
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    rig_set(&rig, 1, 100, 100); /* a finger is down: the touch owns the screen */
+    rig_step(&rig, 1100);
+    rig_clear_log(&rig);
+    press_speed(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    rig_lift(&rig, 1);
+    rig_step(&rig, 1300);
+    rig_clear_log(&rig);
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x32, true), 1); /* nor did the press with a finger down */
+}
+
+static void check_controller_speed_restarts_when_the_player_leaves_the_lot(void) /* criterion 2 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    press_speed(&rig); /* Fast */
+    rig_step(&rig, 1200);
+    press_speed(&rig); /* Ultra */
+    rig_step(&rig, 1400);
+    rig.context = TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE; /* Options and a dialog over the lot do not restart the cycle */
+    rig_step(&rig, 1600);
+    rig.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_MODAL;
+    rig_step(&rig, 1800);
+    rig.context = TOUCH_CONTEXT_LIVE;
+    rig_step(&rig, 2000);
+    rig_clear_log(&rig);
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x31, true), 1); /* Ultra goes on to Normal */
+    rig_step(&rig, 2200);
+    press_speed(&rig); /* Fast */
+    rig_step(&rig, 2400);
+    rig.context = TOUCH_CONTEXT_TOWN; /* the player leaves the lot for the neighbourhood... */
+    rig_step(&rig, 2600);
+    rig.context = TOUCH_CONTEXT_LIVE;
+    rig_step(&rig, 2800);
+    rig_clear_log(&rig);
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x32, true), 1); /* ...and the cycle starts again: Fast, not Ultra */
+    rig_step(&rig, 3000);
+    press_speed(&rig); /* Ultra */
+    rig_step(&rig, 3200);
+    rig.context = TOUCH_CONTEXT_CAS; /* Create-a-Sim leaves the lot as well */
+    rig_step(&rig, 3400);
+    rig.context = TOUCH_CONTEXT_LIVE;
+    rig_step(&rig, 3600);
+    rig_clear_log(&rig);
+    press_speed(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x32, true), 1);
+}
+
+static void check_controller_center_taps_enter_in_live_only(void) /* criterion 3 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    press_center(&rig);
+    CHECK_EQ(rig_key_events(&rig, 0x0D, true), 1);
+    CHECK_EQ(all_key_events(&rig), 1);
+    rig_step(&rig, 1090); /* the tap lasts 90 ms like every key tap */
+    CHECK_EQ(rig_key_events(&rig, 0x0D, false), 1);
+    press_center(&rig); /* no state: every press is a tap */
+    rig_step(&rig, 1300);
+    CHECK_EQ(rig_key_events(&rig, 0x0D, true), 2);
+    for (size_t mode = 0; mode < sizeof WORLD_MODES / sizeof WORLD_MODES[0]; ++mode) {
+        if (WORLD_MODES[mode] == TOUCH_CONTEXT_LIVE)
+            continue;
+        button_rig(&rig, WORLD_MODES[mode]); /* Town has no active Sim, Buy and Build are not where the pad looks for one */
+        press_center(&rig);
+        CHECK_EQ(all_key_events(&rig), 0);
+    }
+    for (size_t flag = 0; flag < sizeof OTHER_FLAGS / sizeof OTHER_FLAGS[0]; ++flag) {
+        button_rig(&rig, TOUCH_CONTEXT_LIVE | OTHER_FLAGS[flag]); /* Enter would confirm a dialog or be typed into a field */
+        press_center(&rig);
+        CHECK_EQ(all_key_events(&rig), 0);
+    }
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE);
+    press_center(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, 0);
+    press_center(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
+static void check_controller_center_ignored_while_blocked_or_touched(void) /* criterion 3 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    press_center(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    rig_set(&rig, 1, 100, 100);
+    rig_step(&rig, 1100);
+    rig_clear_log(&rig);
+    press_center(&rig);
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
 static void check_controller_key_waits_for_a_text_field(void) /* criterion 6 */
 {
     struct rig rig;
@@ -820,6 +985,12 @@ int main(void)
     check_controller_options_and_floor_ignored_while_blocked_or_touched();
     check_controller_floor_taps_the_page_keys_in_a_lot();
     check_controller_floor_does_nothing_outside_a_lot();
+    check_controller_speed_cycles_the_three_speed_keys_in_live();
+    check_controller_speed_does_nothing_outside_live_and_does_not_advance();
+    check_controller_speed_ignored_while_blocked_or_touched();
+    check_controller_speed_restarts_when_the_player_leaves_the_lot();
+    check_controller_center_taps_enter_in_live_only();
+    check_controller_center_ignored_while_blocked_or_touched();
     check_controller_pan_reaches_the_camera();
     check_controller_pan_leaves_lists_to_the_scroll();
     check_controller_pan_ignored_while_blocked_or_touched();

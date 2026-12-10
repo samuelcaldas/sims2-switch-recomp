@@ -77,8 +77,10 @@ tables, as in `switch/platform/svc_port.h`. Revisit only on a new owner decision
   modifier (L3 in the Android mapping), right stick orbits the camera (X turns, Y tilts), the held D-pad pans it (over a
   list the D-pad scrolls instead), ZL/ZR zoom (owner decision 2026-12-09,
   [spec](../superpowers/specs/2026-12-09-switch-controller-camera-design.md)); Plus opens the game's Options (closes them
-  when open), Minus pauses, L/R change the floor, Y is free (owner decision 2026-12-09,
-  [spec](../superpowers/specs/2026-12-09-switch-controller-buttons-design.md)). **No gyro.**
+  when open), Minus pauses, L/R change the floor (owner decision 2026-12-09,
+  [spec](../superpowers/specs/2026-12-09-switch-controller-buttons-design.md)); Y cycles the game speed and R3 centres the
+  camera on the active Sim, both in a lot only (owner decision 2026-12-10,
+  [spec](../superpowers/specs/2026-12-10-switch-controller-speed-center-design.md)). **No gyro.**
 - One saved profile per mode, switched on the applet operation-mode change.
 - Text entry uses the **native Switch keyboard** (`swkbd` library applet). Whether `swkbd` works in
   title takeover and in the pinned headless emulator is UNVERIFIED until a probe NRO shows it; until

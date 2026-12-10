@@ -7,7 +7,9 @@ analogico direito executa hoje?"). Status of the implementation: **implemented, 
 builder's choice (INFERRED, tunable), not measured. Plan:
 [2026-12-09-switch-controller-camera.md](../plans/2026-12-09-switch-controller-camera.md).
 Amended the same day by the [buttons design](2026-12-09-switch-controller-buttons-design.md): L and R no longer turn the
-camera (they change floors), which this document first left unchanged.
+camera (they change floors), which this document first left unchanged. Amended on 2026-12-10 by the
+[speed and centre design](2026-12-10-switch-controller-speed-center-design.md): R3 now centres the camera on the active Sim
+(its own event; it still has no part in the orbit), so "unused" below is the 2026-12-09 state.
 
 ## Intent
 The pad is a pointer controller (left stick moves the pointer, A and X click). The camera had three different gestures
@@ -63,8 +65,8 @@ finger-down recogniser; cache hit, moved pointer, onto and off a list, and gap. 
 versioned) breaking each of eight behaviours one at a time made the host checks fail every time.
 
 ## Out of scope
-Touch gestures (unchanged), key remapping in the INI, gyro, a function for R3, in-game help text (the Java port had none
-for these controls), measuring or tuning the speeds on the console.
+Touch gestures (unchanged), key remapping in the INI, gyro, a function for R3 (given on 2026-12-10, see the speed and centre
+design), in-game help text (the Java port had none for these controls), measuring or tuning the speeds on the console.
 
 ## Deviations from the Java port (`docs/sot/switch-java-port-map.md`)
 Rows P15 to P19 and P29 to P31 describe `GamepadLayer.java`, whose right stick pans and whose D-pad only scrolls. This

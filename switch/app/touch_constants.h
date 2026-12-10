@@ -56,6 +56,11 @@
 #define TOUCH_VK_F3_BUILD 0x72
 #define TOUCH_VK_F5_OPTIONS 0x74         /* opens the game's Options (TouchLayer.java:266); Plus on the controller */
 #define TOUCH_VK_H_HAND 0x48
+/* Y and R3 on the controller (owner decision 2026-12-10, spec 2026-12-10-switch-controller-speed-center-design.md). The keys are
+ * from EA's Legacy Collection control guide as a web-search summary reports it: INFERRED, never pressed on a device. */
+#define TOUCH_VK_SPEED_NORMAL 0x31       /* the key 1 is Normal; 2 is Fast and 3 is Ultra, one past it each */
+#define TOUCH_SPEED_COUNT 3
+#define TOUCH_VK_ENTER_CENTER 0x0D       /* Enter centres the camera on the active Sim */
 
 /* Timings in milliseconds. */
 #define TOUCH_LONG_PRESS_MS 450u         /* TouchLayer.java:694 */
