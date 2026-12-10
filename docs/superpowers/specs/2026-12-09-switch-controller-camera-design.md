@@ -6,6 +6,8 @@ analogico direito executa hoje?"). Status of the implementation: **implemented, 
 `touch_recognizer`, `handheld_pad` probes); **console and emulator behaviour UNVERIFIED**; the speeds below are the
 builder's choice (INFERRED, tunable), not measured. Plan:
 [2026-12-09-switch-controller-camera.md](../plans/2026-12-09-switch-controller-camera.md).
+Amended the same day by the [buttons design](2026-12-09-switch-controller-buttons-design.md): L and R no longer turn the
+camera (they change floors), which this document first left unchanged.
 
 ## Intent
 The pad is a pointer controller (left stick moves the pointer, A and X click). The camera had three different gestures
@@ -20,7 +22,7 @@ D-pad takes over the old right-stick job, panning the camera, without losing lis
 | Right stick Y | camera pan, Y axis; with R3 held: tilt | camera tilt (pitch), same sign the R3 chord had, no chord |
 | R3 | tilt modifier | unused (free for a later function) |
 | D-pad, held | one scroll notch per press, nothing over the world | camera pan while held, 8 directions; the press still sends its scroll notch |
-| L / R | yaw | unchanged |
+| L / R | yaw | no longer yaw: one floor down / up (see the buttons design) |
 | ZL / ZR | zoom | unchanged |
 Camera pan directions keep the meaning the right stick had: Up moves the camera like stick up did, Right like stick
 right did. The squared stick response and the dead zone are unchanged.
@@ -28,7 +30,8 @@ right did. The squared stick response and the dead zone are unchanged.
 ## Acceptance criteria
 1. Right stick X gives `radians = x * PAD_CAMERA_TURN_RATE * dt` (x after the dead zone and the squared response); right
    stick Y gives `pitch = y * PAD_CAMERA_TILT_RATE * dt` with the sign the R3 chord had (stick up = negative pitch). The
-   stick adds no `dx`/`dy`. R3 changes nothing. L/R yaw adds to the stick yaw in the same `PAD_EVENT_CAMERA`.
+   stick adds no `dx`/`dy`. R3 changes nothing. (L/R first added to the stick yaw in the same `PAD_EVENT_CAMERA`; they
+   no longer do, see the buttons design.)
 2. While a D-pad direction is held the mapper emits one `PAD_EVENT_DPAD_PAN` per frame with `dx`, `dy`, and the pointer
    position `x`, `y`. Up = `dy > 0`, Down = `dy < 0`, Left = `dx > 0`, Right = `dx < 0`. Two non-opposite directions give a
    diagonal whose length equals one direction's (components times 1/sqrt 2). Opposite directions cancel (Up+Down,
@@ -52,7 +55,7 @@ right did. The squared stick response and the dead zone are unchanged.
 7. The D-pad pan does not warp the pointer; the right stick still does (as before it was a camera input).
 
 ## Edge cases covered by tests
-Dead zone and squared response on the new axes; stick diagonal (yaw and tilt in one event); stick plus L/R; R3 alone;
+Dead zone and squared response on the new axes; stick diagonal (yaw and tilt in one event); R3 alone;
 opposite directions; three directions held (the opposite pair cancels, the third pans); first frame (no `dt`); time going
 backwards; ramp reset after release and kept when the direction changes; preference 0; pan over a drag-scroll list, a
 native list, the catalog, plain UI (also with the draggable and pan-background bits) and the world; blocked and
