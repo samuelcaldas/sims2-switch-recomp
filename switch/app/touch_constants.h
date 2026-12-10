@@ -54,6 +54,7 @@
 #define TOUCH_VK_F1 0x70
 #define TOUCH_VK_F2_BUY 0x71
 #define TOUCH_VK_F3_BUILD 0x72
+#define TOUCH_VK_F5_OPTIONS 0x74         /* opens the game's Options (TouchLayer.java:266); Plus on the controller */
 #define TOUCH_VK_H_HAND 0x48
 
 /* Timings in milliseconds. */

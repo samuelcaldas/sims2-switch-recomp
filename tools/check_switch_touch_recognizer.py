@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import switch_host_check as host  # noqa: E402
 
 SOURCES = ["touch_recognizer.c", "touch_query.c", "touch_back.c", "touch_clear.c", "touch_click.c",
-           "touch_capture.c", "touch_down.c", "touch_single.c",
+           "touch_capture.c", "touch_controller.c", "touch_down.c", "touch_single.c",
            "touch_up.c", "touch_chord.c", "touch_pair.c", "touch_pointer.c", "touch_scroll.c",
            "touch_timers.c", "input_frame.c"]
 PROBES = (("touch_recognizer", "touch_recognizer_check.c"),

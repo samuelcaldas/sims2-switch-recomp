@@ -1,4 +1,4 @@
-/* touch_recognizer: Back button and controller helpers (TouchLayer.back, controller*). */
+/* touch_recognizer: Back button and controller helpers (TouchLayer.back, controller*). Plus and L/R: touch_controller.c. */
 #include <string.h>
 
 #include "touch_internal.h"
@@ -84,10 +84,14 @@ void touch_recognizer_back(struct touch_recognizer *recognizer)
     touch_key_release_later(recognizer, back_key);
 }
 
+/* TouchLayer.controllerKey, plus one guard the Java lacks: a key sent while a text field has focus is typed into it, so the
+ * pause (P) must wait (spec 2026-12-09 buttons, criterion 6). */
 void touch_recognizer_controller_key(struct touch_recognizer *recognizer, uint32_t vk)
 {
-    if (!recognizer->flag.blocked)
-        touch_key_tap(recognizer, vk);
+    struct touch_world *world = &recognizer->world;
+    if (recognizer->flag.blocked || (world->context(world->user) & TOUCH_CONTEXT_TEXT_FOCUS) != 0)
+        return;
+    touch_key_tap(recognizer, vk);
 }
 
 void touch_recognizer_controller_scroll(struct touch_recognizer *recognizer, float x, float y,

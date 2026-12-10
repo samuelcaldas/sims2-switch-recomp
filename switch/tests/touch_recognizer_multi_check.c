@@ -489,6 +489,166 @@ static void check_controller_key_and_scroll(void) /* rows B20 B21 B22 */
     CHECK_EQ(rig_count(&rig, TOUCH_EVENT_MOUSE_WARP), 1);
 }
 
+/* Plus opens the game's Options with F5 and closes it like Back; L and R change floors; the pause key waits for a text field
+ * (spec 2026-12-09 buttons, criteria 4 to 6). */
+static struct rig *button_rig(struct rig *rig, uint32_t context)
+{
+    rig_init(rig);
+    rig->context = context;
+    rig->default_kind = TOUCH_KIND_WORLD;
+    rig_step(rig, 1000);
+    return rig;
+}
+
+static const uint32_t WORLD_MODES[] = {TOUCH_CONTEXT_TOWN, TOUCH_CONTEXT_LIVE, TOUCH_CONTEXT_BUY, TOUCH_CONTEXT_BUILD};
+static const uint32_t LOT_MODES[] = {TOUCH_CONTEXT_LIVE, TOUCH_CONTEXT_BUY, TOUCH_CONTEXT_BUILD};
+static const uint32_t OTHER_FLAGS[] = {TOUCH_CONTEXT_MODAL, TOUCH_CONTEXT_TEXT_FOCUS, TOUCH_CONTEXT_CAS, TOUCH_CONTEXT_CHOOSER,
+                                       TOUCH_CONTEXT_LOADING, TOUCH_CONTEXT_LOT_INFO};
+
+static int all_key_events(const struct rig *rig)
+{
+    int total = 0;
+    for (int index = 0; index < rig->log_count; ++index)
+        total += rig->log[index].kind == TOUCH_EVENT_KEY;
+    return total;
+}
+
+static void check_controller_options_opens_the_panel_with_f5(void) /* criterion 4 */
+{
+    struct rig rig;
+    for (size_t index = 0; index < sizeof WORLD_MODES / sizeof WORLD_MODES[0]; ++index) {
+        button_rig(&rig, WORLD_MODES[index]);
+        touch_recognizer_controller_options(&rig.recognizer);
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F5_OPTIONS, true), 1);
+        CHECK_EQ(all_key_events(&rig), 1);
+        rig_step(&rig, 1090); /* the tap lasts 90 ms like every key tap */
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F5_OPTIONS, false), 1);
+    }
+}
+
+static void check_controller_options_closes_the_panel_like_back(void) /* criterion 4 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F1, true), 1);
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_BUY);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F2_BUY, true), 1);
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_BUILD);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F3_BUILD, true), 1);
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_TOWN);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_ESCAPE, true), 1);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F5_OPTIONS, true), 0); /* never F5 again while Options is open */
+    rig_init(&rig); /* Options opened over Buy and the context lost the mode: the remembered one returns */
+    rig.context = TOUCH_CONTEXT_BUY;
+    rig_step(&rig, 0);
+    rig.context = TOUCH_CONTEXT_OPTIONS;
+    rig_step(&rig, 10);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F2_BUY, true), 1);
+    CHECK_EQ(rig_key_events(&rig, TOUCH_VK_F5_OPTIONS, true), 0);
+}
+
+static void check_controller_options_does_nothing_elsewhere(void) /* criterion 4 */
+{
+    struct rig rig;
+    for (size_t mode = 0; mode < sizeof WORLD_MODES / sizeof WORLD_MODES[0]; ++mode)
+        for (size_t flag = 0; flag < sizeof OTHER_FLAGS / sizeof OTHER_FLAGS[0]; ++flag) {
+            button_rig(&rig, WORLD_MODES[mode] | OTHER_FLAGS[flag]);
+            touch_recognizer_controller_options(&rig.recognizer);
+            CHECK_EQ(all_key_events(&rig), 0);
+        }
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_MODAL); /* a dialog over Options */
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_TEXT_FOCUS); /* typing inside Options */
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, 0); /* no mode at all (loading screens) */
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
+static void check_controller_options_and_floor_ignored_while_blocked_or_touched(void) /* criteria 4 and 5 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    touch_recognizer_controller_options(&rig.recognizer);
+    touch_recognizer_controller_floor(&rig.recognizer, 1);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    rig_set(&rig, 1, 100, 100); /* a finger is down: the touch owns the screen */
+    rig_step(&rig, 1100);
+    rig_clear_log(&rig);
+    touch_recognizer_controller_options(&rig.recognizer);
+    touch_recognizer_controller_floor(&rig.recognizer, -1);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE); /* closing Options is blocked too, as Back is */
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    touch_recognizer_controller_options(&rig.recognizer);
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
+static void check_controller_floor_taps_the_page_keys_in_a_lot(void) /* criterion 5 */
+{
+    struct rig rig;
+    for (size_t index = 0; index < sizeof LOT_MODES / sizeof LOT_MODES[0]; ++index) {
+        button_rig(&rig, LOT_MODES[index]);
+        touch_recognizer_controller_floor(&rig.recognizer, 1); /* R: one floor up, as the three-finger swipe up */
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_PAGE_UP, true), 1);
+        CHECK_EQ(all_key_events(&rig), 1);
+        rig_step(&rig, 1090);
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_PAGE_UP, false), 1);
+        touch_recognizer_controller_floor(&rig.recognizer, -1); /* L: one floor down */
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_PAGE_DOWN, true), 1);
+        CHECK_EQ(all_key_events(&rig), 3);
+        touch_recognizer_controller_floor(&rig.recognizer, 5); /* any positive amount is up */
+        rig_step(&rig, 1200);
+        CHECK_EQ(rig_key_events(&rig, TOUCH_VK_PAGE_UP, true), 2);
+    }
+}
+
+static void check_controller_floor_does_nothing_outside_a_lot(void) /* criterion 5 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_TOWN); /* the floor swipe is a lot gesture and so is this */
+    touch_recognizer_controller_floor(&rig.recognizer, 1);
+    touch_recognizer_controller_floor(&rig.recognizer, -1);
+    CHECK_EQ(all_key_events(&rig), 0);
+    for (size_t mode = 0; mode < sizeof LOT_MODES / sizeof LOT_MODES[0]; ++mode)
+        for (size_t flag = 0; flag < sizeof OTHER_FLAGS / sizeof OTHER_FLAGS[0]; ++flag) {
+            button_rig(&rig, LOT_MODES[mode] | OTHER_FLAGS[flag]);
+            touch_recognizer_controller_floor(&rig.recognizer, 1);
+            touch_recognizer_controller_floor(&rig.recognizer, -1);
+            CHECK_EQ(all_key_events(&rig), 0);
+        }
+    button_rig(&rig, TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE);
+    touch_recognizer_controller_floor(&rig.recognizer, 1);
+    CHECK_EQ(all_key_events(&rig), 0);
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    touch_recognizer_controller_floor(&rig.recognizer, 0); /* no direction, no key */
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
+static void check_controller_key_waits_for_a_text_field(void) /* criterion 6 */
+{
+    struct rig rig;
+    button_rig(&rig, TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_TEXT_FOCUS); /* a Sim is being named */
+    touch_recognizer_controller_key(&rig.recognizer, 0x50);
+    CHECK_EQ(all_key_events(&rig), 0);
+    rig.context = TOUCH_CONTEXT_LIVE; /* the field lost the focus */
+    touch_recognizer_controller_key(&rig.recognizer, 0x50);
+    CHECK_EQ(rig_key_events(&rig, 0x50, true), 1);
+    button_rig(&rig, TOUCH_CONTEXT_LIVE);
+    touch_recognizer_set_blocked(&rig.recognizer, true);
+    touch_recognizer_controller_key(&rig.recognizer, 0x50);
+    CHECK_EQ(all_key_events(&rig), 0);
+}
+
 /* The D-pad pans the camera except over a list, where it keeps scrolling (spec 2026-12-09, criteria 5 and 6). */
 static struct rig *pan_rig(struct rig *rig, uint32_t kind)
 {
@@ -653,6 +813,13 @@ int main(void)
     check_context_change_releases_a_held_button();
     check_controller_click();
     check_controller_key_and_scroll();
+    check_controller_key_waits_for_a_text_field();
+    check_controller_options_opens_the_panel_with_f5();
+    check_controller_options_closes_the_panel_like_back();
+    check_controller_options_does_nothing_elsewhere();
+    check_controller_options_and_floor_ignored_while_blocked_or_touched();
+    check_controller_floor_taps_the_page_keys_in_a_lot();
+    check_controller_floor_does_nothing_outside_a_lot();
     check_controller_pan_reaches_the_camera();
     check_controller_pan_leaves_lists_to_the_scroll();
     check_controller_pan_ignored_while_blocked_or_touched();
