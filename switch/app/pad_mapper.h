@@ -3,12 +3,16 @@
  * Purpose: turn input_frame buttons and sticks into game actions through an injected sink.
  * Handheld and Docked alike (Joy-Con or Pro Controller): the left stick drives a software pointer
  * (speed 0.55 screen/s at full deflection, with the squared response of the Java, plus hold-time
- * acceleration), L3 slows it, A/X click at the pointer, B back, Y key P, Plus settings, Minus help.
+ * acceleration), L3 slows it, A/X click at the pointer, B back.
  * Camera (owner decision 2026-12-09, a deliberate deviation from GamepadLayer.java, whose right stick
- * pans): the right stick orbits (X yaw, Y tilt), L/R also yaw, ZL/ZR zoom, and the held D-pad pans the
+ * pans): the right stick orbits (X yaw, Y tilt), ZL/ZR zoom, and the held D-pad pans the
  * camera (PAD_EVENT_DPAD_PAN, speed ramping like the pointer); a D-pad press still sends one scroll
  * notch, and the recogniser drops the pan over a list, where the D-pad keeps scrolling. R3 is unused.
- * Spec: docs/superpowers/specs/2026-12-09-switch-controller-camera-design.md. In Handheld the touch screen is a
+ * Buttons (owner decision 2026-12-09, a deliberate deviation from GamepadLayer.java, where Y paused, Start opened
+ * the settings, Select showed help and L1/R1 turned the camera): Plus opens (and closes) the game's Options
+ * (PAD_EVENT_OPTIONS), Minus pauses (the key P), L/R change the floor (PAD_EVENT_FLOOR, one per press), Y is free.
+ * Specs: docs/superpowers/specs/2026-12-09-switch-controller-camera-design.md and
+ * docs/superpowers/specs/2026-12-09-switch-controller-buttons-design.md. In Handheld the touch screen is a
  * second pointer, as on Android where the gamepad pointer and touch coexist (owner 2026-12-06: the
  * earlier Handheld deviation, no stick pointer and no A/X click, is removed because the controller
  * must work in Handheld too).
@@ -33,12 +37,12 @@
 #define PAD_POINTER_SLOW_SPEED 0.12f     /* while L3 is held */
 #define PAD_POINTER_MARGIN 0.002f        /* the pointer stays inside [0.002, 0.998] */
 #define PAD_TICK_MAX_SECONDS 0.05f
-#define PAD_CAMERA_TURN_RATE 0.9f        /* rad/s: L/R and the right stick X at full deflection */
+#define PAD_CAMERA_TURN_RATE 0.9f        /* rad/s: the right stick X at full deflection */
 #define PAD_CAMERA_TILT_RATE 1.0f        /* rad/s: right stick Y at full deflection (the old R3 chord rate) */
 #define PAD_CAMERA_ZOOM_RATE 1.2f
 #define PAD_DPAD_PAN_RATE 0.25f          /* camera units/s while the D-pad is held, before the ramp; INFERRED */
 #define PAD_DPAD_REPEAT_MS 150u
-#define PAD_VK_PAUSE_KEY 0x50            /* Y sends 'P' */
+#define PAD_VK_PAUSE_KEY 0x50            /* Minus sends 'P' */
 /* Owner-mandated acceleration (no Java equivalent; constants are the builder's, tuned in M5). */
 #define PAD_ACCEL_MAX_MULTIPLIER 2.0f
 #define PAD_ACCEL_RAMP_MS 500u
@@ -49,8 +53,8 @@ enum pad_event_kind {
     PAD_EVENT_BACK,
     PAD_EVENT_KEY,                /* vk (tap: down then up 90 ms later, done by the receiver) */
     PAD_EVENT_SCROLL,             /* x, y, amount (+1 up/left, -1 down/right) */
-    PAD_EVENT_SETTINGS_REQUESTED,
-    PAD_EVENT_HELP_NOTICE,
+    PAD_EVENT_OPTIONS,            /* Plus: open the game's Options, or close them when open */
+    PAD_EVENT_FLOOR,              /* L/R: amount -1 = one floor down (L), +1 = one floor up (R) */
     PAD_EVENT_CAMERA,             /* dx, dy, radians, zoom, pitch */
     PAD_EVENT_DPAD_PAN            /* x, y: pointer position (what is under it decides), dx, dy: camera pan */
 };

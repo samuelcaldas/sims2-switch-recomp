@@ -157,29 +157,21 @@ static bool touch_emit(void *user, const struct touch_event *event)
     return route_world(bridge, event);
 }
 
-static void pad_ui(struct input_bridge *bridge, const struct pad_event *event)
-{
-    if (event->kind == PAD_EVENT_SETTINGS_REQUESTED && bridge->ui.settings_requested)
-        bridge->ui.settings_requested(bridge->ui.user);
-    else if (event->kind == PAD_EVENT_HELP_NOTICE && bridge->ui.help_notice)
-        bridge->ui.help_notice(bridge->ui.user);
-}
-
 static void pad_controller(struct input_bridge *bridge, const struct pad_event *event)
 {
     struct touch_recognizer *recognizer = bridge->recognizer;
     if (!recognizer)
         return;
-    if (event->kind == PAD_EVENT_CLICK)
-        touch_recognizer_controller_click(recognizer, event->x, event->y, event->right);
-    else if (event->kind == PAD_EVENT_KEY)
-        touch_recognizer_controller_key(recognizer, event->vk);
-    else if (event->kind == PAD_EVENT_SCROLL)
-        touch_recognizer_controller_scroll(recognizer, event->x, event->y, event->amount);
-    else if (event->kind == PAD_EVENT_DPAD_PAN)
-        touch_recognizer_controller_pan(recognizer, event->x, event->y, event->dx, event->dy);
-    else if (event->kind == PAD_EVENT_BACK)
-        touch_recognizer_back(recognizer);
+    switch (event->kind) {
+    case PAD_EVENT_CLICK: touch_recognizer_controller_click(recognizer, event->x, event->y, event->right); break;
+    case PAD_EVENT_KEY: touch_recognizer_controller_key(recognizer, event->vk); break;
+    case PAD_EVENT_SCROLL: touch_recognizer_controller_scroll(recognizer, event->x, event->y, event->amount); break;
+    case PAD_EVENT_DPAD_PAN: touch_recognizer_controller_pan(recognizer, event->x, event->y, event->dx, event->dy); break;
+    case PAD_EVENT_OPTIONS: touch_recognizer_controller_options(recognizer); break;
+    case PAD_EVENT_FLOOR: touch_recognizer_controller_floor(recognizer, event->amount); break;
+    case PAD_EVENT_BACK: touch_recognizer_back(recognizer); break;
+    default: break;
+    }
 }
 
 static void pad_emit(void *user, const struct pad_event *event)
@@ -189,10 +181,8 @@ static void pad_emit(void *user, const struct pad_event *event)
         warp_to(bridge, event->x, event->y);
     else if (event->kind == PAD_EVENT_CAMERA)
         bridge->port.camera(bridge->port.user, event->dx, event->dy, event->radians, event->zoom, event->pitch);
-    else {
-        pad_ui(bridge, event);
+    else
         pad_controller(bridge, event);
-    }
 }
 
 void input_bridge_init(struct input_bridge *bridge, const struct runtime_input_port *port,

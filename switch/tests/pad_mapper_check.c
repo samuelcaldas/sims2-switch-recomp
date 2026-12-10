@@ -206,7 +206,7 @@ static void check_right_stick_orbits(void) /* rows P15 P16 P17, owner decision 2
     CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->pitch, 1.0 * 0.02, 1e-6);
 }
 
-static void check_right_stick_diagonal_and_buttons(void)
+static void check_right_stick_diagonal_and_the_shoulders_do_not_yaw(void)
 {
     struct rig rig;
     rig_init(&rig, INPUT_MODE_DOCKED);
@@ -219,11 +219,12 @@ static void check_right_stick_diagonal_and_buttons(void)
     CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->pitch, -1.0 * 0.02, 1e-6);
     rig.recorder.count = 0;
     rig.frame.right_stick.y = 0.0f;
-    rig.frame.button_mask = INPUT_BUTTON_R; /* the stick and the button yaw add up */
+    rig.frame.button_mask = INPUT_BUTTON_R; /* the shoulders no longer yaw: only the stick does (owner 2026-12-09) */
     step(&rig, 40);
-    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 2.0 * 0.9 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.9 * 0.02, 1e-6);
     rig.recorder.count = 0;
-    rig.frame.button_mask = INPUT_BUTTON_L; /* and they can cancel */
+    rig.frame.right_stick.x = 0.0f;
+    rig.frame.button_mask = INPUT_BUTTON_L;
     step(&rig, 60);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
 }
@@ -253,24 +254,24 @@ static void check_right_stick_inside_the_dead_zone_is_silent(void)
     CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
 }
 
-static void check_turn_and_zoom(void) /* rows P18 P19 P20 */
+static void check_zoom_and_the_shoulders_do_not_turn(void) /* rows P19 P20, owner decision 2026-12-09 */
 {
     struct rig rig;
     rig_init(&rig, INPUT_MODE_DOCKED);
     step(&rig, 0);
     rig.frame.button_mask = INPUT_BUTTON_R | INPUT_BUTTON_ZR;
     step(&rig, 20);
-    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.9 * 0.02, 1e-6);
     CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->zoom, 1.2 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.0, 1e-9); /* R no longer yaws */
     rig.recorder.count = 0;
     rig.frame.button_mask = INPUT_BUTTON_L | INPUT_BUTTON_ZL;
     step(&rig, 40);
-    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, -0.9 * 0.02, 1e-6);
     CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->zoom, -1.2 * 0.02, 1e-6);
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 0)->radians, 0.0, 1e-9);
     rig.recorder.count = 0;
-    rig.frame.button_mask = INPUT_BUTTON_L | INPUT_BUTTON_R | INPUT_BUTTON_ZL | INPUT_BUTTON_ZR;
+    rig.frame.button_mask = INPUT_BUTTON_ZL | INPUT_BUTTON_ZR;
     step(&rig, 60);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0); /* opposite inputs cancel */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0); /* opposite zooms cancel */
 }
 
 static void check_buttons_fire_on_press_only(void) /* rows P21..P27 */
@@ -286,9 +287,9 @@ static void check_buttons_fire_on_press_only(void) /* rows P21..P27 */
     CHECK(nth(&rig, PAD_EVENT_CLICK, 1)->right);
     CHECK_NEAR(nth(&rig, PAD_EVENT_CLICK, 0)->x, 0.5, 1e-9);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_BACK), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1); /* Minus pauses; Y sends nothing (owner 2026-12-09) */
     CHECK_EQ(nth(&rig, PAD_EVENT_KEY, 0)->vk, PAD_VK_PAUSE_KEY);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_SETTINGS_REQUESTED), 1);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_HELP_NOTICE), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 1); /* Plus opens Options */
     rig.recorder.count = 0;
     step(&rig, 40); /* still held: no repeat */
     CHECK_EQ(rig.recorder.count, 0);
@@ -297,6 +298,85 @@ static void check_buttons_fire_on_press_only(void) /* rows P21..P27 */
     rig.frame.button_mask = INPUT_BUTTON_A;
     step(&rig, 80);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_CLICK), 1);
+}
+
+static void check_plus_opens_options_and_minus_pauses(void) /* rows P25 P26, owner decision 2026-12-09 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_PLUS;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 1);
+    CHECK_EQ(rig.recorder.count, 1); /* nothing else: no key, no warp */
+    step(&rig, 40); /* held: no repeat, however long */
+    step(&rig, 2000);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 1);
+    rig.frame.button_mask = 0;
+    step(&rig, 2020);
+    rig.frame.button_mask = INPUT_BUTTON_PLUS; /* pressed again: Options again (no debounce) */
+    step(&rig, 2040);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 2);
+    rig.frame.button_mask = 0;
+    step(&rig, 2060);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_MINUS;
+    step(&rig, 2080);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1);
+    CHECK_EQ(nth(&rig, PAD_EVENT_KEY, 0)->vk, 0x50);
+    CHECK_EQ(rig.recorder.count, 1);
+    step(&rig, 2100);
+    step(&rig, 4000);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1); /* held: one pause toggle */
+    rig.frame.button_mask = INPUT_BUTTON_PLUS | INPUT_BUTTON_MINUS; /* both in one frame: both fire */
+    step(&rig, 4020);
+    rig.frame.button_mask = 0;
+    step(&rig, 4040);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_PLUS | INPUT_BUTTON_MINUS;
+    step(&rig, 4060);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1);
+}
+
+static void check_y_is_free(void) /* row P24, owner decision 2026-12-09 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_Y;
+    step(&rig, 20);
+    CHECK_EQ(rig.recorder.count, 0);
+    step(&rig, 40);
+    CHECK_EQ(rig.recorder.count, 0);
+}
+
+static void check_shoulders_change_floors_on_press_only(void) /* row P18, owner decision 2026-12-09 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_R;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_FLOOR), 1);
+    CHECK_EQ(nth(&rig, PAD_EVENT_FLOOR, 0)->amount, 1); /* R: one floor up */
+    CHECK_EQ(rig.recorder.count, 1); /* no camera event and no pointer warp from the button alone */
+    step(&rig, 40);
+    step(&rig, 3000); /* held for seconds: still one floor */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_FLOOR), 1);
+    rig.frame.button_mask = 0;
+    step(&rig, 3020);
+    rig.frame.button_mask = INPUT_BUTTON_L;
+    step(&rig, 3040);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_FLOOR), 2);
+    CHECK_EQ(nth(&rig, PAD_EVENT_FLOOR, 1)->amount, -1); /* L: one floor down */
+    rig.frame.button_mask = 0;
+    step(&rig, 3060);
+    rig.recorder.count = 0;
+    rig.frame.button_mask = INPUT_BUTTON_L | INPUT_BUTTON_R; /* both in one frame: both fire, the game nets zero */
+    step(&rig, 3080);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_FLOOR), 2);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
 }
 
 static void check_click_uses_pointer_position(void) /* row P28 */
@@ -614,11 +694,14 @@ int main(void)
     check_first_step_after_release_is_unaccelerated();
     check_slow_modifier();
     check_right_stick_orbits();
-    check_right_stick_diagonal_and_buttons();
+    check_right_stick_diagonal_and_the_shoulders_do_not_yaw();
     check_r3_has_no_camera_job();
     check_right_stick_inside_the_dead_zone_is_silent();
-    check_turn_and_zoom();
+    check_zoom_and_the_shoulders_do_not_turn();
     check_buttons_fire_on_press_only();
+    check_plus_opens_options_and_minus_pauses();
+    check_y_is_free();
+    check_shoulders_change_floors_on_press_only();
     check_click_uses_pointer_position();
     check_dpad_scroll_and_debounce();
     check_dpad_pan_directions();

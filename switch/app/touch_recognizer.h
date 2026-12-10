@@ -48,9 +48,19 @@ void touch_recognizer_back(struct touch_recognizer *recognizer);
 /* Controller helpers used by pad_mapper (TouchLayer.controllerClick/Key/Scroll, and the D-pad camera pan). */
 void touch_recognizer_controller_click(struct touch_recognizer *recognizer, float x, float y,
                                        bool right);
-void touch_recognizer_controller_key(struct touch_recognizer *recognizer, uint32_t vk);
+void touch_recognizer_controller_key(struct touch_recognizer *recognizer, uint32_t vk); /* not while blocked or typing */
 void touch_recognizer_controller_scroll(struct touch_recognizer *recognizer, float x, float y,
                                         int amount);
+
+/* Plus: from a plain world mode (Town, Live, Buy or Build and nothing else) tap F5, which opens the game's Options; with
+ * Options open (no dialog or text field over it) close them like Back. Does nothing while blocked, while a finger is down, or
+ * in any other context (dialog, text field, Create-a-Sim, chooser, loading, lot info). touch_controller.c. */
+void touch_recognizer_controller_options(struct touch_recognizer *recognizer);
+
+/* L/R: tap PageDown (direction < 0) or PageUp (direction > 0), the keys of the three-finger floor swipe, to change the viewed
+ * floor. Only when the context is exactly Live, Buy or Build; nothing in Town or anywhere else, while blocked, or with a
+ * finger down. touch_controller.c. */
+void touch_recognizer_controller_floor(struct touch_recognizer *recognizer, int direction);
 
 /* Held D-pad: pan the camera by (dx, dy) as one TOUCH_EVENT_CAMERA. (x, y) is the pointer, normalised: over a list (finger drag
  * scrolls it, or the catalog) the pan is dropped, because there the D-pad scrolls. Ignored while blocked or a finger is down.

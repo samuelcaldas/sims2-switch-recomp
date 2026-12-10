@@ -15,7 +15,7 @@ PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_en
                 "thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                 "thread_profile_format.c", "mem_stress.c")
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
-                 "touch_down.c", "touch_pair.c", "touch_pointer.c", "touch_query.c", "touch_recognizer.c",
+                 "touch_controller.c", "touch_down.c", "touch_pair.c", "touch_pointer.c", "touch_query.c", "touch_recognizer.c",
                  "touch_scroll.c", "touch_single.c", "touch_timers.c", "touch_up.c", "input_frame.c"]
 
 
