@@ -349,6 +349,11 @@ guide (the page was not opened, and the summary warned that EA's pages sometimes
 console run has pressed them, and the emulator never presses a button. Also INFERRED: that a lot starts at Normal speed and
 that a speed key resumes a paused game. The console run has to answer those three; the verdict is the owner's.
 
+Console: build `49924f8` (NRO sha256 `744fb544...`, merged into `main` as `5059621`) was copied to the SD on 2026-12-10 at about
+19:27 at the owner's request: copy in 13 s, readback byte-identical, folder listing unchanged; the NRO it replaced (`419e77fd...`)
+is backed up on the host (`tmp/switch-nro-backup/20261210-192746/`, log `outputs/switch_sd_copy/20261210-192746-speedcenter.log`).
+That NRO does not contain the E19 exit fix below. The owner's verdict on Y and R3 is pending (UNVERIFIED).
+
 ## IPC buffer guard
 
 Console runs end with the Atmosphère fatal `ams.mitm`, `std::abort() called (0xffe)`. Working cause (INFERRED,
@@ -746,6 +751,14 @@ they cannot be joined from the exit path: guest threads are the game's own.
   after `__appExit` and still offers `envSetExitFuncPtr`), killed by 10 of 10 mutations (`tmp/exit_route_mutations.py`). This is a
   wiring check, not a behaviour test: neither the host nor the emulator can run hbl's return path, and under Ryujinx the game never
   leaves by itself.
+- Queue on the tree of commit `2fabc7a` (tree `7ea360ba`, clean): `check_all` `20261210-194518-b8ed09` pass, `build_runtime`
+  `target=link` `20261210-195046-53c2d2` pass (NRO sha256 `702e9da57e49...`, 147026479 B, embedded sha `2fabc7a`), `emulator`
+  `20261210-195144-6b0572` pass (marker found, 162 heartbeats; EMULATOR-ONLY, a no-regression run that cannot reach the exit path).
+  The NRO is staged in `tmp/switch-nro-staging/20261210-2fabc7a-702e9da5/` with its link map. It is **not on the console SD**: the
+  console was not connected to the host at 19:56 on 2026-12-10, the copy script stopped at its first MTP check and touched
+  nothing, so the SD still holds `744fb544...` (without this fix). Copy the staged file when the console is on MTP: back up the NRO
+  on the SD, `gio copy` the staged file over it, read it back and compare (the local, unversioned helper `tmp/sd_copy_nro.sh` does
+  these steps); the first line of the next launcher log must then show `sha=2fabc7a`.
 
 ## Docker config versionada
 
