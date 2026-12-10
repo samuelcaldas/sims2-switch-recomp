@@ -280,7 +280,7 @@ deviation from `GamepadLayer.java` (rows P15 to P19 and P38 to P41 of [switch-ja
 | Right stick X / Y | orbit: X turns the camera (yaw, like R), Y tilts it (pitch, no R3 chord) |
 | D-pad held | pans the camera in 8 directions, speed ramps like the pointer; over a list the D-pad keeps scrolling |
 | D-pad press | still one scroll notch (150 ms debounce) |
-| L / R, ZL / ZR | turn, zoom (unchanged); R3 has no job now |
+| ZL / ZR | zoom (unchanged); R3 has no job now. L / R no longer turn the camera: they change floors (next section) |
 
 `pad_mapper` emits `PAD_EVENT_DPAD_PAN` (pointer position and the pan step); `touch_recognizer_controller_pan` drops it when a
 finger is down, when input is blocked or when the pointer is over a list (`TOUCH_KIND_LIST_MASK`: drag-scroll list, native
@@ -292,6 +292,34 @@ runtime port). The speeds (`PAD_CAMERA_TILT_RATE`, `PAD_DPAD_PAN_RATE`) are INFE
 
 Console: build `35f01cc` (NRO sha256 `419e77fd...`, merged into `main` as `89ea70f`) was copied to the SD on 2026-12-09 at the
 owner's request, with a byte-identical readback; the owner's verdict on the controls is pending (UNVERIFIED).
+
+### Controller buttons: Plus Options, Minus pause, L/R floors (owner decision 2026-12-09) — host-tested, device UNVERIFIED
+
+Same buttons in Handheld and Docked, Joy-Con or Pro Controller (spec:
+[2026-12-09-switch-controller-buttons-design.md](../superpowers/specs/2026-12-09-switch-controller-buttons-design.md), plan:
+[2026-12-09-switch-controller-buttons.md](../superpowers/plans/2026-12-09-switch-controller-buttons.md)). A deliberate deviation
+from `GamepadLayer.java` (rows P18, P24 to P27 and P42 to P44 of [switch-java-port-map.md](switch-java-port-map.md)).
+
+| Input | Does |
+|---|---|
+| Plus | opens the game's Options (key F5) from Town, Live, Buy or Build; with Options open it closes them like B (F1, F2, F3 or Escape by the mode it was opened from) |
+| Minus | pause (key P); not sent while a text field has focus |
+| L / R | one floor down / up (PageDown / PageUp, the keys of the three-finger swipe), only in Live, Buy or Build |
+| Y, R3 | no job |
+
+Each press is one event (no repeat while held). `pad_mapper` emits `PAD_EVENT_OPTIONS` and `PAD_EVENT_FLOOR`;
+`touch_recognizer_controller_options` and `touch_recognizer_controller_floor` (`switch/app/touch_controller.c`) tap the key
+only when the game context is exactly the allowed one, and never while input is blocked or a finger is down, so a dialog, a
+text field, Create-a-Sim, a chooser or a loading screen never receives a stray F5 or PageUp. The settings and help events
+that nothing handled on the Switch are gone (`bridge_ui` lost `settings_requested` and `help_notice`). Checks:
+`check_switch_pad_mapper.py`, `check_switch_touch_recognizer.py`, `check_switch_host_layer.py` (the `handheld_pad` probe drives
+the whole path).
+
+UNVERIFIED and INFERRED: that F5 opens the Options panel comes from the comment at `TouchLayer.java:266` and from a web search
+that reports EA's Legacy Collection control guide listing F5 for the Options panel (that page was not opened, its fetch timed
+out); no emulator or console run has pressed it. Not done: rotating the object being placed with L/R (the Java does it with
+L1/R1); it needs the object tool, which is not ported (rows S27, X1, X7), so for now a catalog item probably cannot be
+dropped with the pad at all (read from `tap_qualifies`, not tested).
 
 ## IPC buffer guard
 

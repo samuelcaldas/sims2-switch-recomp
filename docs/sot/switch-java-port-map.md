@@ -80,7 +80,8 @@ Sections are added by the commit that ports each component.
 
 Files: `touch_recognizer.c` (API, frame ingestion), `touch_query.c`, `touch_timers.c`, `touch_clear.c`,
 `touch_click.c`, `touch_capture.c`, `touch_down.c`, `touch_single.c`, `touch_up.c`, `touch_chord.c`,
-`touch_pair.c`, `touch_pointer.c`, `touch_scroll.c`, `touch_back.c`; constants in `touch_constants.h`.
+`touch_pair.c`, `touch_pointer.c`, `touch_scroll.c`, `touch_back.c`, `touch_controller.c` (Plus and L/R, rows P42, P43); constants in
+`touch_constants.h`.
 Checks: `tools/check_switch_touch_recognizer.py` (probes `touch_recognizer_check.c`,
 `touch_recognizer_multi_check.c`, fixture `touch_test_rig.h`). Test rows use density 1.0 so dp equal
 pixels; one row repeats at 1.5.
@@ -205,9 +206,10 @@ Rows marked NOT TESTED are ported code without a pinning test yet; they are not 
 ### GamepadLayer.java -> `switch/app/pad_mapper.[ch]`
 
 Check: `tools/check_switch_pad_mapper.py` (probe `pad_mapper_check.c`). The mapper emits `pad_event`s
-(click, back, key, scroll, settings, help, camera, D-pad pan, pointer warp); the Switch glue maps them to
+(click, back, key, scroll, Options, floor, camera, D-pad pan, pointer warp); the Switch glue maps them to
 `touch_recognizer_controller_click`, `touch_recognizer_back`, `touch_recognizer_controller_key`,
-`touch_recognizer_controller_scroll`, `touch_recognizer_controller_pan` and the `nativeTouchCamera` / `nativeMouseWarp` natives
+`touch_recognizer_controller_scroll`, `touch_recognizer_controller_pan`, `touch_recognizer_controller_options`,
+`touch_recognizer_controller_floor` and the `nativeTouchCamera` / `nativeMouseWarp` natives
 (`s2_touch_camera`, `void_input_mouse_move`). Sticks arrive `+y` up and are flipped once so the Java
 arithmetic is unchanged.
 
@@ -225,11 +227,16 @@ correction.
 | P10 | pointer clamped to [0.002, 0.998] | `move_pointer` | TESTED |
 | P11..P13 | acceleration (no Java equivalent): multiplier 1 to 2 over 500 ms of hold, never slows while held, resets when the stick centres | `acceleration` | TESTED; DEVIATION by owner decision, constants are the builder's, tuned in M5 (INFERRED values) |
 | P14 | L3 slow speed 0.12; acceleration off while slow | `move_pointer` | TESTED |
-| P15, P16 | right stick camera pan `-rx * 0.45 * dt`, `-ry * 0.45 * dt`; input also warps the pointer (`:93`) | `move_camera` | TESTED; DEVIATION by owner decision 2026-12-09: the stick orbits instead, X turns `rx * 0.9 * dt` (`radians`, like R1), Y tilts `-ry * 1.0 * dt` (`pitch`), no `dx`/`dy`; the pointer warp stays |
+| P15, P16 | right stick camera pan `-rx * 0.45 * dt`, `-ry * 0.45 * dt`; input also warps the pointer (`:93`) | `move_camera` | TESTED; DEVIATION by owner decision 2026-12-09: the stick orbits instead, X turns `rx * 0.9 * dt` (`radians`), Y tilts `-ry * 1.0 * dt` (`pitch`), no `dx`/`dy`; the pointer warp stays |
 | P17 | R3 tilt: dx = dy = 0, pitch `ry * dt` | none | REMOVED by owner decision 2026-12-09 (the stick tilts by itself, R3 has no job) |
-| P18, P19 | R1/L1 turn `0.9 * dt`, ZR/ZL zoom `1.2 * dt` (digital on Switch) | same | TESTED; the right stick X now adds to the R1/L1 turn (they can cancel) |
+| P18 | R1/L1 turn `0.9 * dt` | `handle_menu_buttons` | TESTED; DEVIATION by owner decision 2026-12-09: L and R no longer turn the camera (they do not warp the pointer either); one press of L emits `PAD_EVENT_FLOOR` -1 (one floor down), one press of R +1 (up), no repeat while held, both in one frame give two events (P43) |
+| P19 | ZR/ZL zoom `1.2 * dt` (digital on Switch) | `move_camera` | TESTED |
 | P20 | opposite inputs cancel, no event | same | TESTED |
-| P21..P27 | A left click, X right click, B back, Y key `P` (0x50), Plus settings, Minus help; fire on press only, no repeat (`:50-60`) | `handle_pressed` | TESTED |
+| P21..P23 | A left click, X right click, B back | `handle_clicks` | TESTED |
+| P24 | Y key `P` (0x50) | none | REMOVED by owner decision 2026-12-09 (Y is free; the pause moved to Minus) |
+| P25 | Plus opens the port settings | `handle_menu_buttons` | TESTED; DEVIATION by owner decision 2026-12-09: Plus emits `PAD_EVENT_OPTIONS`, which opens the game's Options (P42); the port's settings live inside the game's Options panel (`tools/build_overlay.py`) |
+| P26 | Minus shows the help notice | `handle_menu_buttons` | TESTED; DEVIATION by owner decision 2026-12-09: Minus sends the key `P` (pause), through `touch_recognizer_controller_key` (P44) |
+| P27 | every button fires on press only, no repeat (`:50-60`) | `handle_pressed` | TESTED (Plus, Minus, L and R held for seconds give one event; released and pressed again gives another) |
 | P28 | clicks use the current pointer position | same | TESTED |
 | P29..P31 | D-pad up/left scroll +1, down/right -1, 150 ms debounce (`:70`) | `emit_scroll` | TESTED (149 ignored, 150 allowed, backwards time clamped); the press scrolls as before, the held D-pad also pans (P38) |
 | P32..P34 | handheld: the left stick moves the pointer and A/X click, exactly as docked (touch is a second pointer, as the gamepad pointer and touch coexist on Android); B, camera, D-pad as before | `pad_mapper_update` | TESTED; owner decision 2026-12-06 reverses the earlier handheld deviation (Joy-Con and Pro Controller must work in handheld) |
@@ -239,7 +246,10 @@ correction.
 | P39 | the pan ramps like the pointer: 1 to 2 over 500 ms, scaled by the acceleration preference (0 = no ramp); it restarts on release, cancel, a mode or profile change and `pad_mapper_release`, and a change of direction without release keeps it | same | TESTED |
 | P40 | the recogniser drops the pan over a list (`SCROLL_LIST`, `NATIVE_SCROLL` or `CATALOG_BIT` under the pointer), while blocked and while a finger is down; over the world and plain UI it emits one `TOUCH_EVENT_CAMERA` (`dx`, `dy`) | `touch_recognizer_controller_pan` | TESTED |
 | P41 | "over a list?" costs a round trip to the game thread: asked once per gesture, again when the pointer moved more than 0.02 of the view or the pan paused for more than 100 ms | `pan_over_list` | TESTED (the rig counts the queries) |
-| X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L1/R1 always turn the camera |
+| P42 | Plus (no Java counterpart): from a context that is exactly Town, Live, Buy or Build it taps F5 (`0x74`, opens the game's Options); with Options open and no dialog or text field over it, it does what B does (F1, F2, F3 by the mode, Escape in Town, the remembered mode when the context lost it); nothing in any other context, while blocked or while a finger is down | `touch_recognizer_controller_options` | TESTED (host); DEVIATION by owner decision 2026-12-09; that F5 opens Options is INFERRED from `TouchLayer.java:266` and not tried on a device |
+| P43 | L and R (no Java counterpart): tap PageDown (L) or PageUp (R), the keys of the three-finger floor swipe, only when the context is exactly Live, Buy or Build; nothing in Town, with a dialog, text field, Options, chooser, loading, lot info or Create-a-Sim up, while blocked, while a finger is down or with direction 0 | `touch_recognizer_controller_floor` | TESTED (host); DEVIATION by owner decision 2026-12-09 |
+| P44 | the pause key (and any controller key) is not sent while a text field has focus: the Java sends it and the game would type a "p" into the field | `touch_recognizer_controller_key` | TESTED; DEVIATION (a guard the Java lacks) |
+| X7 | L1/R1 rotate the object preview when one is active (`:51`) | none | NOT PORTED (object preview, see X1); L and R change the floor (P18, P43). When X1 is ported they should rotate the preview while one is active and change floors otherwise |
 | X8 | analog triggers and hat axes (`:80-88`) | none | DEVIATION (Switch ZL/ZR and D-pad are digital; the D-pad also pans the camera, P38) |
 | X9 | pointer drawing (`onDraw`), device hot-plug listener | none | NOT PORTED (overlay / adapter) |
 
