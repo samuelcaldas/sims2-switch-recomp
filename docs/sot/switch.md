@@ -349,6 +349,11 @@ guide (the page was not opened, and the summary warned that EA's pages sometimes
 console run has pressed them, and the emulator never presses a button. Also INFERRED: that a lot starts at Normal speed and
 that a speed key resumes a paused game. The console run has to answer those three; the verdict is the owner's.
 
+Console: build `49924f8` (NRO sha256 `744fb544...`, merged into `main` as `5059621`) was copied to the SD on 2026-12-10 at about
+19:27 at the owner's request: copy in 13 s, readback byte-identical, folder listing unchanged; the NRO it replaced (`419e77fd...`)
+is backed up on the host (`tmp/switch-nro-backup/20261210-192746/`, log `outputs/switch_sd_copy/20261210-192746-speedcenter.log`).
+That NRO does not contain the E19 exit fix below. The owner's verdict on Y and R3 is pending (UNVERIFIED).
+
 ## IPC buffer guard
 
 Console runs end with the Atmosphère fatal `ams.mitm`, `std::abort() called (0xffe)`. Working cause (INFERRED,
@@ -708,10 +713,52 @@ input pump thread was still polling the pad at that point, which is the console 
 - Checks: `switch/tests/input_pump_check.c` (wait for a tick in progress, stuck tick abandoned, repeated and NULL stop) and the
   wiring pins of `tools/check_switch_host_layer.py` (`userAppExit` defined and calling the stop, the stop's order, and libnx's
   `__appExit` calling `userAppExit` before `hidExit` in the pinned submodule).
-- Not verified: the order of events on the device (the owner's next Sair is the test: the log must end with `guest-exit 0` and then
-  `SIMS2_SWITCH_INPUT thread=stopped`, and no crash report must appear), and whether another thread of the process (audio, workers)
-  fails later in `__appExit`. No emulator run exercises the exit path today: the runner stops the emulator, the game never leaves
-  by itself.
+- Console result (VERIFIED-LOG, owner's run 2026-12-09 18:49 to 19:02, build `35f01cc`, NRO `419e77fd`, launcher log
+  `sims2-log.prev.txt`): the log ends with `ExitProcess(0)`, `SIMS2_SWITCH_STOP guest-exit 0`, `process exit 0` and
+  `SIMS2_SWITCH_INPUT thread=stopped`, and no HID abort (2345-0008) followed. The E18 crash is gone; the process still crashed
+  4 s later with a different report, see E19 below. No emulator run exercises the exit path: the runner stops the emulator, the
+  game never leaves by itself.
+
+## Ending the process after the game (E19) — host-tested, device UNVERIFIED
+
+Console run 2026-12-09 (build `35f01cc`): after the clean stop above, Atmosphere wrote crash report `01796853778_010089a0197e4000`
+at 19:02:58 (the last stamped log line of the run is 19:02:54). Facts from the report (VERIFIED-SRC): `Result 0x2A8 (2168-0001)`,
+exception type `Instruction Abort` at `0x2f40a716dc`, in thread `0x706` (a 132 KiB stack region with about 4 KiB in use, so not a
+stack overflow). The module list holds only `hbl` (44 KiB), whereas the E17 and E18 reports list `sims2_m3` (the NRO, 137 MB): at
+the crash the NRO was no longer loaded, and thread `0x705` (the one that left the process) was running hbl's own code
+(`main+0x244`) while six other threads of ours existed: `0x6df`, `0x707` and `0x708` parked at the same `svc` (`0x2f40a716d8`),
+`0x70b` and `0x70e` at another (`0x2f40a71748`), and the crashed `0x706`, whose PC is the instruction right after the first `svc`. The log of that run (`sims2-log.prev.txt`) has no
+`SIMS2_SWITCH_EXCEPTION` line (the handler did not run, or its code was gone: INFERRED).
+
+Cause (INFERRED from the report and libnx's source, not reproduced): `__libnx_exit` runs `__appExit` and then jumps to
+`envGetExitFuncPtr()` (`reference/libnx/nx/source/runtime/init.c`). For an NRO started by hbl that pointer is hbl's return point
+(`envSetup` in `env.c`); only an NSO gets `svcExitProcess`. hbl then unloads the NRO while the game's other threads (audio log
+worker, iostat reporter, registry writer, render thread, timers, guest threads) are still alive, and the first one that wakes up
+cannot fetch its next instruction. Nothing stops those threads before `_exit` (`void_process_exit`, `android/host/main.c`), and
+they cannot be joined from the exit path: guest threads are the game's own.
+
+- `exit_route_after_game` (`switch/host/exit_route_libnx.{h,c}`), called by `userAppExit` after the pump stop, does nothing until a
+  STOP marker has been written (`switch_milestone_stopped`). Then it logs `SIMS2_SWITCH_EXIT route=svcExitProcess` and sets
+  `envSetExitFuncPtr(svcExitProcess)`; libnx reads the pointer after `__appExit`, so the kernel ends every thread together, the way
+  an NSO ends. Before any STOP marker (a start that failed in `main`) the process still returns to the loader.
+- Effect for the player: Sair ends the process and lands on the HOME menu. hbl is not re-entered, so hbmenu is not reloaded.
+- Expected log of a clean Sair from now on (the owner's next Sair is the test, UNVERIFIED): `SIMS2_SWITCH_STOP guest-exit 0`,
+  `SIMS2_SWITCH_INPUT thread=stopped`, `SIMS2_SWITCH_EXIT route=svcExitProcess`, no crash report. If a report comes anyway, read its
+  thread list first: a crash before the marker is E18's family, a crash after it is a thread of ours faulting during the kernel's
+  teardown.
+- Checks: wiring pins in `tools/check_switch_host_layer.py` (`require_exit_route`: the route is called after the pump stop, the
+  guard, the marker and the target in that order, the source is in the M3 link, and libnx's `__libnx_exit` still reads the pointer
+  after `__appExit` and still offers `envSetExitFuncPtr`), killed by 10 of 10 mutations (`tmp/exit_route_mutations.py`). This is a
+  wiring check, not a behaviour test: neither the host nor the emulator can run hbl's return path, and under Ryujinx the game never
+  leaves by itself.
+- Queue on the tree of commit `2fabc7a` (tree `7ea360ba`, clean): `check_all` `20261210-194518-b8ed09` pass, `build_runtime`
+  `target=link` `20261210-195046-53c2d2` pass (NRO sha256 `702e9da57e49...`, 147026479 B, embedded sha `2fabc7a`), `emulator`
+  `20261210-195144-6b0572` pass (marker found, 162 heartbeats; EMULATOR-ONLY, a no-regression run that cannot reach the exit path).
+  The NRO is staged in `tmp/switch-nro-staging/20261210-2fabc7a-702e9da5/` with its link map. It is **not on the console SD**: the
+  console was not connected to the host at 19:56 on 2026-12-10, the copy script stopped at its first MTP check and touched
+  nothing, so the SD still holds `744fb544...` (without this fix). Copy the staged file when the console is on MTP: back up the NRO
+  on the SD, `gio copy` the staged file over it, read it back and compare (the local, unversioned helper `tmp/sd_copy_nro.sh` does
+  these steps); the first line of the next launcher log must then show `sha=2fabc7a`.
 
 ## Docker config versionada
 

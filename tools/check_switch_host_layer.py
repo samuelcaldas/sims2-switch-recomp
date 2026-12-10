@@ -86,9 +86,14 @@ def require_desktop_wiring():
 EXIT_WIRING = (
     ("switch/host/game_input.h", ("void userAppExit(void);",)),
     ("switch/host/game_input.c", ("void userAppExit(void)", "atomic_exchange(&input_started, false)",
-                                  "SIMS2_SWITCH_INPUT thread=stopped", "SIMS2_SWITCH_INPUT thread=abandoned")),
+                                  "SIMS2_SWITCH_INPUT thread=stopped", "SIMS2_SWITCH_INPUT thread=abandoned",
+                                  '#include "exit_route_libnx.h"')),
+    ("switch/host/exit_route_libnx.h", ("void exit_route_after_game(void);",)),
+    ("switch/host/exit_route_libnx.c", ("void exit_route_after_game(void)", '#include "switch_milestone.h"')),
+    ("switch/Makefile", ("host/exit_route_libnx.c",)),
 )
 LIBNX_INIT = "reference/libnx/nx/source/runtime/init.c"
+LIBNX_ENV_HEADER = "reference/libnx/nx/include/switch/runtime/env.h"
 
 
 def function_body(text, signature, where):
@@ -118,12 +123,32 @@ def require_exit_wiring():
     require_in_order(function_body(source, "void switch_game_input_stop(void)", "game_input.c"),
                      ("atomic_exchange(&input_started", "input_pump_stop(&input_pump)",
                       "input_session_release_desktop("), "switch_game_input_stop")
-    if "switch_game_input_stop();" not in function_body(source, "void userAppExit(void)", "game_input.c"):
+    exit_body = function_body(source, "void userAppExit(void)", "game_input.c")
+    if "switch_game_input_stop();" not in exit_body:
         sys.exit("userAppExit must call switch_game_input_stop()")
+    require_exit_route(exit_body, (host.ROOT / "switch/host/exit_route_libnx.c").read_text(encoding="utf-8"))
     libnx = host.ROOT / LIBNX_INIT
     if libnx.exists():
-        require_in_order(function_body(libnx.read_text(encoding="utf-8"), "void __attribute__((weak)) __appExit(void)",
-                                       LIBNX_INIT), ("userAppExit();", "hidExit();"), "libnx __appExit")
+        init_text = libnx.read_text(encoding="utf-8")
+        require_in_order(function_body(init_text, "void __attribute__((weak)) __appExit(void)", LIBNX_INIT),
+                         ("userAppExit();", "hidExit();"), "libnx __appExit")
+        require_in_order(function_body(init_text, "NX_NORETURN __libnx_exit(int rc)", LIBNX_INIT),
+                         ("__appExit();", "envGetExitFuncPtr()"), "libnx __libnx_exit")
+    env_header = host.ROOT / LIBNX_ENV_HEADER
+    if env_header.exists() and "void envSetExitFuncPtr(LoaderReturnFn addr);" not in env_header.read_text(encoding="utf-8"):
+        sys.exit("libnx no longer offers envSetExitFuncPtr, which the exit route needs")
+
+
+def require_exit_route(exit_body, route_source):
+    """E19 (console crash report 0x2A8, Instruction Abort, 4 s after a clean Sair in the E18 run): __libnx_exit hands
+    control back to the homebrew loader (hbl) through envGetExitFuncPtr, hbl takes the NRO's code away while the
+    game's other threads still run, and one of them faults. Once the game has stopped (a STOP marker was written)
+    the exit function is svcExitProcess instead, so the kernel ends every thread together. libnx reads the pointer
+    after __appExit, so setting it inside userAppExit works, after the pump stop (E18) and with a log marker."""
+    require_in_order(exit_body, ("switch_game_input_stop();", "exit_route_after_game();"), "userAppExit")
+    require_in_order(function_body(route_source, "void exit_route_after_game(void)", "exit_route_libnx.c"),
+                     ("switch_milestone_stopped()", "SIMS2_SWITCH_EXIT route=svcExitProcess",
+                      "envSetExitFuncPtr((LoaderReturnFn)&svcExitProcess)"), "exit_route_after_game")
 
 
 def require_build_wiring():
