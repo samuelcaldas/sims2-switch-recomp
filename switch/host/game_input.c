@@ -7,6 +7,7 @@
 
 #include "cursor_visibility.h"
 #include "desktop_feed.h"
+#include "exit_route_libnx.h"
 #include "input.h"
 #include "input_applet.h"
 #include "input_pump.h"
@@ -223,4 +224,5 @@ void switch_game_input_stop(void)
 void userAppExit(void)
 {
     switch_game_input_stop();
+    exit_route_after_game(); /* after the stop: the pump must be gone before the process can end */
 }
