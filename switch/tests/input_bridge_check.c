@@ -214,6 +214,10 @@ static void check_pad_events(void)
     sink.emit(sink.user, &event);
     event.amount = -1;
     sink.emit(sink.user, &event);
+    event.kind = PAD_EVENT_SPEED; /* Y and R3 need the recogniser as well: dropped without a crash, no UI callback */
+    sink.emit(sink.user, &event);
+    event.kind = PAD_EVENT_CENTER;
+    sink.emit(sink.user, &event);
     CHECK_EQ(rig.ui.cheats + rig.ui.hint + rig.ui.text + rig.ui.notice + rig.ui.chooser, 0);
     CHECK_EQ(rig.recorder.cameras, 1);
 }

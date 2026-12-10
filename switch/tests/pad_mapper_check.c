@@ -229,7 +229,7 @@ static void check_right_stick_diagonal_and_the_shoulders_do_not_yaw(void)
     CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 0);
 }
 
-static void check_r3_has_no_camera_job(void) /* R3 is free now */
+static void check_r3_adds_nothing_to_the_orbit(void) /* R3 centres the camera by its own event (owner 2026-12-10) */
 {
     struct rig rig;
     rig_init(&rig, INPUT_MODE_DOCKED);
@@ -287,9 +287,10 @@ static void check_buttons_fire_on_press_only(void) /* rows P21..P27 */
     CHECK(nth(&rig, PAD_EVENT_CLICK, 1)->right);
     CHECK_NEAR(nth(&rig, PAD_EVENT_CLICK, 0)->x, 0.5, 1e-9);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_BACK), 1);
-    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1); /* Minus pauses; Y sends nothing (owner 2026-12-09) */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1); /* Minus pauses; Y asks for a speed, it is not a key (owner 2026-12-10) */
     CHECK_EQ(nth(&rig, PAD_EVENT_KEY, 0)->vk, PAD_VK_PAUSE_KEY);
     CHECK_EQ(count_kind(&rig, PAD_EVENT_OPTIONS), 1); /* Plus opens Options */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SPEED), 1); /* Y asks for the next game speed */
     rig.recorder.count = 0;
     step(&rig, 40); /* still held: no repeat */
     CHECK_EQ(rig.recorder.count, 0);
@@ -339,16 +340,76 @@ static void check_plus_opens_options_and_minus_pauses(void) /* rows P25 P26, own
     CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 1);
 }
 
-static void check_y_is_free(void) /* row P24, owner decision 2026-12-09 */
+/* Y asks for the next game speed and R3 asks to centre the camera: one event per press, none while held (spec 2026-12-10, criterion 1). */
+static void press_twice_with_a_release(struct rig *rig, uint32_t button)
+{
+    rig->frame.button_mask = button;
+    step(rig, 20);
+    step(rig, 40);
+    step(rig, 3000); /* held for seconds: still one */
+    rig->frame.button_mask = 0;
+    step(rig, 3020);
+    rig->frame.button_mask = button; /* pressed again: another one, no debounce */
+    step(rig, 3040);
+}
+
+static void check_y_asks_for_the_next_speed_on_press_only(void) /* row P45, owner decision 2026-12-10 */
 {
     struct rig rig;
     rig_init(&rig, INPUT_MODE_DOCKED);
     step(&rig, 0);
     rig.frame.button_mask = INPUT_BUTTON_Y;
     step(&rig, 20);
-    CHECK_EQ(rig.recorder.count, 0);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SPEED), 1);
+    CHECK_EQ(rig.recorder.count, 1); /* nothing else: no key, no pointer warp, no camera event */
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    press_twice_with_a_release(&rig, INPUT_BUTTON_Y);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SPEED), 2);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 0); /* the key of the speed is the recogniser's business */
+}
+
+static void check_r3_asks_to_centre_the_camera_on_press_only(void) /* row P46, owner decision 2026-12-10 */
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_STICK_RIGHT;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CENTER), 1);
+    CHECK_EQ(rig.recorder.count, 1); /* nothing else: no key, no pointer warp, no camera event */
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    press_twice_with_a_release(&rig, INPUT_BUTTON_STICK_RIGHT);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CENTER), 2);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_KEY), 0);
+}
+
+static void check_y_and_r3_in_one_frame_and_beside_the_sticks(void)
+{
+    struct rig rig;
+    rig_init(&rig, INPUT_MODE_DOCKED);
+    step(&rig, 0);
+    rig.frame.button_mask = INPUT_BUTTON_Y | INPUT_BUTTON_STICK_RIGHT;
+    step(&rig, 20);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SPEED), 1); /* both fire */
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CENTER), 1);
+    CHECK_EQ(rig.recorder.count, 2);
+    rig.frame.button_mask = 0;
     step(&rig, 40);
-    CHECK_EQ(rig.recorder.count, 0);
+    rig.recorder.count = 0;
+    rig.frame.right_stick.x = 1.0f; /* the right stick orbits... */
+    step(&rig, 60);
+    rig.frame.button_mask = INPUT_BUTTON_STICK_RIGHT; /* ...and R3 is pressed meanwhile */
+    step(&rig, 80);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CENTER), 1);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_CAMERA), 2); /* the orbit goes on, unchanged, in both frames */
+    CHECK_NEAR(nth(&rig, PAD_EVENT_CAMERA, 1)->radians, 0.9 * 0.02, 1e-6);
+    rig.frame.right_stick.x = 0.0f;
+    rig.frame.button_mask = INPUT_BUTTON_STICK_LEFT | INPUT_BUTTON_Y; /* L3 (slow pointer) does not stop Y */
+    rig.recorder.count = 0;
+    step(&rig, 100);
+    CHECK_EQ(count_kind(&rig, PAD_EVENT_SPEED), 1);
 }
 
 static void check_shoulders_change_floors_on_press_only(void) /* row P18, owner decision 2026-12-09 */
@@ -695,12 +756,14 @@ int main(void)
     check_slow_modifier();
     check_right_stick_orbits();
     check_right_stick_diagonal_and_the_shoulders_do_not_yaw();
-    check_r3_has_no_camera_job();
+    check_r3_adds_nothing_to_the_orbit();
     check_right_stick_inside_the_dead_zone_is_silent();
     check_zoom_and_the_shoulders_do_not_turn();
     check_buttons_fire_on_press_only();
     check_plus_opens_options_and_minus_pauses();
-    check_y_is_free();
+    check_y_asks_for_the_next_speed_on_press_only();
+    check_r3_asks_to_centre_the_camera_on_press_only();
+    check_y_and_r3_in_one_frame_and_beside_the_sticks();
     check_shoulders_change_floors_on_press_only();
     check_click_uses_pointer_position();
     check_dpad_scroll_and_debounce();

@@ -7,12 +7,15 @@
  * Camera (owner decision 2026-12-09, a deliberate deviation from GamepadLayer.java, whose right stick
  * pans): the right stick orbits (X yaw, Y tilt), ZL/ZR zoom, and the held D-pad pans the
  * camera (PAD_EVENT_DPAD_PAN, speed ramping like the pointer); a D-pad press still sends one scroll
- * notch, and the recogniser drops the pan over a list, where the D-pad keeps scrolling. R3 is unused.
- * Buttons (owner decision 2026-12-09, a deliberate deviation from GamepadLayer.java, where Y paused, Start opened
- * the settings, Select showed help and L1/R1 turned the camera): Plus opens (and closes) the game's Options
- * (PAD_EVENT_OPTIONS), Minus pauses (the key P), L/R change the floor (PAD_EVENT_FLOOR, one per press), Y is free.
- * Specs: docs/superpowers/specs/2026-12-09-switch-controller-camera-design.md and
- * docs/superpowers/specs/2026-12-09-switch-controller-buttons-design.md. In Handheld the touch screen is a
+ * notch, and the recogniser drops the pan over a list, where the D-pad keeps scrolling. R3 centres the camera on the
+ * active Sim (PAD_EVENT_CENTER, one per press; owner decision 2026-12-10).
+ * Buttons (owner decisions 2026-12-09 and 2026-12-10, a deliberate deviation from GamepadLayer.java, where Y paused,
+ * Start opened the settings, Select showed help and L1/R1 turned the camera): Plus opens (and closes) the game's Options
+ * (PAD_EVENT_OPTIONS), Minus pauses (the key P), L/R change the floor (PAD_EVENT_FLOOR, one per press), Y cycles the game
+ * speed (PAD_EVENT_SPEED, one per press; the recogniser keeps the count and sends the keys 1, 2, 3).
+ * Specs: docs/superpowers/specs/2026-12-09-switch-controller-camera-design.md,
+ * docs/superpowers/specs/2026-12-09-switch-controller-buttons-design.md and
+ * docs/superpowers/specs/2026-12-10-switch-controller-speed-center-design.md. In Handheld the touch screen is a
  * second pointer, as on Android where the gamepad pointer and touch coexist (owner 2026-12-06: the
  * earlier Handheld deviation, no stick pointer and no A/X click, is removed because the controller
  * must work in Handheld too).
@@ -55,6 +58,8 @@ enum pad_event_kind {
     PAD_EVENT_SCROLL,             /* x, y, amount (+1 up/left, -1 down/right) */
     PAD_EVENT_OPTIONS,            /* Plus: open the game's Options, or close them when open */
     PAD_EVENT_FLOOR,              /* L/R: amount -1 = one floor down (L), +1 = one floor up (R) */
+    PAD_EVENT_SPEED,              /* Y: the next game speed (Normal, Fast, Ultra, Normal...); the receiver keeps the count */
+    PAD_EVENT_CENTER,             /* R3: centre the camera on the active Sim */
     PAD_EVENT_CAMERA,             /* dx, dy, radians, zoom, pitch */
     PAD_EVENT_DPAD_PAN            /* x, y: pointer position (what is under it decides), dx, dy: camera pan */
 };

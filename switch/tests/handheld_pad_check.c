@@ -314,15 +314,12 @@ static void plus_does_nothing_while_a_dialog_or_a_text_field_is_up(void)
     CHECK_EQ(count_any(&rig, ENTRY_KEY), 0);
 }
 
-static void minus_pauses_and_y_does_nothing(void)
+static void minus_pauses_and_waits_for_a_text_field(void)
 {
     struct rig rig;
     rig_init(&rig);
     rig.game.context = TOUCH_CONTEXT_LIVE;
     idle_for(&rig, INPUT_MODE_HANDHELD, 40);
-    hold(&rig, INPUT_BUTTON_Y, 4);
-    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
-    CHECK_EQ(count_any(&rig, ENTRY_KEY), 0); /* Y is free */
     hold(&rig, INPUT_BUTTON_MINUS, 20);
     CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x50, 1), 1); /* the P key, once */
     idle_for(&rig, INPUT_MODE_HANDHELD, 120);
@@ -330,6 +327,73 @@ static void minus_pauses_and_y_does_nothing(void)
     rig.game.context = TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_TEXT_FOCUS; /* a Sim is being named: no "p" is typed */
     hold(&rig, INPUT_BUTTON_MINUS, 4);
     CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x50, 1), 1);
+}
+
+/* Y cycles the game speed and R3 centres the camera (spec 2026-12-10): the keys 1, 2, 3 and Enter, in Live only. */
+static void y_cycles_the_game_speed_in_live(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_Y, 20); /* held for 160 ms: one press, the key 2 (Fast) */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x32, 1), 1);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x32, 0), 1); /* released after the usual 90 ms */
+    hold(&rig, INPUT_BUTTON_Y, 4);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x33, 1), 1); /* Ultra */
+    hold(&rig, INPUT_BUTTON_Y, 4);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x31, 1), 1); /* and round to Normal */
+    CHECK_EQ(count_any(&rig, ENTRY_KEY), 6); /* three taps, a down and an up each, nothing else */
+    CHECK_EQ(count_any(&rig, ENTRY_ORBIT), 0);
+}
+
+static void r3_centres_the_camera_with_enter_in_live_and_the_stick_keeps_orbiting(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE;
+    idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+    hold(&rig, INPUT_BUTTON_STICK_RIGHT, 20); /* held for 160 ms: one Enter */
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x0D, 1), 1);
+    idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x0D, 0), 1);
+    CHECK_EQ(count_any(&rig, ENTRY_KEY), 2);
+    for (int frames = 0; frames < 8; ++frames) /* pressed again while the right stick orbits: the orbit goes on */
+        tick_sticks(&rig, INPUT_MODE_HANDHELD, INPUT_BUTTON_STICK_RIGHT, (struct stick_vector){0.0f, 0.0f},
+                    (struct stick_vector){1.0f, 0.0f});
+    CHECK(count_any(&rig, ENTRY_ORBIT) >= 7);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x0D, 1), 2);
+}
+
+static void y_and_r3_do_nothing_outside_live(void)
+{
+    static const uint32_t contexts[] = {TOUCH_CONTEXT_TOWN, TOUCH_CONTEXT_BUY, TOUCH_CONTEXT_BUILD,
+        TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_MODAL, TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_TEXT_FOCUS,
+        TOUCH_CONTEXT_OPTIONS | TOUCH_CONTEXT_LIVE, TOUCH_CONTEXT_CAS, TOUCH_CONTEXT_LIVE | TOUCH_CONTEXT_LOADING, 0};
+    struct rig rig;
+    for (size_t index = 0; index < sizeof contexts / sizeof contexts[0]; ++index) {
+        rig_init(&rig);
+        rig.game.context = contexts[index];
+        idle_for(&rig, INPUT_MODE_HANDHELD, 40);
+        hold(&rig, INPUT_BUTTON_Y | INPUT_BUTTON_STICK_RIGHT, 20);
+        idle_for(&rig, INPUT_MODE_HANDHELD, 120);
+        CHECK_EQ(count_any(&rig, ENTRY_KEY), 0); /* no digit and no Enter into a dialog, a field or another mode */
+    }
+}
+
+static void y_and_r3_work_in_docked_mode_too(void)
+{
+    struct rig rig;
+    rig_init(&rig);
+    rig.game.context = TOUCH_CONTEXT_LIVE;
+    idle_for(&rig, INPUT_MODE_DOCKED, 40);
+    tick(&rig, INPUT_MODE_DOCKED, INPUT_BUTTON_Y | INPUT_BUTTON_STICK_RIGHT, 0.0f, 0.0f);
+    idle_for(&rig, INPUT_MODE_DOCKED, 120);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x32, 1), 1);
+    CHECK_EQ(count_kind(&rig, ENTRY_KEY, 0x0D, 1), 1);
 }
 
 static void the_shoulders_change_floors_in_a_lot_and_do_not_turn_the_camera(void)
@@ -373,7 +437,11 @@ int main(void)
     the_right_stick_orbits_and_no_longer_pans();
     plus_opens_the_options_with_f5_and_closes_them_with_the_mode_key();
     plus_does_nothing_while_a_dialog_or_a_text_field_is_up();
-    minus_pauses_and_y_does_nothing();
+    minus_pauses_and_waits_for_a_text_field();
+    y_cycles_the_game_speed_in_live();
+    r3_centres_the_camera_with_enter_in_live_and_the_stick_keeps_orbiting();
+    y_and_r3_do_nothing_outside_live();
+    y_and_r3_work_in_docked_mode_too();
     the_shoulders_change_floors_in_a_lot_and_do_not_turn_the_camera();
     the_shoulders_do_nothing_in_town();
     return check_finish("handheld_pad");
