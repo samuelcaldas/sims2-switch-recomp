@@ -777,9 +777,11 @@ This repository is a fork of `phys-winner/pc_decomp_ts2` (local remote `upstream
 base `674d452` (2026-12-04) upstream has two release commits the fork lacks: `22a39be` "Prepare The Sims 2 for Android 0.5-dev"
 (2026-12-08, 161 files, +14256/-760) and `278d0b5` 0.5.1-dev (2026-12-10, 56 files). Branch `upstream-0-5` (from `main` `96981fb`) merged
 **only the first one** (merge commit `f747391`, then the fixes below) and went into `main` by the owner's decision of 2026-12-11
-("mesclar"), with a merge commit that keeps every commit of the branch. The merge is local: `main` was not pushed, and no NRO with the merge
-is on the console SD. `278d0b5` is not merged: on a trial merge it also conflicts in `tools/check_touch.py` (the fork refactored it in
-`8893ef9`) and again in `android/render/s2r_gles.c`.
+("mesclar"), with a merge commit that keeps every commit of the branch. `main` with this merge was pushed to `origin` on 2026-12-11
+(`0a388f7`, at the owner's request). `278d0b5` is not in `main`: it is merged on the branch `upstream-0-5-1` (the docs of that merge are
+on the branch), where its conflicts in `tools/check_touch.py` (the fork refactored it in `8893ef9`) and in
+`android/render/s2r_gles.c` were resolved; an NRO built from that branch (`f7ebc3a2`, build `428d72d`) is on the console SD since
+2026-12-11 17:12 and the owner's verdict is pending.
 
 Upstream's own words (not verified by us): Castaway Stories next to the Legacy Collection, touch targeting and camera, UI scaling and
 fonts, Create-a-Sim layout, MSAA and render targets, loading, image processing, audio, ARMv7 memory, saves and recovery; "the exact
