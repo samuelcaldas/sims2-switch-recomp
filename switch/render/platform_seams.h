@@ -23,6 +23,11 @@ void ANativeWindow_release(ANativeWindow *window);
 int ANativeWindow_getWidth(ANativeWindow *window);
 int ANativeWindow_getHeight(ANativeWindow *window);
 
+/* Android's <sys/system_properties.h> is not included on Switch; shared renderer code sizes its property buffers
+ * with PROP_VALUE_MAX (92 on Android). Every lookup here is empty. */
+#ifndef PROP_VALUE_MAX
+#define PROP_VALUE_MAX 92
+#endif
 int __system_property_get(const char *name, char *value);
 pid_t gettid(void);
 
