@@ -48,6 +48,8 @@ def main():
     host.run_probe("cursor_visibility", "cursor_visibility_check.c", ["pad_mapper.c", "input_frame.c"], ["cursor_visibility.c"])
     host.run_probe("input_pump", "input_pump_check.c", [], ["input_pump.c"])
     host.run_probe("mem_stress", "mem_stress_check.c", [], ["mem_stress.c"])
+    host.run_probe("gfx_presets", "gfx_presets_check.c", [], [],
+                   ["switch/launcher/gfx_options.c", "switch/launcher/gfx_presets.c"])
     host.run_probe("thread_profile", "thread_profile_check.c", [],
                    ["thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                     "thread_profile_format.c"])
