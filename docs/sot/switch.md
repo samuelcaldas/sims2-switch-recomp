@@ -760,6 +760,80 @@ they cannot be joined from the exit path: guest threads are the game's own.
   on the SD, `gio copy` the staged file over it, read it back and compare (the local, unversioned helper `tmp/sd_copy_nro.sh` does
   these steps); the first line of the next launcher log must then show `sha=2fabc7a`.
 
+## Upstream 0.5-dev merged on a branch — EMULATOR-ONLY boot, device UNVERIFIED
+
+This repository is a fork of `phys-winner/pc_decomp_ts2` (local remote `upstream`, fetch only, push URL disabled). Since the common
+base `674d452` (2026-12-04) upstream has two release commits the fork lacks: `22a39be` "Prepare The Sims 2 for Android 0.5-dev"
+(2026-12-08, 161 files, +14256/-760) and `278d0b5` 0.5.1-dev (2026-12-10, 56 files). Branch `upstream-0-5` (worktree
+`.worktrees/upstream-0-5`, from `main` `96981fb`) merges **only the first one** (merge commit `f747391`, then the fixes below). It is not
+merged into `main`, not pushed, and its NRO is not on the console SD. `278d0b5` is not merged: on a trial merge it also conflicts in
+`tools/check_touch.py` (the fork refactored it in `8893ef9`) and again in `android/render/s2r_gles.c`.
+
+Upstream's own words (not verified by us): Castaway Stories next to the Legacy Collection, touch targeting and camera, UI scaling and
+fonts, Create-a-Sim layout, MSAA and render targets, loading, image processing, audio, ARMv7 memory, saves and recovery; "the exact
+release APK has not had a fresh device run".
+
+**Conflicts** (3 files, 4 hunks, all additive on both sides, both kept): `android/render/s2r_core.c` (upstream's `debug.sims2.tilesafe`
+read goes inside the fork's `!VOID_PLATFORM_IS_SWITCH` block: `PROP_VALUE_MAX` and the property API do not exist on Switch, the first
+compile sweep failed on it, so `s2r_tilesafe` stays 0 there), `android/render/s2r_gles.c` (2 hunks: the fork's Switch profile, frame
+stats and cursor overlay stay, upstream's `glFinish()` when `s2r_tilesafe` is set is kept), `android/render/s2r_present.c`.
+
+**What the merge needed besides the conflicts**, each found by a check going red and recorded RED to GREEN in the commit messages:
+
+| Check | What upstream 0.5-dev did | Fix |
+|---|---|---|
+| compile sweep (`check_switch_m3_sweep.py`) | 12 new runtime sources; `tools/build_android.py` reads `LOCALAPPDATA` strictly, and the Switch tools import it on Linux (KeyError, job `20261211-091122-cc2ad4`) | `switch/m3_compile_sweep.json` lists 114 sources; the tolerant fallback of the base is restored |
+| line numbers of `sims2_settings.c` | 85 new lines | the fork's `#line` after the Switch hook of `s2_fit_tick` is 410 |
+| `check_platform_guards.py` | 10 raw `#ifdef __ANDROID__` in `sims2_previews.c` | `VOID_PLATFORM_IS_ANDROID` |
+| `check_switch_rename_replace.py` | 2 bare `rename()` over an existing file: `persist_graphics_setting` (the port's graphics choice written into `userProps.xml`) and the Castaway UI package | `void_rename_replace`. E15 again: on Switch the first would never have saved a graphics choice |
+| `check_switch_gles_compile.py` | `d3d9_device.c` uses `s2_pie_timing_enabled`, `s2_pie_timing_stage` and `s2_ui_factor`, which the GLES probe does not link | stubs in `switch/render/probe_services.c` |
+| `check_guest_mem_routing.py` (also the rows of `check_android_verify.py` and `check_prepare_worktree.py`) | the ARM32 image window fails when `prctl(PR_SET_VMA)` fails, and qemu-user cannot name a mapping | `android/tools/qemu_prctl_shim.c`, linked into the qemu-arm probes only (ARM32 Android, no Switch effect); the naming itself is not exercised there |
+| `check_determinism.py` | two Android-only tools read `os.environ` | `tools/determinism_allowlist.json` |
+
+**Evidence** (queue jobs; the emulator is EMULATOR-ONLY, nothing here is a console result):
+
+- Compile sweep of the 114 runtime sources with devkitA64: `20261211-091431-35157f`, 114 of 114, run on the merge working tree before it was
+  committed (the run before it, `20261211-091336-1b3a94`, passed 113 of 114: the `PROP_VALUE_MAX` failure; the one before, `20261211-091122-cc2ad4`,
+  died on the `LOCALAPPDATA` import). `build_generated mode=patched` `20261211-091846-4bccd9`: 446 objects, 434 from the cache and 12 rebuilt.
+- Link at the last code commit `f50fea2` (tree clean): `20261211-093224-dd94ca`, NRO sha256 `9e321fa206f4...`, 147071535 B. The ELF holds the
+  new native overrides (`readelf -s`: `sub_A0A656F0`, `sub_A0C0F2B2`, `sub_A07445B1`, `sub_A035EC70`, `sub_A035EC55`, `s2_defer_card_family_preview`).
+- Emulator, same arguments and the same `sims2.ini` and zip as the baseline `20261210-195144-6b0572` (`main`, NRO `702e9da5...`, 252.5 s, 162
+  heartbeats). Two runs of the merged code: `20261211-092052-db9e83` (`889118e`, 251.7 s, 159 heartbeats) and `20261211-093241-0be1d5` (`f50fea2`,
+  NRO `9e321fa2...`, 250.9 s, 160 heartbeats); both pass, marker found. In all three runs: same last present (`frame=300`), same last progress
+  (`mapview-ret count=9`), same last import (`CoInitializeSecurity`), no STOP line, and identical frame statistics (frames 30 and 120:
+  `1920x1080 nonblack=288 distinct=2 hash=1898f27f835ebc25`). The tag counts of the log (local, unversioned helper `tmp/compare_emulator_results.py`) differ in three places, each
+  looked at: (1) the game opens two audio output streams one after the other; the second lasts 64 to 66 s in all three runs, the first lasts 76 s
+  (baseline), 83 s (`889118e`) and 60 s (`f50fea2`), so the line count of the first stream varies by 23 s between the two merged runs as much as
+  between `main` and the merge (INFERRED: emulator scheduling; the cause was not traced); (2) heartbeats follow the run length; (3) the SD-log block in
+  the job log is a 201-line tail, and in the last run it holds the two `SIMS2_SWITCH_GLES_GL_*` lines that the other runs had already pushed out.
+  The emulator stops at the splash and the first presents, as in every earlier run: it never reaches the game world.
+- `check_all` with `require_all=true` on `f50fea2` (tree `a4bac1f8c7`, clean): `20261211-093807-bf29bc`, 110 rows, 109 PASS and 1 FAIL,
+  `check_switch_m3_identity.py`, which is red by design here (next item). The run before the four fixes, `20261211-092135-03818f` on `889118e`, had 7 red rows;
+  the table above says which fix cleared each.
+- Identity against upstream: `tools/check_switch_m3_identity.py` compares with `main`, so after merging upstream it reports DIFFERS for 25 of
+  its 32 files (7 SAME; its own 6 unit tests pass) by design; it goes back to a trivial pass once the branch is in `main`. Its useful content was re-derived with a local,
+  unversioned helper (`tmp/identity_delta_compare.py`): for each android source that differs from upstream `22a39be` (29 files), the preprocessed desktop
+  delta against `22a39be` equals the fork's delta against the old base `674d452`: 28 compared, 0 drift, so the fork's guards and routing stayed where they
+  were; `sims2_cs_overlay.c` (the 29th) cannot be preprocessed by that tool (more than 12 stub headers), so its `rename` swap rests on the
+  `void_rename_replace` macro mapping to `rename` off Switch (read, not tool-checked). The Android NDK identity is NOT RUN.
+
+**What Legacy on Switch inherits** (code linked, behaviour INFERRED from the sources and upstream's text, not seen in a run):
+a hor+ camera (`sims2_aspect.c`, `sub_A0A656F0`: on a backbuffer wider than 4:3 the 4:3 vertical field of view is kept and the horizontal one
+grows, instead of cropping top and bottom, so 16:9 shows more to the sides); a catalogue filter by installed pack (`sims2_pack_catalog.c`,
+`sub_A0C0F2B2`: it uses the same test as `main.c:pack_present`, which the emulator log shows true for every pack, so on the zip the emulator
+mounts it hides nothing, while a zip without some pack would hide the objects that only that pack provides); native D3DX conversion kernels
+(`sims2_pixels.c`, `sub_A07445B1`, written to be bit-exact); a deferred lot-card family preview; write-back through the read cache for the
+canonical Create-a-Sim thumbnail files (`files.c`, log `[cas-writeback] enabled=<0|1> limit=1048576`); a `[file-write]` log line per slow write. The Castaway code is
+merged but not used by the Legacy game (gated by `s2_is_castaway()`). One possible cost to measure: `run_draw` in `d3d9_device.c`, the callback every queued draw goes through (`d3d_rt_begin`), calls
+`getenv("PORT_OPTION_FONT_QUALITY")` on each call (not in `main` or the base). No speed, memory or playability claim is made for any of this.
+
+**Not shown**: anything past the first presents (the game world, CAS, the catalogue, saves, audio quality); the console (not connected during
+the work; the verdict is the owner's); the ARM32 naming of the image window and every Android device path (no device run, as upstream says
+for its APK).
+
+**Next**: the owner decides whether the branch goes into `main` and whether a console run of its NRO is wanted (copy only on request, NRO
+only, the usual backup first). `278d0b5` needs its own merge (above).
+
 ## Docker config versionada
 
 All Dockerized Switch/Android jobs use versioned `compose.yml` files (see
