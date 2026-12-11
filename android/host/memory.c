@@ -388,7 +388,8 @@ static int valid_protect(uint32_t protect)
 
 #if VOID_PLATFORM_IS_SWITCH
 /* Switch: a range inside chunks that are already mapped needs no new kernel object, and only a handful exist, so those
- * ranges come first (E16: the first fit opened a new chunk while the ones holding the EXE and the DLL sat nearly empty). */
+ * ranges come first (E16: the first fit opened a new chunk while the ones holding the EXE and the DLL sat nearly empty),
+ * but below 0x80000000 before above (E17: the game's D3DX constant table reads a pointer above 2 GiB as a name). */
 static int switch_blocked(uint32_t granule, void *context)
 {
     (void)context;
@@ -401,10 +402,28 @@ static int switch_backed(uint32_t base, uint32_t span, void *context)
     return guest_mem_switch_range_is_backed(GPTR(base), span);
 }
 
+static int switch_affordable(uint32_t base, uint32_t span, void *context)
+{
+    (void)context;
+    return guest_mem_switch_range_fits_budget(GPTR(base), span);
+}
+
+/* E17: a bottom-up pick at or above 0x80000000 means nothing fit below it; say so for the first few. */
+static void switch_note_high_pick(uint32_t base, uint32_t size, int top_down)
+{
+    static int noted;
+    if (top_down || base < 0x80000000u || noted >= 8)
+        return;
+    noted++;
+    void_log("[va] pick above 2 GiB: base=%08X size=%u (nothing fit below it)", base, size);
+}
+
 static uint32_t find_free(uint32_t size, int top_down)
 {
-    struct va_policy_view view = { switch_blocked, switch_backed, NULL };
-    return va_policy_pick(&view, size, GUEST_USER_TOP >> 16, top_down);
+    struct va_policy_view view = { switch_blocked, switch_backed, switch_affordable, NULL };
+    uint32_t base = va_policy_pick(&view, size, GUEST_USER_TOP >> 16, top_down);
+    switch_note_high_pick(base, size, top_down);
+    return base;
 }
 #else
 static uint32_t find_free(uint32_t size, int top_down)

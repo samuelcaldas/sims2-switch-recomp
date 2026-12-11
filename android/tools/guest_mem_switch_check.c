@@ -531,6 +531,28 @@ static void check_range_is_backed(uint8_t *base)
     decommit_chunk_heads(base + 2 * CHUNK_BYTES, 1);
 }
 
+static void check_range_fits_budget(uint8_t *base)
+{
+    guest_mem_switch_set_handle_budget(2);
+    expect(guest_mem_switch_range_fits_budget(base, PAGE_BYTES) == 1, "one unmapped chunk fits an empty budget of two");
+    expect(guest_mem_switch_range_fits_budget(base, 2 * CHUNK_BYTES) == 1, "two unmapped chunks fit a budget of two");
+    expect(guest_mem_switch_range_fits_budget(base, 3 * CHUNK_BYTES) == 0, "three unmapped chunks do not");
+    commit_chunk_heads(base + CHUNK_BYTES, 1);
+    expect(guest_mem_switch_range_fits_budget(base + CHUNK_BYTES, PAGE_BYTES) == 1, "a mapped chunk always fits");
+    expect(guest_mem_switch_range_fits_budget(base, 2 * CHUNK_BYTES) == 1, "one mapped and one new chunk fit");
+    expect(guest_mem_switch_range_fits_budget(base, 3 * CHUNK_BYTES) == 0, "one mapped and two new chunks do not");
+    commit_chunk_heads(base + 3 * CHUNK_BYTES, 1);
+    expect(guest_mem_switch_range_fits_budget(base, PAGE_BYTES) == 0, "a full budget refuses an unmapped chunk");
+    expect(guest_mem_switch_range_fits_budget(base + CHUNK_BYTES, PAGE_BYTES) == 1, "a full budget still fits a mapped chunk");
+    expect(guest_mem_switch_range_fits_budget(base, 0) == 0, "size 0 does not fit");
+    expect(guest_mem_switch_range_fits_budget(base + 1, PAGE_BYTES) == 0, "an unaligned range does not fit");
+    expect(guest_mem_switch_range_fits_budget(base - PAGE_BYTES, 2 * PAGE_BYTES) == 0, "a range before the window does not fit");
+    expect(guest_mem_switch_range_fits_budget(NULL, PAGE_BYTES) == 0, "NULL does not fit");
+    decommit_chunk_heads(base + CHUNK_BYTES, 1);
+    decommit_chunk_heads(base + 3 * CHUNK_BYTES, 1);
+    guest_mem_switch_set_handle_budget(SWITCH_HANDLE_BUDGET);
+}
+
 static void check_chunk_map_description(uint8_t *base)
 {
     char text[128];
@@ -615,6 +637,7 @@ int main(int argc, char **argv)
     check_rejections(base);
     check_game_allocation_pattern_fits_budget(base);
     check_range_is_backed(base);
+    check_range_fits_budget(base);
     check_chunk_map_description(base);
     check_capacity_failure_names_the_chunk_map(base);
     check_release(base);
