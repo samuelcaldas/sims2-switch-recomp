@@ -216,6 +216,17 @@ passes but the identity comparison could not preprocess the files, so identity c
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
 
+**Compile sweep object cache key** (found on 2026-12-11, while merging upstream 0.5.1-dev; the holes are older than that merge).
+`header_digest()` of `tools/build_switch_runtime.py` is part of the cache key of every object the sweep compiles. It used to hash
+only six of the nine include folders (`switch/platform`, `switch/render` and `switch/runtime` were missing) and only `*.h`, so
+an edit to a header in those folders, to one of the eight `.inc` fragments in `android/host` or to the patched dlmalloc source
+(all `#include`d by runtime sources) kept returning the cached result of the unedited file: a sweep of 114 sources that ends in
+about a second is a cached result, not a compile. `HEADER_FOLDERS` now lists all nine folders and `digest_paths()` also lists
+the `.inc` fragments and that source. `tools/check_switch_sweep_header_digest.py` fails when an include folder is missing
+from the digest and when a file a runtime source can include (a textual scan of the quoted `#include` lines, every `#if` branch
+taken) is not hashed. The one stale result seen was a cached failure on the merge branch; whether an earlier sweep on `main`
+was ever served a stale object is not known (the objects of earlier runs are gone).
+
 ## GLES renderer spike
 
 Status: **spike, not playable**. The standalone renderer NRO links the native GLES backend,
