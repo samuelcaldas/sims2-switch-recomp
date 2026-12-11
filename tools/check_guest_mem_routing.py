@@ -21,6 +21,11 @@
    `apt autoremove` and by the Software Updater. With the tools gone the step
    is skipped; with only the libc and headers gone it fails with
    "'_Float128' is not supported on this target" (seen on 2026-12-09).
+   The ARM32 probes also link android/tools/qemu_prctl_shim.c: qemu-user cannot
+   name a guest mapping (prctl PR_SET_VMA fails with EINVAL) and the ARM32 image
+   window of upstream 0.5-dev (android/runtime/arm32_image_window.h) fails its
+   reservation when naming fails. The shim answers success for that one option,
+   so the naming itself is not exercised under qemu; a device run covers it.
 4. The VM fixtures of tools/check_vm_host_pages.py (simulated 4 KiB and
    16 KiB host pages), its device probe (real mappings, here on the 4 KiB
    build host) and tools/check_memory_metadata.py (metadata, queries,
@@ -38,6 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MEMORY = ROOT / 'android/host/memory.c'
 BACKEND = ROOT / 'android/host/guest_mem_posix.c'
+QEMU_SHIM = ROOT / 'android/tools/qemu_prctl_shim.c'
 PROGRAMS = (ROOT / 'android/tools/heap_check.c', ROOT / 'android/tools/guest_mem_routing_probe.c')
 DLMALLOC = ROOT / 'reference/dlmalloc/doc/dlalloc-2.8.6/malloc.c'
 RAW_CALL = re.compile(r'\b(mmap|munmap|mprotect|madvise)\(')
@@ -137,7 +143,7 @@ def arm_object(source, work):
 
 
 def build_arm(program, work):
-    objects = [arm_object(program, work), arm_object(BACKEND, work)]
+    objects = [arm_object(program, work), arm_object(BACKEND, work), arm_object(QEMU_SHIM, work)]
     output = work / (program.stem + '.arm')
     subprocess.run(['arm-linux-gnueabi-ld', '-static', '-o', str(output), str(ARM_LIBC / 'crt1.o'),
                     str(ARM_LIBC / 'crti.o'), str(ARM_GCC / 'crtbeginT.o'), *objects, '-L' + str(ARM_GCC),
