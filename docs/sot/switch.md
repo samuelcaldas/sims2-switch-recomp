@@ -908,7 +908,8 @@ header, three were skipped in the previous merge, and the identity helper below 
   `20261211-145915-328083`: pass, 116.5 s.
 - Link at `428d72d` (tree `680477c3`, clean): `20261211-162044-b5e629`, 261.1 s, NRO sha256 `f7ebc3a283a12d53faa1377655b3f94fb0161bc7ff0cc9525acbf512c99bfc6f`,
   147079727 B. The file the emulator ran is staged with its link map in `tmp/switch-nro-staging/20261211-428d72d-f7ebc3a2/` (local; sha256 equal to the
-  link result). It was not copied to the console SD. The commits after `428d72d` change only `tools/` and docs (`git diff --stat 428d72d HEAD`), no input of the NRO.
+  link result, re-read after the two `check_all` runs rebuilt the worktree copy, which now has another hash, `2293eb47...`, as it embeds the commit it was built from).
+  It was not copied to the console SD. The commits after `428d72d` change only `tools/` and docs (`git diff --stat 428d72d HEAD`), no input of the NRO.
 - Emulator `20261211-162535-6f2d48` (that NRO; arguments identical to the previous section's `20261211-093241-0be1d5`, compared field by field in the two job files;
   same `sims2.ini` hash and zip stat): pass, 253.3 s, 163 heartbeats. Same last present (`frame=300`), last progress (`mapview-ret count=9`) and last import
   (`CoInitializeSecurity`), no STOP line; frames 30 and 120 `1920x1080 nonblack=288 distinct=2 hash=1898f27f835ebc25`, identical to the baseline; the full launcher logs
@@ -917,9 +918,13 @@ header, three were skipped in the previous merge, and the identity helper below 
   the first one's length varies between runs, as in the previous section, INFERRED, not traced); `GLES_GL_VERSION` and `GLES_GL_RENDERER` 2 to 1 because the job log
   prints only the first 200 lines of the launcher log and in this run they are lines 207 and 208 (190 and 191 in the baseline): this run started from a fresh SD
   folder (a new worktree), so there was no `[void] registry: 27 keys` load line and the eight `rename replaced an existing file ... registry.txt` notes (the E15 fix path,
-  capped at 8) come early, lines 49 to 63, where the baseline's came at 221 and 222. The log holds no `feedback snapshot` and no `pass-boundary` line: the first would
-  print only if the property read non-empty, and the second (`feedback snapshot WxH for sampled render target`, once, at first use) is the one that proves the new GL
-  path ran, so that path was NOT exercised by this boot. The emulator stops at the splash and the first presents, as in every earlier run.
+  capped at 8) come early, lines 49 to 63, where the baseline's came at 221 and 222. The logs hold no `feedback snapshot` and no `pass-boundary` line. The enabled/disabled
+  lines for `debug.s2.feedback` and `debug.s2.passflush` print only when the property changes from empty, so they never print on Switch; the one-shot `feedback snapshot WxH
+  for sampled render target` line, printed at the first copy, is absent, while the renderer's other `[s2r-gl]` messages are there (27 lines in each log, among them the MSAA
+  pass and `window present: shader pass`), so the logs do carry this code's output: the copy path was NOT exercised by this boot. Audio, on the other hand, shows in the
+  game logs (EMULATOR-ONLY): the baseline run has `[snd] default interpolation: linear (25) -> native cubic (100)` and `config=100 snapshot=100 applied=100`, this run has
+  `[snd] default interpolation: linear (25) (port option off)` at both mixer setups and `config=25 snapshot=25 applied=25`; what the mixer then does to the sound is not
+  shown. The emulator stops at the splash and the first presents, as in every earlier run.
 - Identity against upstream: `tools/check_switch_m3_identity.py` compares with the merge base with `main`, so on this branch (merge base: `main`'s tip `47c849f`, which already holds 0.5-dev) it is red by design: 11 files, 1 SAME and 10 DIFFERS, its own 6 unit tests pass, and
   each DIFFERS file is one of the 38 android files `278d0b5` changed, with no android file changed on the fork side beyond that list (`comm` of the two lists, empty). The substitute (local,
   unversioned `tmp/identity_delta_compare.py`, old tree `main` at `47c849f` against `22a39be`, new tree against `278d0b5`): 29 files compared, 0 skipped, **0 drift**
@@ -942,8 +947,9 @@ header, three were skipped in the previous merge, and the identity helper below 
   cost of the copies is NOT measured; the console is already slow (E14). `dump_vertex_fetch()` runs only while a trace frame is recorded and `debug.s2.dumpvs` matches,
   so never on Switch.
 - **Audio goes back to linear interpolation**: 0.5-dev forced the cubic kernel (config 25 to 100); 0.5.1-dev does that only when `PORT_OPTION_AUDIO_CUBIC=1`. Nothing in
-  `switch/` exports that variable (`git grep`), so on Switch the game keeps its own linear default (25), which `main` today does not (cubic). VERIFIED-SRC; whether it
-  sounds different or saves CPU on the console is not known. An ini key that exports the variable would bring the cubic back; not done, it is the owner's call.
+  `switch/` exports that variable (`git grep`), so on Switch the game keeps its own linear default (25), which `main` today does not (cubic). VERIFIED-SRC, and seen in the
+  emulator logs (above); whether it sounds different or saves CPU on the console is not known. An ini key that exports the variable would bring the cubic back; not done,
+  it is the owner's call.
 - **Create-a-Sim panes keep their original placement**: the 0.5-dev pane moves run only when `PORT_OPTION_CAS_LAYOUT=1`, which nothing on Switch exports (Android sets it
   only from a QA extra in `GameActivity.java`). On `main` today the moves run by default. VERIFIED-SRC; how CAS looks at 16:9 on the console is not known.
 - **Lot-card previews**: `s2_preview_tick()` now runs on every input pump (it used to run only when no input was pending) and the scheduler spaces slow jobs with the new
