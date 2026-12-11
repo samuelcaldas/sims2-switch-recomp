@@ -797,6 +797,8 @@ stats and cursor overlay stay, upstream's `glFinish()` when `s2r_tilesafe` is se
   died on the `LOCALAPPDATA` import). `build_generated mode=patched` `20261211-091846-4bccd9`: 446 objects, 434 from the cache and 12 rebuilt.
 - Link at the last code commit `f50fea2` (tree clean): `20261211-093224-dd94ca`, NRO sha256 `9e321fa206f4...`, 147071535 B. The ELF holds the
   new native overrides (`readelf -s`: `sub_A0A656F0`, `sub_A0C0F2B2`, `sub_A07445B1`, `sub_A035EC70`, `sub_A035EC55`, `s2_defer_card_family_preview`).
+  The file the emulator ran is staged with its link map in `tmp/switch-nro-staging/20261211-f50fea2-9e321fa2/` (local, sha256 re-read after the
+  final `check_all` rebuilt the worktree copy: equal). It was not copied to the console SD.
 - Emulator, same arguments and the same `sims2.ini` and zip as the baseline `20261210-195144-6b0572` (`main`, NRO `702e9da5...`, 252.5 s, 162
   heartbeats). Two runs of the merged code: `20261211-092052-db9e83` (`889118e`, 251.7 s, 159 heartbeats) and `20261211-093241-0be1d5` (`f50fea2`,
   NRO `9e321fa2...`, 250.9 s, 160 heartbeats); both pass, marker found. In all three runs: same last present (`frame=300`), same last progress
@@ -804,8 +806,12 @@ stats and cursor overlay stay, upstream's `glFinish()` when `s2r_tilesafe` is se
   `1920x1080 nonblack=288 distinct=2 hash=1898f27f835ebc25`). The tag counts of the log (local, unversioned helper `tmp/compare_emulator_results.py`) differ in three places, each
   looked at: (1) the game opens two audio output streams one after the other; the second lasts 64 to 66 s in all three runs, the first lasts 76 s
   (baseline), 83 s (`889118e`) and 60 s (`f50fea2`), so the line count of the first stream varies by 23 s between the two merged runs as much as
-  between `main` and the merge (INFERRED: emulator scheduling; the cause was not traced); (2) heartbeats follow the run length; (3) the SD-log block in
-  the job log is a 201-line tail, and in the last run it holds the two `SIMS2_SWITCH_GLES_GL_*` lines that the other runs had already pushed out.
+  between `main` and the merge (INFERRED: emulator scheduling; the cause was not traced); (2) the heartbeat count is 162, 159 and 160 for run
+  lengths of 252.5, 251.7 and 250.9 s, a spread of 3 that does not follow the length (INFERRED: timer jitter); (3) the job log prints only the first 200
+  lines of the launcher log (`dump_sdmc_from_host` in `tools/run_switch_emulator.py`), so whether the two `SIMS2_SWITCH_GLES_GL_*` lines show depends
+  on how many lines came before them: the renderer started about 2 s earlier in the last run (emulator clock 24.1 s against 26.3 s and 26.0 s). The
+  launcher log of the last run, read in full from the host SD directory, has 1096 lines and reaches heartbeat 155 at 246 s of a 250.9 s run, so it
+  was written throughout; the earlier two runs' files were overwritten, so this was not compared with them.
   The emulator stops at the splash and the first presents, as in every earlier run: it never reaches the game world.
 - `check_all` with `require_all=true` on `f50fea2` (tree `a4bac1f8c7`, clean): `20261211-093807-bf29bc`, 110 rows, 109 PASS and 1 FAIL,
   `check_switch_m3_identity.py`, which is red by design here (next item). The run before the four fixes, `20261211-092135-03818f` on `889118e`, had 7 red rows;
@@ -829,7 +835,10 @@ merged but not used by the Legacy game (gated by `s2_is_castaway()`). One possib
 
 **Not shown**: anything past the first presents (the game world, CAS, the catalogue, saves, audio quality); the console (not connected during
 the work; the verdict is the owner's); the ARM32 naming of the image window and every Android device path (no device run, as upstream says
-for its APK).
+for its APK). Two paths of the merged code never ran in any test: the `void_rename_replace` in `persist_graphics_setting` (reached from the
+game's graphics panel when it writes a setting, INFERRED from its call site; `check_switch_rename_replace.py` pins the wiring, nothing executes
+it) and everything behind `s2_is_castaway()`. "Did not break" therefore holds for the boot up to the first presents (frame 300, the splash)
+and for the build, link and host checks, nothing beyond.
 
 **Next**: the owner decides whether the branch goes into `main` and whether a console run of its NRO is wanted (copy only on request, NRO
 only, the usual backup first). `278d0b5` needs its own merge (above).
