@@ -197,7 +197,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M2 real generated code and full link (Docker) | `python3 tools/check_switch_m2_generated.py`, `python3 tools/check_switch_m2_link.py` |
 | M2 hardware gate pre-registration | `python3 tools/check_switch_m2_hardware_gate.py` |
 | M3 compat shims, paths, memory paths (host) | `python3 tools/check_switch_compat_mman.py`, `check_switch_compat_process.py`, `check_switch_compat_wrappers.py`, `check_switch_m3_paths.py`, `check_switch_m3_memory_paths.py` |
-| M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
+| M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_sweep_header_digest.py` (the sweep's object cache key covers every file a runtime source includes), `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
 | M3 patched generated build and link (Docker) | `python3 tools/check_switch_m3_generated.py`, `python3 tools/check_switch_m3_link.py` |
 | M3 probes and facts | `python3 tools/check_switch_m3_probe.py`, `python3 tools/check_switch_m3_facts.py` (RED until the emulator rows are real), `check_switch_m3_emulator_rows.py` |
 | M3 emulator run (needs `--keys`, `--sdmc` with `game.zmi`, `--zip`) | `python3 -I tools/build_switch_zip_index.py --zip <ZIP> --out <DIR>/game.zmi`, then `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --zip <ZIP> --timeout 180 --marker SIMS2_SWITCH_FIRST_PRESENT`; `check_switch_zip_index.py`, `check_switch_m3_zip.py` |
@@ -767,8 +767,8 @@ base `674d452` (2026-12-04) upstream has two release commits the fork lacks: `22
 (2026-12-08, 161 files, +14256/-760) and `278d0b5` 0.5.1-dev (2026-12-10, 56 files). Branch `upstream-0-5` (from `main` `96981fb`) merged
 **only the first one** (merge commit `f747391`, then the fixes below) and went into `main` by the owner's decision of 2026-12-11
 ("mesclar"), with a merge commit that keeps every commit of the branch. The merge is local: `main` was not pushed, and no NRO with the merge
-is on the console SD. `278d0b5` is not merged: on a trial merge it also conflicts in `tools/check_touch.py` (the fork refactored it in
-`8893ef9`) and again in `android/render/s2r_gles.c`.
+is on the console SD. `278d0b5` is not merged into `main`: it is merged on branch `upstream-0-5-1` (next section), where it conflicted in
+`tools/check_touch.py` (the fork refactored it in `8893ef9`), `android/render/s2r_gles.c` and `android/host/sims2_previews.c`.
 
 Upstream's own words (not verified by us): Castaway Stories next to the Legacy Collection, touch targeting and camera, UI scaling and
 fonts, Create-a-Sim layout, MSAA and render targets, loading, image processing, audio, ARMv7 memory, saves and recovery; "the exact
@@ -820,8 +820,8 @@ stats and cursor overlay stay, upstream's `glFinish()` when `s2r_tilesafe` is se
   the table above says which fix cleared each.
 - Identity against upstream: `tools/check_switch_m3_identity.py` compares with the merge base with `main`, so on the branch, with upstream merged, it
   reported DIFFERS for 25 of its 32 files (7 SAME; its own 6 unit tests pass) by design. On `main` itself it now compares `main` with itself, a trivial
-  pass that says nothing about upstream; branches compare against their own merge base with `main`, as before. The next upstream merge (`278d0b5`) will
-  see the same red and needs the same substitute, a local,
+  pass that says nothing about upstream; branches compare against their own merge base with `main`, as before. The next upstream merge (`278d0b5`, next section) saw
+  the same red and used the same substitute, a local,
   unversioned helper (`tmp/identity_delta_compare.py`): for each android source that differs from upstream `22a39be` (29 files), the preprocessed desktop
   delta against `22a39be` equals the fork's delta against the old base `674d452`: 28 compared, 0 drift, so the fork's guards and routing stayed where they
   were; `sims2_cs_overlay.c` (the 29th) cannot be preprocessed by that tool (more than 12 stub headers), so its `rename` swap rests on the
@@ -860,7 +860,107 @@ from now on starts at the pinned revision (`tools/prepare_worktree.py` only init
 **Next**: a console run of the merged code is the owner's call (copy only on request, NRO only, the usual backup first). Two staged NROs (local,
 `tmp/switch-nro-staging/`) let the owner separate two questions: `702e9da5...` (`main` before the merge, with the E19 exit fix, folder
 `20261210-2fabc7a-702e9da5`) and `9e321fa2...` (the same plus upstream 0.5-dev, the code of `main` now, folder `20261211-f50fea2-9e321fa2`).
-`278d0b5` needs its own merge (above).
+`278d0b5` is merged on branch `upstream-0-5-1` (next section), not in `main` yet.
+
+## Upstream 0.5.1-dev merged on branch `upstream-0-5-1` — EMULATOR-ONLY boot, device UNVERIFIED
+
+Upstream's next release commit, `278d0b5` "Prepare The Sims 2 Android 0.5.1-dev" (2026-12-10, 56 files, +11733/-122, parent `22a39be`), is merged on
+branch `upstream-0-5-1` (from `main` `47c849f`; merge commit `f3d3a2d`, then the fix commits below), at the owner's request of 2026-12-11 (create a
+branch, merge the next upstream commit, resolve the conflicts and test that the game on Switch did not break). It is **not in `main`**: merging it is
+the owner's decision, as it was for 0.5-dev. Nothing was pushed and no NRO with this merge is on the console SD. The commit touches no `patches/`,
+`dependencies.json`, `switch/` or `docker/` path, so no checkout repair is needed (the previous section's trap does not repeat).
+
+Upstream's own words (not verified by us): localized Sims2Pack installation and file-manager integration; wish long presses, stale touch blocks and
+Castaway scaled walk targets; CAS framing and preview queue progress; "Restore linear audio by default and expose optional cubic interpolation";
+Castaway neighborhood failure detection and resolver budget aborts; "Update GLES/Vulkan render-target feedback handling and build tooling"; version
+0.5.1-dev/13. "Validation: 15 focused host checks passed", and "no fresh device playtest of this exact release APK". Of the 56 files, 38 are under `android/` (26 of
+them the Android app in Java, 8 `android/host`, 3 `android/render`), 17 are tools and fixtures and one is Castaway resolver data in `research/`.
+
+**Conflicts** (3 files, 4 hunks, all additive on both sides, both kept): `android/host/sims2_previews.c` (upstream's `last_slow_job_end_ns = end;` above the
+fork's `VOID_PLATFORM_IS_ANDROID` guard), `android/render/s2r_gles.c` (upstream's dev-only `dump_vertex_fetch()` placed before the fork's Switch profile
+wrapper `gl_draw` / `gl_draw_body`), `tools/check_touch.py` (2 hunks: the fork split `main()` into short helpers in `8893ef9`; upstream's new assertions were
+applied by hand inside those helpers: six on `sims2_touch.c`, the `TouchLayer.java` required strings, four on `GameActivity.java`, the `setCtrlLatched`,
+`touchBlockJustified` and `logTouchDrop` signatures and the `ctrlButton`/`ctrlLatched` members of the Activity stub). `check_touch.py` is not part of
+`check_all`; run by hand with a Linux JDK it passes (`JAVA_HOME` must point at a folder whose `bin/javac.exe` and `bin/java.exe` are symlinks to the host
+JDK, because the script's default is a Windows path; log `outputs/upstream_sync/check_touch_merged_0_5_1.log`, local).
+
+**What the merge needed besides the conflicts**, each found by a check or job going red and recorded RED to GREEN in the commit messages:
+
+| Check | What upstream 0.5.1-dev did | Fix |
+|---|---|---|
+| compile sweep (`check_switch_m3_sweep.py`) | `s2r_gles.c` sizes two new debug-property buffers with `PROP_VALUE_MAX` (`debug.s2.passflush`, `debug.s2.feedback`), which the Switch build of the file does not define (job `20261211-145420-1fba18`, 113 of 114) | `switch/render/platform_seams.h` defines it as 92, the value of the compat header (`428d72d`) |
+| compile sweep cache (found by the row above) | not upstream: `header_digest()` of `tools/build_switch_runtime.py` hashed 6 of the 9 include folders (`switch/platform`, `switch/render`, `switch/runtime` missing), so the next sweep (job `20261211-145602-db18c0`, 1.2 s) returned the cached failure of the unfixed header | `HEADER_FOLDERS` lists all nine; new host check `tools/check_switch_sweep_header_digest.py` (`e2ac35f`) |
+| same digest, second hole | not upstream: the digest hashed only `*.h`, but eight `.inc` fragments in `android/host` and the patched dlmalloc `malloc.c` are `#include`d by runtime sources | `digest_paths()` also lists `*.inc` and that source; the check scans the quoted includes of every runtime source (`f045b30`). Latent: no `.inc` and not `patches/dlmalloc.patch` changed between the fork base `674d452` and `278d0b5` |
+| `check_determinism.py` | a new Android-only tool, `check_sims2pack.py`, reads `os.environ` (`JAVA_HOME`); and the new digest check wrote its scratch tree through a literal `build/...` path | `tools/determinism_allowlist.json` entry, as for the two Android tools of 0.5-dev; the check takes the path from `R.GEN_DIR` (`bc2b52e`) |
+| `check_switch_m3_identity.py` | red by design on this branch (see Evidence) | none |
+
+Checks that went red for 0.5-dev and stayed green here without a change: `check_switch_rename_replace.py` (225 sources, no bare `rename()` added), `check_platform_guards.py`
+(no raw `__ANDROID__` added; its base comparisons for `sims2_settings.c` and `sims2_touch.c` are SKIPPED because the desktop preprocess stops at the ARM runtime-model
+header, three were skipped in the previous merge, and the identity helper below does cover both files), `check_switch_gles_compile.py` (the GLES probe needed no new stub),
+`check_guest_mem_routing.py`, `check_android_verify.py` and `check_prepare_worktree.py` (the ARM32 `prctl` shim of 0.5-dev still serves), and `check_switch_m3_sweep.py`
+(114 sources; `switch/m3_compile_sweep.json` needed no entry).
+
+**Evidence** (queue jobs; the emulator is EMULATOR-ONLY, nothing here is a console result):
+
+- Compile sweep of the 114 runtime sources with devkitA64 (114 of 114, no new source: `switch/m3_compile_sweep.json` needed no entry): `20261211-145914-3e0b68`
+  (0.6 s, from the objects an earlier run of `check_switch_m3_sweep.py` compiled; that run went straight from the worktree instead of through the queue, once, a lapse
+  of the queue rule) and the sweep row of the first `check_all` below, which compiled every source with the final digest. `build_generated mode=patched`
+  `20261211-145915-328083`: pass, 116.5 s.
+- Link at `428d72d` (tree `680477c3`, clean): `20261211-162044-b5e629`, 261.1 s, NRO sha256 `f7ebc3a283a12d53faa1377655b3f94fb0161bc7ff0cc9525acbf512c99bfc6f`,
+  147079727 B. The file the emulator ran is staged with its link map in `tmp/switch-nro-staging/20261211-428d72d-f7ebc3a2/` (local; sha256 equal to the
+  link result). It was not copied to the console SD. The commits after `428d72d` change only `tools/` and docs (`git diff --stat 428d72d HEAD`), no input of the NRO.
+- Emulator `20261211-162535-6f2d48` (that NRO; arguments identical to the previous section's `20261211-093241-0be1d5`, compared field by field in the two job files;
+  same `sims2.ini` hash and zip stat): pass, 253.3 s, 163 heartbeats. Same last present (`frame=300`), last progress (`mapview-ret count=9`) and last import
+  (`CoInitializeSecurity`), no STOP line; frames 30 and 120 `1920x1080 nonblack=288 distinct=2 hash=1898f27f835ebc25`, identical to the baseline; the full launcher logs
+  (1095 lines against 1096) hold the same set of `SIMS2_SWITCH_*` tags and differ only in the count of the periodic ones (heartbeat 157 against 155, the run being 2.4 s
+  longer). Differences of the job digest, each looked at (`tmp/compare_emulator_results.py`): `AUDIO` 21 to 28 (the game opens two output streams one after the other and
+  the first one's length varies between runs, as in the previous section, INFERRED, not traced); `GLES_GL_VERSION` and `GLES_GL_RENDERER` 2 to 1 because the job log
+  prints only the first 200 lines of the launcher log and in this run they are lines 207 and 208 (190 and 191 in the baseline): this run started from a fresh SD
+  folder (a new worktree), so there was no `[void] registry: 27 keys` load line and the eight `rename replaced an existing file ... registry.txt` notes (the E15 fix path,
+  capped at 8) come early, lines 49 to 63, where the baseline's came at 221 and 222. The log holds no `feedback snapshot` and no `pass-boundary` line: the first would
+  print only if the property read non-empty, and the second (`feedback snapshot WxH for sampled render target`, once, at first use) is the one that proves the new GL
+  path ran, so that path was NOT exercised by this boot. The emulator stops at the splash and the first presents, as in every earlier run.
+- Identity against upstream: `tools/check_switch_m3_identity.py` compares with the merge base with `main`, so on this branch (merge base: `main`'s tip `47c849f`, which already holds 0.5-dev) it is red by design: 11 files, 1 SAME and 10 DIFFERS, its own 6 unit tests pass, and
+  each DIFFERS file is one of the 38 android files `278d0b5` changed, with no android file changed on the fork side beyond that list (`comm` of the two lists, empty). The substitute (local,
+  unversioned `tmp/identity_delta_compare.py`, old tree `main` at `47c849f` against `22a39be`, new tree against `278d0b5`): 29 files compared, 0 skipped, **0 drift**
+  (`sims2_settings.c`, `s2r_gles.c`, `sims2_previews.c`, `user32.c`, `s2r_core.c` and `s2r_draw.c` included), so the fork's guards and routing stayed where they were.
+  The fork's `#line 410` after the Switch hook of `s2_fit_tick` is still right: in both `22a39be` and `278d0b5` that function starts at line 409 and the next `#ifdef` is
+  line 411, and the hunks of `278d0b5` in the file start at line 596. The Android NDK identity is NOT RUN.
+- Texture unit 31 (VERIFIED-SRC): the new feedback snapshot binds the scratch unit 31 through `bind_unit_texture` and `set_active_unit`, like the upload scratch and the present
+  and filter paths, so the bind cache stays true; no line the fork added to `s2r_gles.c` touches unit 31 (the cursor overlay uses unit 24).
+- `check_all` with `require_all=true`: first run `20261211-163355-2d60c6` on `f045b30` (tree `a590c02f06`, clean), 111 rows (110 before, plus the new digest check), 109 PASS and
+  2 FAIL: `check_determinism.py` (fixed in `bc2b52e`, table above) and `check_switch_m3_identity.py` (by design, above); its `check_tq.py` row passed with the emulator smoke
+  part SKIPPED (the GLES probe NRO was not built yet in the new worktree). Second run `20261211-164118-06912c` on `bc2b52e` (tree `6e94cdae87`, clean): 111 rows, **110 PASS and
+  1 FAIL**, the identity check; `check_tq.py` ran its smoke this time. The sweep row of the first run compiled every runtime source again with the final digest (INFERRED from
+  the digest change in `f045b30` and the 328 s run time); the second run reused those objects. After `bc2b52e` only `docs/sot/switch.md` changes (this section).
+
+**What Legacy on Switch inherits** (code linked; the effects are INFERRED from the sources and upstream's text, not seen in a run):
+- **Render-target feedback snapshot** (`feedback_snapshot()` in `s2r_gles.c`): a draw that samples the texture bound as the current color target used to read black; now the
+  target is copied into one scratch texture (`glCopyTexSubImage2D` on unit 31, re-created when the size or format changes, copied again only when the image or its write
+  serial changed) and the copy is sampled. On Switch every property except `debug.s2.asynclink` reads empty, so the snapshot is ON (the same default as Android; only the
+  value `0` of `debug.s2.feedback` turns it off, and Switch has no way to set it) and the pass-boundary `glFlush` (`debug.s2.passflush`, on only for `1`) is off. The GPU
+  cost of the copies is NOT measured; the console is already slow (E14). `dump_vertex_fetch()` runs only while a trace frame is recorded and `debug.s2.dumpvs` matches,
+  so never on Switch.
+- **Audio goes back to linear interpolation**: 0.5-dev forced the cubic kernel (config 25 to 100); 0.5.1-dev does that only when `PORT_OPTION_AUDIO_CUBIC=1`. Nothing in
+  `switch/` exports that variable (`git grep`), so on Switch the game keeps its own linear default (25), which `main` today does not (cubic). VERIFIED-SRC; whether it
+  sounds different or saves CPU on the console is not known. An ini key that exports the variable would bring the cubic back; not done, it is the owner's call.
+- **Create-a-Sim panes keep their original placement**: the 0.5-dev pane moves run only when `PORT_OPTION_CAS_LAYOUT=1`, which nothing on Switch exports (Android sets it
+  only from a QA extra in `GameActivity.java`). On `main` today the moves run by default. VERIFIED-SRC; how CAS looks at 16:9 on the console is not known.
+- **Lot-card previews**: `s2_preview_tick()` now runs on every input pump (it used to run only when no input was pending) and the scheduler spaces slow jobs with the new
+  `last_slow_job_end_ns`.
+- Touch recogniser changes (`sims2_touch.c`: want/fear points keep their raw target, `s2_ui_mouse_pick`) are in a file the Switch build compiles; whether the Switch input
+  path reaches them was not traced. The Castaway changes (scaled walk targets, the `SetCursorPos` restore, resolver budget aborts) are gated by `s2_is_castaway()`, and the
+  Castaway resolver is not in the Switch sweep. The Android app (Java), Vulkan, Sims2Pack installation, `tools/build_android.py` flags and the new Android checks have no Switch
+  effect. No speed, memory or playability claim is made for any of this.
+
+**Not shown**: anything past the first presents (the game world, CAS, the catalogue, previews, saves, audio quality, the feedback copy); the console (not connected during the
+work; the verdict is the owner's); every Android device path (upstream states it has no fresh device run either). "Did not break" holds for the boot up to the first
+presents (frame 300, the splash) and for the build, link and host checks, nothing beyond.
+
+**Next**: merging `upstream-0-5-1` into `main` is the owner's call; a console run of the merged code is too (copy only on request, NRO only, the usual backup first). The staged
+NRO `f7ebc3a2...` (folder `20261211-428d72d-f7ebc3a2`) is the code of this branch except for the commit sha it embeds. Two things to decide with it: whether Switch keeps the
+linear audio, and whether the CAS pane moves should be switched on for Switch. The two digest fixes are not specific to this merge (the stale-cache holes predate it); they
+reach `main` with the branch unless the owner wants them cherry-picked on their own.
 
 ## Docker config versionada
 
