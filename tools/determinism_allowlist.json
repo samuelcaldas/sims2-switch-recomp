@@ -140,6 +140,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_ff_colour_ops.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "Android-only tool from upstream 0.5-dev; reads ANDROID_NDK, LOCALAPPDATA or JAVA_HOME, never run by the Switch checks"
+  },
   "check_fps_counter.py": {
     "rules": [
       "os.environ"
@@ -199,6 +205,12 @@
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_pointer_preview_contact.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "Android-only tool from upstream 0.5-dev; reads ANDROID_NDK, LOCALAPPDATA or JAVA_HOME, never run by the Switch checks"
   },
   "check_program_housekeeping.py": {
     "rules": [
