@@ -38,14 +38,15 @@ def include_directories():
 def scratch_tree(directories):
     """A temporary repo root holding one probe header per include directory and the generated shader include."""
     saved = R.REPO_ROOT, R.GEN_DIR
+    generated = R.GEN_DIR.relative_to(R.REPO_ROOT)
     with tempfile.TemporaryDirectory() as name:
         root = Path(name)
         for directory in directories:
             (root / directory).mkdir(parents=True)
             (root / directory / PROBE).write_text("// probe 0\n")
-        (root / "build/switch/gen").mkdir(parents=True)
-        (root / "build/switch/gen/s2r_builtins.inc").write_text("// generated\n")
-        R.REPO_ROOT, R.GEN_DIR = root, root / "build/switch/gen"
+        (root / generated).mkdir(parents=True)
+        (root / generated / "s2r_builtins.inc").write_text("// generated\n")
+        R.REPO_ROOT, R.GEN_DIR = root, root / generated
         try:
             yield root
         finally:
