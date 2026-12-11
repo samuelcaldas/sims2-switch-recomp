@@ -1614,7 +1614,7 @@ static int persist_graphics_setting(const char *key, int setting)
         size_t length = strlen(text);
         ok = fwrite(text, 1, length, f) == length && !fflush(f) && !fsync(fileno(f));
         if (fclose(f)) ok = 0;
-        if (ok) ok = rename(temporary, props_path) == 0;
+        if (ok) ok = void_rename_replace(temporary, props_path) == 0;
         if (!ok) remove(temporary);
     }
     free(text);

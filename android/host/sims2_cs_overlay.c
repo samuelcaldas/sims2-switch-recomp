@@ -125,7 +125,7 @@ int s2_cs_overlay_prepare(const char *images, const char *game)
     if (written != size || (uint32_t)crc != expected_crc || fgetc(patch) != EOF || ferror(patch)) goto done;
     if (fflush(output) || fsync(fileno(output))) goto done;
     int closed = fclose(output); output = NULL;
-    if (closed || rename(temporary, target)) goto done;
+    if (closed || void_rename_replace(temporary, target)) goto done;
     ok = 1;
     void_log("[cs-overlay] reconstructed UI package (%llu bytes) from %u original ranges/literals",
              (unsigned long long)size, commands);
