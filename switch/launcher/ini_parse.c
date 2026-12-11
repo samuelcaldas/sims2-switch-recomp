@@ -4,7 +4,9 @@
 const char launcher_default_ini[] =
     "; The Sims 2 Legacy - Switch\n"
     "; Game data lives in game/ or in the stored game.zip with game/game.zmi.\n"
-    "[game]\nedition = EP9\nlanguage = system\ndata = folder\n\n"
+    "; audio_cubic = true mixes with the cubic kernel of upstream 0.5.1 (heavier) instead of the game's linear one;\n"
+    "; cas_layout = false puts the Create-a-Sim panes back where the game placed them.\n"
+    "[game]\nedition = EP9\nlanguage = system\ndata = folder\naudio_cubic = false\ncas_layout = true\n\n"
     "; render_width x render_height is the game's screen; render_scale (25..200) sizes the 3D image,\n"
     "; upscaler = 1 restores it with FSR 1, ui_fsr = 1 passes the interface through FSR 1.\n"
     "[handheld]\ntouch = true\nrender_width = 1280\nrender_height = 720\nrender_scale = 100\nupscaler = 0\n"
@@ -15,7 +17,8 @@ const char launcher_default_ini[] =
 
 void launcher_config_defaults(struct launcher_config *config)
 {
-    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true, .audio = true};
+    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true, .audio = true,
+                                       .cas_layout = true};
     for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
         config->profiles[mode] = mode_profile_default(mode);
 }

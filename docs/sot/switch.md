@@ -946,12 +946,15 @@ header, three were skipped in the previous merge, and the identity helper below 
   value `0` of `debug.s2.feedback` turns it off, and Switch has no way to set it) and the pass-boundary `glFlush` (`debug.s2.passflush`, on only for `1`) is off. The GPU
   cost of the copies is NOT measured; the console is already slow (E14). `dump_vertex_fetch()` runs only while a trace frame is recorded and `debug.s2.dumpvs` matches,
   so never on Switch.
-- **Audio goes back to linear interpolation**: 0.5-dev forced the cubic kernel (config 25 to 100); 0.5.1-dev does that only when `PORT_OPTION_AUDIO_CUBIC=1`. Nothing in
-  `switch/` exports that variable (`git grep`), so on Switch the game keeps its own linear default (25), which `main` today does not (cubic). VERIFIED-SRC, and seen in the
-  emulator logs (above); whether it sounds different or saves CPU on the console is not known. An ini key that exports the variable would bring the cubic back; not done,
-  it is the owner's call.
-- **Create-a-Sim panes keep their original placement**: the 0.5-dev pane moves run only when `PORT_OPTION_CAS_LAYOUT=1`, which nothing on Switch exports (Android sets it
-  only from a QA extra in `GameActivity.java`). On `main` today the moves run by default. VERIFIED-SRC; how CAS looks at 16:9 on the console is not known.
+- **Audio goes back to linear interpolation, with an ini key for the cubic kernel**: 0.5-dev forced the cubic kernel (config 25 to 100); 0.5.1-dev does that only when
+  `PORT_OPTION_AUDIO_CUBIC=1`. Owner decision 2026-12-11: linear stays the Switch default, and `[game] audio_cubic = true` (default false) makes the launcher export
+  `PORT_OPTION_AUDIO_CUBIC=1` (the exact value `sims2_audio.c` accepts) so the cubic kernel is one ini line away. On Switch the game therefore keeps its own linear default (25), which `main`
+  today does not (cubic). VERIFIED-SRC (`switch/launcher/apply_settings_libnx.c`, `tools/check_switch_game_options.py`), and the linear default was seen in the emulator logs (above); whether
+  either kernel sounds different or costs CPU on the console is not known (UNVERIFIED).
+- **Create-a-Sim panes: the pane moves are back on, with an off switch**: the 0.5-dev pane moves run only when `PORT_OPTION_CAS_LAYOUT=1` (Android sets it only from a QA
+  extra in `GameActivity.java`). Owner decision 2026-12-11: the Switch turns them on again. The launcher always exports the variable from `[game] cas_layout` (default true, so `1`);
+  `cas_layout = false` exports `0` and the panes keep the game's own placement. Like `main` today, where the moves run by default. VERIFIED-SRC; how CAS looks at 16:9 on the
+  console is not known (UNVERIFIED), which is what the off switch is for.
 - **Lot-card previews**: `s2_preview_tick()` now runs on every input pump (it used to run only when no input was pending) and the scheduler spaces slow jobs with the new
   `last_slow_job_end_ns`.
 - Touch recogniser changes (`sims2_touch.c`: want/fear points keep their raw target, `s2_ui_mouse_pick`) are in a file the Switch build compiles; whether the Switch input

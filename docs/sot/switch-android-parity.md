@@ -57,7 +57,12 @@ Notes:
   3D pixels, and FSR 1 restores sharpness. Performance on the console is UNVERIFIED.
 - The applet event updates UI scale, frame cap and render scale live. The other options apply at startup.
 
-Each mode's profile IDs use a stride of 24. A static assert keeps every assignment inside the parser's
+Two `[game]` keys are not per mode and have no Android launcher twin (they are upstream 0.5.1-dev QA switches the owner
+decided to expose on 2026-12-11): `audio_cubic` (default `false`, exports `PORT_OPTION_AUDIO_CUBIC`; `true` selects the cubic
+mixing kernel instead of the game's linear one) and `cas_layout` (default `true`, exports `PORT_OPTION_CAS_LAYOUT`; `false`
+keeps the Create-a-Sim panes where the game placed them). The effect of both on the console is UNVERIFIED.
+
+Each mode's profile IDs use a stride of 24; the two `[game]` keys take the last free IDs, 61 and 62. A static assert keeps every assignment inside the parser's
 64-bit duplicate set. The earlier bug, where `input_script` and `tone` shared ID 4, produced a false
 `duplicates=1`.
 
