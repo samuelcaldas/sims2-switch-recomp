@@ -832,17 +832,29 @@ a hor+ camera (`sims2_aspect.c`, `sub_A0A656F0`: on a backbuffer wider than 4:3 
 grows, instead of cropping top and bottom, so 16:9 shows more to the sides); a catalogue filter by installed pack (`sims2_pack_catalog.c`,
 `sub_A0C0F2B2`: it uses the same test as `main.c:pack_present`, which the emulator log shows true for every pack, so on the zip the emulator
 mounts it hides nothing, while a zip without some pack would hide the objects that only that pack provides); native D3DX conversion kernels
-(`sims2_pixels.c`, `sub_A07445B1`, written to be bit-exact); a deferred lot-card family preview; write-back through the read cache for the
+(`sims2_pixels.c`, `sub_A07445B1`, written to be bit-exact); a corrected `vs_1_x` `EXPP` in the MojoShader GLSL profile (`patches/mojoshader.patch`,
+expected hash in `dependencies.json`: until now `EXPP` was translated like `EXP`, a replicated `exp2`; for `vs_1_x` the patch now emits the vector with the
+fractional part in `y`, which upstream's comment says old HLSL compilers use to reduce trigonometric arguments, for example The Sims 2's water waves; the Switch renderer shares that
+translation, `MOJOSHADER_PROFILE_GLSLES3` in `d3d9_shader.c` and `s2r_translate.c`, and the NRO `9e321fa2...` was built with the new patch, since
+`ensure_mojoshader_patched` in `tools/build_switch_runtime.py` stops a build whose profile file differs from the manifest hash: VERIFIED-SRC; no
+run compared shader output); a deferred lot-card family preview; write-back through the read cache for the
 canonical Create-a-Sim thumbnail files (`files.c`, log `[cas-writeback] enabled=<0|1> limit=1048576`); a `[file-write]` log line per slow write. The Castaway code is
 merged but not used by the Legacy game (gated by `s2_is_castaway()`). One possible cost to measure: `run_draw` in `d3d9_device.c`, the callback every queued draw goes through (`d3d_rt_begin`), calls
 `getenv("PORT_OPTION_FONT_QUALITY")` on each call (new with `22a39be`, so in `main` since the merge). No speed, memory or playability claim is made for any of this.
 
-**Not shown**: anything past the first presents (the game world, CAS, the catalogue, saves, audio quality); the console (not connected during
+**Not shown**: anything past the first presents (the game world, CAS, the catalogue, saves, audio quality, shader output); the console (not connected during
 the work; the verdict is the owner's); the ARM32 naming of the image window and every Android device path (no device run, as upstream says
 for its APK). Two paths of the merged code never ran in any test: the `void_rename_replace` in `persist_graphics_setting` (reached from the
 game's graphics panel when it writes a setting, INFERRED from its call site; `check_switch_rename_replace.py` pins the wiring, nothing executes
 it) and everything behind `s2_is_castaway()`. "Did not break" therefore holds for the boot up to the first presents (frame 300, the splash)
 and for the build, link and host checks, nothing beyond.
+
+**Checkout state after the merge** (git-ignored, so `git status` does not show it): the merge changed `patches/mojoshader.patch` and the expected hash in
+`dependencies.json`. A checkout whose `reference/mojoshader` still holds the old patch makes `tools/prepare_dependencies.py`, and with it every runtime
+build in that checkout, stop with "unexpected local source changes". The main checkout was in that state right after the merge; it was repaired by
+saving the old-patched file, running `git -C reference/mojoshader checkout -- profiles/mojoshader_profile_glsl.c` and then
+`python3 tools/prepare_dependencies.py mojoshader dlmalloc`. A worktree that built before the merge needs the same once it merges `main`; one created
+from now on starts at the pinned revision (`tools/prepare_worktree.py` only initialises the submodules) and gets the new patch at its first runtime build.
 
 **Next**: a console run of the merged code is the owner's call (copy only on request, NRO only, the usual backup first). Two staged NROs (local,
 `tmp/switch-nro-staging/`) let the owner separate two questions: `702e9da5...` (`main` before the merge, with the E19 exit fix, folder
