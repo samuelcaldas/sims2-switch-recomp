@@ -523,6 +523,16 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   (`guest_mem_switch_range_fits_budget`), and goes above only when nothing fits there, so the EXE chunk is a last resort and the
   guest capacity is the pool minus the chunks the EXE, the DLL and the thunks pin, as before the E16 fix reached them. Top-down
   reservations are unchanged. Limit: the other code of the game that assumes pointers below 2 GiB, if any, is not known.
+  Emulator runs of the fix (EMULATOR-ONLY, owner's zip, NRO `d41cc3c3…` of the integration branch `console-candidate`, build `4312ba8`, which
+  holds this change; `userdata/mem_stress` placed in the emulator SD card of the worktree, removed afterwards). Stress of 1500 MiB, job
+  `20261211-194038-bdf87e`: `reached=1500 failed=0`, mapped chunks at the peak `c0` to `c4` and `c6` full and `c10=18492K` (the EXE chunk
+  untouched), no `[va]` line. The build before the fix (`b97fd63`, job `20261211-194038-aadb30`) in the same run filled `c10=260156K`, so the
+  EXE chunk was in use by the heap, which is the placement E17 needs. Stress of 4096 MiB, job `20261211-194214-3c9c1e`: `reached=2020 steps=505
+  failed=1` (`SVC_FAIL handle budget live=8`, the same 2020 MiB as the E16 run, so no capacity lost); the chunks `c0` to `c5`, `c6` and `c10` end full
+  and the first eight `[va] pick above 2 GiB: base=A1210000 ...` lines (4 MiB steps from the first free address after the image) show the
+  fallback firing only once nothing fit below (INFERRED from the chunk sizes: about 59 of the 505 steps, the 236 MiB free in the EXE chunk).
+  A normal run without stress (job `20261211-193127-26c5c6`, frame 300) kept `c10=18492K` and logged no `[va]` line. Console check still open:
+  the `SIMS2_SWITCH_CHUNKS` lines of a long run must keep `c10` near 18.6 MB (the EXE alone) and show no `[va]` line, or one only late.
 - E16, the first in-game console crash (`hw-run-20261209-123838`, VERIFIED-LOG, `docs/sot/emulator-errors-todo.md`): the
   8 x 128 MiB backing ran out (`SVC_FAIL handle budget live=8 need=1 budget=8`), the 4 MiB `HeapAlloc` failed and the
   game threw `std::bad_alloc`. The fix (merged as `9670db3`) changes three things: (1) `va_policy` picks guest address
