@@ -835,9 +835,10 @@ mounts it hides nothing, while a zip without some pack would hide the objects th
 (`sims2_pixels.c`, `sub_A07445B1`, written to be bit-exact); a corrected `vs_1_x` `EXPP` in the MojoShader GLSL profile (`patches/mojoshader.patch`,
 expected hash in `dependencies.json`: until now `EXPP` was translated like `EXP`, a replicated `exp2`; for `vs_1_x` the patch now emits the vector with the
 fractional part in `y`, which upstream's comment says old HLSL compilers use to reduce trigonometric arguments, for example The Sims 2's water waves; the Switch renderer shares that
-translation, `MOJOSHADER_PROFILE_GLSLES3` in `d3d9_shader.c` and `s2r_translate.c`, and the NRO `9e321fa2...` was built with the new patch, since
-`ensure_mojoshader_patched` in `tools/build_switch_runtime.py` stops a build whose profile file differs from the manifest hash: VERIFIED-SRC; no
-run compared shader output); a deferred lot-card family preview; write-back through the read cache for the
+translation, `MOJOSHADER_PROFILE_GLSLES3` in `d3d9_shader.c` and `s2r_translate.c`, and the NRO `9e321fa2...` holds the new code (checked in the built
+file: it contains the string `float expp_v = %s;`, which the pre-merge NRO `702e9da5...` does not; the compile sweep gates on the manifest hash through
+`ensure_mojoshader_patched` in `tools/build_switch_runtime.py`, the `--link` step does not); no run compared shader output); a deferred lot-card
+family preview; write-back through the read cache for the
 canonical Create-a-Sim thumbnail files (`files.c`, log `[cas-writeback] enabled=<0|1> limit=1048576`); a `[file-write]` log line per slow write. The Castaway code is
 merged but not used by the Legacy game (gated by `s2_is_castaway()`). One possible cost to measure: `run_draw` in `d3d9_device.c`, the callback every queued draw goes through (`d3d_rt_begin`), calls
 `getenv("PORT_OPTION_FONT_QUALITY")` on each call (new with `22a39be`, so in `main` since the merge). No speed, memory or playability claim is made for any of this.
