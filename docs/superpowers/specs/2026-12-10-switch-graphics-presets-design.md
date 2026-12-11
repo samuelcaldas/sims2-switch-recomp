@@ -1,6 +1,10 @@
 # Switch graphics presets per mode, with per-option control, applied live — design
 
-Status: **DRAFT, awaiting the owner's approval** (2026-12-10). Nothing is built. The owner asked, in three messages on
+Status: **APPROVED by the owner on 2026-12-11** ("aprovado a spec graphics-presets"), as drafted on 2026-12-10, with no change
+requested. The owner did not answer open point 1 separately, so the preset tables stay exactly as proposed and `medium` stays
+INFERRED from the four differences in the owner's file; the first console run is where the owner corrects the values (they are
+one table in code). Nothing is built yet (2026-12-11); the plan is `docs/superpowers/plans/2026-12-11-switch-graphics-presets.md`.
+The owner asked, in three messages on
 2026-12-10: "conseguimos definir presset das configs do jogo? ja configurei o jogo no meu console para usar graficos baixos e
 acho que o desempenho melhorou. podemos inspirar nessa config para definir um preset para switch?"; then "podemos ter preset
 para docker e handheld? podemos ter controle granular? na tela de config grafica do jogo temos varias opçoes que poderiam
@@ -125,7 +129,8 @@ graphics = high
 ```
 * Values are the words of the table (`low|medium|high`, `off|on`) or, for `lot_skirt`, 0 to 3. A value outside the option's domain
   (`object_detail = low`), an unknown word or a duplicate key is counted by the existing INI diagnostics (`invalid`, `unknown`,
-  `duplicates`, which the launcher already logs) and the key is ignored; the rest of the file still counts. Keys are case-insensitive like the others.
+  `duplicates`, which the launcher already logs) and the key is ignored (a duplicate follows the existing rule: counted, and the last valid value wins);
+  the rest of the file still counts. The graphics keys and their words are matched case-insensitively (the existing keys are case-sensitive and stay so).
 * **Presets** are tables in code (my proposal, the owner decides at review). `high` is the game's EP9 defaults for the 12 options of
   the preset set (texture, object detail, shadows, effects, lighting, reflections, snow, ui_opaque, lot_imposters, lot_occupants,
   lot_skirt, animation_sampling). `medium` is the owner's file (shadows, effects, lighting medium; ui_opaque on; the rest as high).
@@ -184,6 +189,10 @@ a read-back that differs, `verify=mismatch:Shadows(want 3 got 2)`. The same text
 * `switch/launcher/gfx_options.{h,c}`: the table above (id, INI key, manager name, domain, words). `gfx_presets.{h,c}`: the preset
   table and `gfx_resolve`. `gfx_ini.{h,c}`: reads the graphics keys of a mode with its own duplicate set, called by `ini_parse` for
   keys it does not know; `launcher_default_ini` gets commented examples.
+* **Duplicate-detection ids.** The parser's 64-bit "seen" set has exactly three free ids, 61 to 63 (`PROFILE_ID_OFFSET` 13 + 2 modes
+  x stride 24 = 61). Branch `upstream-0-5-1` (upstream 0.5.1-dev, not merged into `main` yet) takes 61 and 62 for `[game] audio_cubic` and
+  `cas_layout`, so `graphics_live` takes 63 and every other new key (`graphics_flip`, the per-mode graphics keys) is counted by
+  `gfx_ini`'s own set or by widening the set; use named constants, not literals, and keep the existing `_Static_assert`s true.
 * `struct mode_profile` gains one `struct gfx_values` (a signed byte per option, -1 unset). `struct launcher_config` gains
   `graphics_live`. A `minimal_graphics = 1` key stays as it is (Android's preset with its snapshot); a mode that also has
   `graphics` ignores it (`PORT_OPTION_MINIMAL_GRAPHICS` is exported as 0) and the diagnostics say so.
@@ -227,8 +236,9 @@ or empty INI; a very long value; keys differing only in case.
 
 ## Open points for the owner
 1. Are Shadows, Effects and Lighting at Medium plus the opaque UI what you mean by "gráficos baixos"? That decides what `medium`
-   holds and whether `low` should exist as I defined it; the tables are cheap to change at review.
-2. Approve this design, or say what to change. Nothing is built before that.
+   holds and whether `low` should exist as I defined it; the tables are cheap to change at review. **Not answered separately**
+   (2026-12-11): the tables stay as proposed; the owner corrects them after the first console run.
+2. Approve this design, or say what to change. Nothing is built before that. **Approved 2026-12-11, no change.**
 
 ## Builder's calls (mine, for the owner to correct)
 * Words in the INI (`low`, `medium`, `high`, `off`, `on`) instead of the game's numbers.
