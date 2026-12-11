@@ -83,10 +83,14 @@ def flags_for(source):
     return host_flags() + (RENDER_FLAGS if relative_path.startswith("android/render/") else [])
 
 
+# Every repo folder on the include path of the flags above (tools/check_switch_sweep_header_digest.py checks it).
+HEADER_FOLDERS = ("android", "switch/compat", "switch/host", "switch/app", "switch/launcher", "switch/platform",
+                  "switch/render", "switch/runtime", "reference/mojoshader")
+
+
 def header_digest():
     """SHA-256 over every header and the generated shader include a runtime source may read."""
-    folders = [REPO_ROOT / name for name in ("android", "switch/compat", "switch/host", "switch/app",
-                                               "switch/launcher", "reference/mojoshader")]
+    folders = [REPO_ROOT / name for name in HEADER_FOLDERS]
     paths = sorted(path for folder in folders if folder.is_dir() for path in folder.rglob("*.h"))
     paths += [GEN_DIR / "s2r_builtins.inc"]
     digest = hashlib.sha256()
