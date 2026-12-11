@@ -4,7 +4,7 @@
 #include "host.h"
 #include <stdint.h>
 #include <stdlib.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <time.h>
 void s2_bc1_counts(uint64_t *native, uint64_t *lifted);
 void d3d_rt_wait_stats(uint64_t *syncs, uint64_t *waited_ns);
@@ -241,7 +241,7 @@ void s2_preview_tick(void)
         void_log("[preview-idle-admit] mono=%llu touch_idle_ms=%llu",
             (unsigned long long)start, (unsigned long long)(touch_idle / 1000000ull));
 #endif
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
         preview_cost before = preview_cost_now();
 #endif
         callback();
@@ -251,7 +251,7 @@ void s2_preview_tick(void)
 #ifdef VOID_ANDROID_APP
             if (touch_idle != UINT64_MAX) preview_resume_ns = end + PREVIEW_TOUCH_QUIET_NS;
 #endif
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
             preview_cost after = preview_cost_now();
             void_log("[preview-idle-cost] wall_us=%llu cpu_us=%llu rt_wait_us=%llu syncs=%llu bc1=%llu",
                 (unsigned long long)((end - start) / 1000),
@@ -279,7 +279,7 @@ void s2_preview_tick(void)
         void_log("[preview-admit] key=%08X mono=%llu touch_idle_ms=%llu", job.key,
             (unsigned long long)start, (unsigned long long)(touch_idle / 1000000ull));
 #endif
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
         preview_cost before = preview_cost_now();
 #endif
         if (job.kind == FAMILY_THUMBNAIL) {
@@ -290,7 +290,7 @@ void s2_preview_tick(void)
         uint64_t end = void_monotonic_ns();
         double ms = (end - start) / 1e6;
         if (ms >= 12) {
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
             preview_cost after = preview_cost_now();
 #endif
             /* At least 100 ms of guest frames/input between expensive jobs.
@@ -303,7 +303,7 @@ void s2_preview_tick(void)
             void_log("[preview] %s took %.1f ms (key=%08X, queued=%u frames, remaining=%u)",
                 job.kind == FAMILY_THUMBNAIL ? "family" : "lot", ms, job.key,
                 submitted_frame - job.posted_frame, job_count);
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
             void_log("[preview-cost] key=%08X cpu=%.1f ms rt_wait=%.1f ms syncs=%llu bc1=%llu lifted=%llu",
                 job.key, (after.cpu - before.cpu) / 1e6, (after.wait - before.wait) / 1e6,
                 (unsigned long long)(after.syncs - before.syncs),
@@ -338,14 +338,14 @@ void sub_A07588F7(void)
             if (saved > cap) MEM32(owner + 0x64) = cap;
         }
     }
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     uint64_t start = void_monotonic_ns();
     int measure = clamp && MEM32(owner + 0x24) && MEM32(owner + 0x64);
     preview_cost before = {0};
     if (measure) before = preview_cost_now();
 #endif
     sub_A07588F7_lifted();
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     uint64_t elapsed = void_monotonic_ns() - start;
     if (measure && (elapsed >= 12000000ull || cas_cost_verbose())) {
         preview_cost after = preview_cost_now();
@@ -381,13 +381,13 @@ void sub_0062145A(void)
         cs_native_active(&hits, "cas preview budget");
     }
     MEM32(owner + 0x4C) = allow ? 1u : 0u;
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     uint64_t start = void_monotonic_ns();
     preview_cost before = {0};
     if (allow) before = preview_cost_now();
 #endif
     sub_0062145A_lifted();
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
     uint64_t elapsed = void_monotonic_ns() - start;
     if (allow && (elapsed >= 12000000ull || cas_cost_verbose())) {
         preview_cost after = preview_cost_now();
