@@ -1,4 +1,4 @@
-/* Host check for the Switch guest address placement policy (E16): backed ranges first, then plain first fit. */
+/* Host check for the Switch guest address placement policy (E16, E17): backed ranges first, below 2 GiB before above. */
 #include "va_policy.h"
 
 #include <stdint.h>
@@ -7,12 +7,15 @@
 #include <string.h>
 
 #define LIMIT 0xFFFEu
+#define TWO_GIB 0x8000u              /* first granule at or above 0x80000000 */
+#define EXE_CHUNK 0xA200u            /* a mapped range above 2 GiB, like the chunk that holds the EXE */
 #define GRANULE VA_POLICY_GRANULE_BYTES
 #define EXPECT(condition) do { if (!(condition)) { \
     fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); exit(1); } } while (0)
 
 static uint8_t blocked_granule[LIMIT];
 static uint8_t backed_granule[LIMIT];
+static uint8_t affordable_granule[LIMIT];
 static uint32_t backed_calls;
 static uint32_t last_span;
 
@@ -33,12 +36,22 @@ static int fake_backed(uint32_t base, uint32_t span, void *context)
     return 1;
 }
 
-static const struct va_policy_view VIEW = { fake_blocked, fake_backed, NULL };
+static int fake_affordable(uint32_t base, uint32_t span, void *context)
+{
+    (void)context;
+    for (uint32_t granule = base / GRANULE; granule < (base + span) / GRANULE; granule++)
+        if (!backed_granule[granule] && !affordable_granule[granule])
+            return 0;
+    return 1;
+}
+
+static const struct va_policy_view VIEW = { fake_blocked, fake_backed, fake_affordable, NULL };
 
 static void reset(void)
 {
     memset(blocked_granule, 0, sizeof blocked_granule);
     memset(backed_granule, 0, sizeof backed_granule);
+    memset(affordable_granule, 0, sizeof affordable_granule);
     backed_calls = 0;
     last_span = 0;
 }
@@ -139,6 +152,68 @@ static void check_untouched_address_zero_and_limit(void)
     EXPECT(pick(LIMIT * GRANULE, 0) == 0);
 }
 
+static void check_below_two_gib_beats_backed_above_two_gib(void)
+{
+    reset();
+    mark(affordable_granule, 1, TWO_GIB);
+    mark(backed_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    EXPECT(pick(4 * GRANULE, 0) == 1 * GRANULE);
+    mark(blocked_granule, 1, 300);
+    EXPECT(pick(4 * GRANULE, 0) == 300 * GRANULE);
+}
+
+static void check_backed_below_two_gib_still_comes_first(void)
+{
+    reset();
+    mark(affordable_granule, 1, TWO_GIB);
+    mark(backed_granule, 100, 120);
+    mark(backed_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    EXPECT(pick(4 * GRANULE, 0) == 100 * GRANULE);
+    mark(blocked_granule, 100, 120);
+    EXPECT(pick(4 * GRANULE, 0) == 1 * GRANULE);
+}
+
+static void check_a_full_budget_still_uses_the_backed_range_above_two_gib(void)
+{
+    reset();
+    mark(backed_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    EXPECT(pick(4 * GRANULE, 0) == EXE_CHUNK * GRANULE);
+    mark(blocked_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    EXPECT(pick(4 * GRANULE, 0) == 1 * GRANULE);
+}
+
+static void check_above_two_gib_is_the_last_resort(void)
+{
+    reset();
+    mark(blocked_granule, 1, TWO_GIB);
+    mark(backed_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    mark(affordable_granule, TWO_GIB, LIMIT);
+    EXPECT(pick(4 * GRANULE, 0) == EXE_CHUNK * GRANULE);
+    mark(blocked_granule, EXE_CHUNK, EXE_CHUNK + 32);
+    EXPECT(pick(4 * GRANULE, 0) == TWO_GIB * GRANULE);
+    memset(affordable_granule, 0, sizeof affordable_granule);
+    EXPECT(pick(4 * GRANULE, 0) == TWO_GIB * GRANULE);
+}
+
+static void check_a_low_run_never_crosses_two_gib(void)
+{
+    reset();
+    mark(blocked_granule, 1, TWO_GIB - 2);
+    EXPECT(pick(2 * GRANULE, 0) == (TWO_GIB - 2) * GRANULE);
+    EXPECT(pick(4 * GRANULE, 0) == (TWO_GIB - 2) * GRANULE);
+    EXPECT(va_policy_pick(&VIEW, GRANULE, TWO_GIB, 0) == (TWO_GIB - 2) * GRANULE);
+}
+
+static void check_top_down_is_not_limited_to_the_low_half(void)
+{
+    reset();
+    mark(backed_granule, 100, 120);
+    mark(backed_granule, EXE_CHUNK, EXE_CHUNK + 16);
+    EXPECT(pick(4 * GRANULE, 1) == (EXE_CHUNK + 12) * GRANULE);
+    reset();
+    EXPECT(pick(GRANULE, 1) == (LIMIT - 1) * GRANULE);
+}
+
 int main(void)
 {
     check_without_backing_it_is_plain_first_fit();
@@ -150,6 +225,12 @@ int main(void)
     check_sizes_round_up_to_whole_granules();
     check_degenerate_requests();
     check_untouched_address_zero_and_limit();
+    check_below_two_gib_beats_backed_above_two_gib();
+    check_backed_below_two_gib_still_comes_first();
+    check_a_full_budget_still_uses_the_backed_range_above_two_gib();
+    check_above_two_gib_is_the_last_resort();
+    check_a_low_run_never_crosses_two_gib();
+    check_top_down_is_not_limited_to_the_low_half();
     puts("va_policy checks passed");
     return 0;
 }
