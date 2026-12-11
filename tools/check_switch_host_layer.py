@@ -14,6 +14,7 @@ PURE_SOURCES = ("sha256.c", "uuid_source.c", "file_system_posix.c", "recovery_en
                 "input_bridge_desktop.c", "desktop_feed.c", "input_session.c", "pad_trace.c", "trap_facts.c", "open_failures.c", "cursor_image.c", "cursor_registry.c", "cursor_visibility.c",
                 "thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                 "thread_profile_format.c", "mem_stress.c")
+PURE_SOURCES += ("gfx_live.c",)
 TOUCH_SOURCES = ["touch_back.c", "touch_capture.c", "touch_chord.c", "touch_clear.c", "touch_click.c",
                  "touch_controller.c", "touch_down.c", "touch_pair.c", "touch_pointer.c", "touch_query.c", "touch_recognizer.c",
                  "touch_scroll.c", "touch_single.c", "touch_timers.c", "touch_up.c", "input_frame.c"]
@@ -50,6 +51,7 @@ def main():
     host.run_probe("mem_stress", "mem_stress_check.c", [], ["mem_stress.c"])
     host.run_probe("gfx_presets", "gfx_presets_check.c", [], [],
                    ["switch/launcher/gfx_options.c", "switch/launcher/gfx_presets.c"])
+    host.run_probe("gfx_live", "gfx_live_check.c", [], ["gfx_live.c"])
     host.run_probe("thread_profile", "thread_profile_check.c", [],
                    ["thread_profile.c", "thread_profile_sample.c", "thread_profile_report.c",
                     "thread_profile_format.c"])
