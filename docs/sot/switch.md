@@ -197,7 +197,7 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
 | M2 real generated code and full link (Docker) | `python3 tools/check_switch_m2_generated.py`, `python3 tools/check_switch_m2_link.py` |
 | M2 hardware gate pre-registration | `python3 tools/check_switch_m2_hardware_gate.py` |
 | M3 compat shims, paths, memory paths (host) | `python3 tools/check_switch_compat_mman.py`, `check_switch_compat_process.py`, `check_switch_compat_wrappers.py`, `check_switch_m3_paths.py`, `check_switch_m3_memory_paths.py` |
-| M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
+| M3 identity (desktop stand-in), sweep, milestones, boot | `python3 tools/check_switch_m3_identity.py`, `check_switch_m3_sweep.py`, `check_switch_sweep_header_digest.py` (the sweep's object cache key covers every file a runtime source includes), `check_switch_m3_milestones.py`, `check_switch_m3_boot.py` |
 | M3 patched generated build and link (Docker) | `python3 tools/check_switch_m3_generated.py`, `python3 tools/check_switch_m3_link.py` |
 | M3 probes and facts | `python3 tools/check_switch_m3_probe.py`, `python3 tools/check_switch_m3_facts.py` (RED until the emulator rows are real), `check_switch_m3_emulator_rows.py` |
 | M3 emulator run (needs `--keys`, `--sdmc` with `game.zmi`, `--zip`) | `python3 -I tools/build_switch_zip_index.py --zip <ZIP> --out <DIR>/game.zmi`, then `python3 tools/run_switch_emulator.py --nro build/switch/m3/sims2_m3.nro --keys <DIR> --sdmc <DIR> --zip <ZIP> --timeout 180 --marker SIMS2_SWITCH_FIRST_PRESENT`; `check_switch_zip_index.py`, `check_switch_m3_zip.py` |
@@ -215,6 +215,17 @@ d3d9_shader.c; memory.c changes on purpose for guest_mem and is not identity-com
 passes but the identity comparison could not preprocess the files, so identity coverage is NOT
 verified. If no merge-base can be determined the check runs without `--base` and the row carries
 `identity checks NOT run; not verified`. Files added after the base are not compared.
+
+**Compile sweep object cache key** (found on 2026-12-11, while merging upstream 0.5.1-dev; the holes are older than that merge).
+`header_digest()` of `tools/build_switch_runtime.py` is part of the cache key of every object the sweep compiles. It used to hash
+only six of the nine include folders (`switch/platform`, `switch/render` and `switch/runtime` were missing) and only `*.h`, so
+an edit to a header in those folders, to one of the eight `.inc` fragments in `android/host` or to the patched dlmalloc source
+(all `#include`d by runtime sources) kept returning the cached result of the unedited file: a sweep of 114 sources that ends in
+about a second is a cached result, not a compile. `HEADER_FOLDERS` now lists all nine folders and `digest_paths()` also lists
+the `.inc` fragments and that source. `tools/check_switch_sweep_header_digest.py` fails when an include folder is missing
+from the digest and when a file a runtime source can include (a textual scan of the quoted `#include` lines, every `#if` branch
+taken) is not hashed. The one stale result seen was a cached failure on the merge branch; whether an earlier sweep on `main`
+was ever served a stale object is not known (the objects of earlier runs are gone).
 
 ## GLES renderer spike
 

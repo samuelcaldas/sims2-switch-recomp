@@ -83,14 +83,30 @@ def flags_for(source):
     return host_flags() + (RENDER_FLAGS if relative_path.startswith("android/render/") else [])
 
 
+# Every repo folder on the include path of the flags above (tools/check_switch_sweep_header_digest.py checks it).
+HEADER_FOLDERS = ("android", "switch/compat", "switch/host", "switch/app", "switch/launcher", "switch/platform",
+                  "switch/render", "switch/runtime", "reference/mojoshader")
+
+
+# Suffixes of the files a runtime source includes inside those folders, and the included sources outside them (the
+# patched dlmalloc is #included by memory.c); the check scans every quoted #include of the runtime sources for the rest.
+DIGEST_SUFFIXES = (".h", ".inc")
+DIGEST_EXTRA_FILES = ("reference/dlmalloc/doc/dlalloc-2.8.6/malloc.c",)
+
+
+def digest_paths():
+    """Every file besides a source's own bytes that the digest hashes: headers, .inc fragments, included sources."""
+    folders = [REPO_ROOT / name for name in HEADER_FOLDERS]
+    found = {path for folder in folders if folder.is_dir() for suffix in DIGEST_SUFFIXES
+             for path in folder.rglob("*" + suffix)}
+    found.update(path for path in (REPO_ROOT / name for name in DIGEST_EXTRA_FILES) if path.is_file())
+    return sorted(found) + [GEN_DIR / "s2r_builtins.inc"]
+
+
 def header_digest():
-    """SHA-256 over every header and the generated shader include a runtime source may read."""
-    folders = [REPO_ROOT / name for name in ("android", "switch/compat", "switch/host", "switch/app",
-                                               "switch/launcher", "reference/mojoshader")]
-    paths = sorted(path for folder in folders if folder.is_dir() for path in folder.rglob("*.h"))
-    paths += [GEN_DIR / "s2r_builtins.inc"]
+    """SHA-256 over every header, .inc fragment, included source and the generated shader include a source may read."""
     digest = hashlib.sha256()
-    for path in paths:
+    for path in digest_paths():
         digest.update(path.name.encode() + path.read_bytes())
     return digest.hexdigest()
 
