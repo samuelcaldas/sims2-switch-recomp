@@ -531,7 +531,9 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   failed=1` (`SVC_FAIL handle budget live=8`, the same 2020 MiB as the E16 run, so no capacity lost); the chunks `c0` to `c5`, `c6` and `c10` end full
   and the first eight `[va] pick above 2 GiB: base=A1210000 ...` lines (4 MiB steps from the first free address after the image) show the
   fallback firing only once nothing fit below (INFERRED from the chunk sizes: about 59 of the 505 steps, the 236 MiB free in the EXE chunk).
-  A normal run without stress (job `20261211-193127-26c5c6`, frame 300) kept `c10=18492K` and logged no `[va]` line. Console check still open:
+  A normal run without stress (job `20261211-193127-26c5c6`, frame 300) kept `c10=18492K` and logged no `[va]` line; its `sims2.ini` was a test file
+  with three keys this build does not know (`SIMS2_SWITCH_INI ... unknown=3`, the graphics keys of a later branch), which does not touch memory placement.
+  Console check still open:
   the `SIMS2_SWITCH_CHUNKS` lines of a long run must keep `c10` near 18.6 MB (the EXE alone) and show no `[va]` line, or one only late.
 - E16, the first in-game console crash (`hw-run-20261209-123838`, VERIFIED-LOG, `docs/sot/emulator-errors-todo.md`): the
   8 x 128 MiB backing ran out (`SVC_FAIL handle budget live=8 need=1 budget=8`), the 4 MiB `HeapAlloc` failed and the
