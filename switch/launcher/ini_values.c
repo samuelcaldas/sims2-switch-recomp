@@ -6,6 +6,7 @@
 #include <string.h>
 
 enum { PROFILE_ID_OFFSET = 13, PROFILE_ID_STRIDE = 24 };
+enum { GRAPHICS_LIVE_ID = 63, GRAPHICS_FLIP_ID = 64 };
 enum { VALUE_BOOLEAN, VALUE_INTEGER, VALUE_FPS, VALUE_ACCEL, VALUE_STICKS, VALUE_MSAA, VALUE_FLAG };
 static const struct {
     const char *name;
@@ -115,6 +116,14 @@ static enum ini_value_result numeric(const char *value, int type, int low, int h
     return *out == number ? INI_VALUE_OK : INI_VALUE_CLAMPED;
 }
 
+static struct ini_assignment graphics_flip_value(struct launcher_config *config, const char *value)
+{
+    int seconds;
+    enum ini_value_result result = numeric(value, VALUE_INTEGER, 0, 3600, &seconds);
+    if (result != INI_VALUE_INVALID) config->graphics_flip = (unsigned)seconds;
+    return (struct ini_assignment){GRAPHICS_FLIP_ID, result};
+}
+
 static enum ini_value_result profile_value(struct mode_profile *profile, enum input_mode mode,
                                           size_t field, const char *value)
 {
@@ -136,7 +145,10 @@ struct ini_assignment ini_apply_value(struct launcher_config *config, enum ini_s
                                       const char *key, const char *value)
 {
     if (!*key) return (struct ini_assignment){0, INI_VALUE_INVALID};
+    if (section == INI_GAME && !strcmp(key, "graphics_live"))
+        return (struct ini_assignment){GRAPHICS_LIVE_ID, boolean(value, &config->graphics_live)};
     if (section == INI_GAME) return game_value(config, key, value);
+    if (section == INI_DEBUG && !strcmp(key, "graphics_flip")) return graphics_flip_value(config, value);
     if (section == INI_DEBUG && !strcmp(key, "log"))
         return (struct ini_assignment){3, boolean(value, &config->log)};
     if (section == INI_DEBUG && !strcmp(key, "input_script"))

@@ -22,6 +22,8 @@ struct launcher_config {
     bool calib_marks; /* [debug] calib_marks = true: corner squares and frames drawn over every frame so a screenshot gives exact touch points (tools/calib_marks.py), off by default */
     bool thread_profile; /* [debug] thread_profile = true: one [thread-profile] line per 2 s with each thread's cores and CPU share, off by default */
     bool async_link; /* [debug] async_link = true: background GL program linkers (surfaceless contexts), off by default */
+    bool graphics_live; /* [game] graphics_live = false: apply graphics only at startup */
+    unsigned graphics_flip; /* [debug] graphics_flip = N: alternate modes every N seconds */
 };
 
 struct ini_diagnostics {

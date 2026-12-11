@@ -1,21 +1,22 @@
 #include "ini_values.h"
+#include "gfx_ini.h"
 #include <string.h>
 
 const char launcher_default_ini[] =
     "; The Sims 2 Legacy - Switch\n"
     "; Game data lives in game/ or in the stored game.zip with game/game.zmi.\n"
-    "[game]\nedition = EP9\nlanguage = system\ndata = folder\n\n"
+    "[game]\nedition = EP9\nlanguage = system\ndata = folder\ngraphics_live = true\n\n"
     "; render_width x render_height is the game's screen; render_scale (25..200) sizes the 3D image,\n"
     "; upscaler = 1 restores it with FSR 1, ui_fsr = 1 passes the interface through FSR 1.\n"
-    "[handheld]\ntouch = true\nrender_width = 1280\nrender_height = 720\nrender_scale = 100\nupscaler = 0\n"
+    "[handheld]\n; graphics = medium\n; shadows = low\ntouch = true\nrender_width = 1280\nrender_height = 720\nrender_scale = 100\nupscaler = 0\n"
     "ui_scale = 100\nfps_limit = 30\n\n"
-    "[docked]\npointer = sticks\npointer_accel = 1.0\nrender_width = 1920\nrender_height = 1080\n"
+    "[docked]\n; graphics = high\npointer = sticks\npointer_accel = 1.0\nrender_width = 1920\nrender_height = 1080\n"
     "render_scale = 100\nupscaler = 0\nui_scale = 100\nfps_limit = 60\n\n"
-    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\naudio = true\nasync_link = false\nframe_profile = false\nthread_profile = false\ncalib_marks = false\n";
+    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\naudio = true\nasync_link = false\nframe_profile = false\nthread_profile = false\ncalib_marks = false\ngraphics_flip = 0\n";
 
 void launcher_config_defaults(struct launcher_config *config)
 {
-    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true, .audio = true};
+    *config = (struct launcher_config){.edition = "EP9", .language = "system", .log = true, .audio = true, .graphics_live = true};
     for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
         config->profiles[mode] = mode_profile_default(mode);
 }
@@ -67,28 +68,51 @@ static enum ini_section section_name(const char *line)
     return INI_OTHER;
 }
 
-static void assign(struct ini_diagnostics *diagnostics, uint64_t *seen, struct ini_assignment assignment)
-{
-    if (assignment.result == INI_VALUE_UNKNOWN) {
-        ++diagnostics->unknown;
-        return;
-    }
-    if (assignment.result == INI_VALUE_INVALID) {
-        ++diagnostics->invalid;
-        return;
-    }
-    uint64_t bit = UINT64_C(1) << assignment.id;
-    diagnostics->duplicates += (*seen & bit) != 0;
-    diagnostics->clamped += assignment.result == INI_VALUE_CLAMPED;
-    *seen |= bit;
-}
-
 struct ini_parse_state {
     struct launcher_config *config;
     struct ini_diagnostics *diagnostics;
     enum ini_section section;
-    uint64_t seen;
+    uint64_t seen[2];
+    struct gfx_ini_mode graphics[INPUT_MODE_COUNT];
 };
+
+static void record_assignment(struct ini_parse_state *state, struct ini_assignment assignment)
+{
+    unsigned slot = assignment.id / 64;
+    uint64_t bit = UINT64_C(1) << (assignment.id % 64);
+    state->diagnostics->duplicates += (state->seen[slot] & bit) != 0;
+    state->diagnostics->clamped += assignment.result == INI_VALUE_CLAMPED;
+    state->seen[slot] |= bit;
+}
+
+static void assign(struct ini_parse_state *state, struct ini_assignment assignment)
+{
+    if (assignment.result == INI_VALUE_UNKNOWN) { ++state->diagnostics->unknown; return; }
+    if (assignment.result == INI_VALUE_INVALID) { ++state->diagnostics->invalid; return; }
+    record_assignment(state, assignment);
+}
+
+static bool assign_graphics(struct ini_parse_state *state, const char *key, const char *value)
+{
+    if (state->section != INI_HANDHELD && state->section != INI_DOCKED) return false;
+    enum input_mode mode = state->section == INI_DOCKED ? INPUT_MODE_DOCKED : INPUT_MODE_HANDHELD;
+    enum gfx_ini_result result = gfx_ini_assign(&state->graphics[mode], key, value);
+    state->diagnostics->duplicates += result == GFX_INI_DUPLICATE;
+    state->diagnostics->invalid += result == GFX_INI_INVALID;
+    return result != GFX_INI_NOT_GRAPHICS;
+}
+
+static void assign_line(struct ini_parse_state *state, const char *key, const char *value)
+{
+    if (assign_graphics(state, key, value)) return;
+    assign(state, ini_apply_value(state->config, state->section, key, value));
+}
+
+static void resolve_graphics(struct ini_parse_state *state)
+{
+    for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
+        gfx_ini_resolve(&state->graphics[mode], &state->config->profiles[mode].gfx);
+}
 
 static void line_parse(struct ini_parse_state *state, char *line)
 {
@@ -107,8 +131,7 @@ static void line_parse(struct ini_parse_state *state, char *line)
         return;
     }
     *equal = 0;
-    assign(state->diagnostics, &state->seen,
-           ini_apply_value(state->config, state->section, trim(line), trim(equal + 1)));
+    assign_line(state, trim(line), trim(equal + 1));
 }
 
 static void parse_lines(struct ini_parse_state *state, const char *text, size_t size)
@@ -141,7 +164,10 @@ enum ini_status ini_parse(struct launcher_config *config, struct ini_diagnostics
         text += 3;
         size -= 3;
     }
-    struct ini_parse_state state = {config, diagnostics, INI_OTHER, 0};
+    struct ini_parse_state state = {.config = config, .diagnostics = diagnostics, .section = INI_OTHER};
+    for (enum input_mode mode = INPUT_MODE_HANDHELD; mode < INPUT_MODE_COUNT; ++mode)
+        gfx_values_clear(&state.graphics[mode].keys);
     parse_lines(&state, text, size);
+    resolve_graphics(&state);
     return INI_OK;
 }

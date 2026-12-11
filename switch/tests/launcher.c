@@ -2,9 +2,109 @@
 #include <stdio.h>
 #include <string.h>
 #include "ini_parse.h"
+#include "gfx_ini.h"
+#include "gfx_presets.h"
 #include "preflight.h"
 #include "status_report.h"
 #include "file_system_posix.h"
+
+static const char *const graphics_order_a = "[handheld]\nshadows = high\ngraphics = low\n";
+static const char *const graphics_order_b = "[handheld]\ngraphics = low\nshadows = high\n";
+#define EVERY_GRAPHICS \
+    "graphics = high\ntexture_detail = low\nobject_detail = medium\nshadows = high\neffects = low\n" \
+    "lighting = medium\nreflections = on\nsnow = off\nobject_hiding = on\nui_opaque = off\nlive_pip = on\n" \
+    "lot_imposters = off\nlot_occupants = on\nlot_skirt = 3\nanimation_sampling = low\n"
+static const char every_keys_ini[] =
+    "[game]\nedition = EP9\nlanguage = pt-BR\ndata = folder\ngraphics_live = true\n"
+    "[handheld]\nrender_width = 1280\nrender_height = 720\nrender_scale = 75\nui_scale = 150\nfps_limit = 30\n"
+    "upscaler = 1\naa = 1\nmsaa = 2\ncpu_clock = 0\ngpu_clock = 0\ntouch = true\nui_fsr = true\n"
+    "adaptive_ui = true\nminimal_graphics = true\n" EVERY_GRAPHICS
+    "[docked]\nrender_width = 1600\nrender_height = 900\nrender_scale = 67\nui_scale = 200\nfps_limit = 60\n"
+    "upscaler = 1\naa = 0\nmsaa = 4\ncpu_clock = 0\ngpu_clock = 0\npointer = sticks\npointer_accel = 1.5\n"
+    "ui_fsr = true\nadaptive_ui = false\nminimal_graphics = false\n" EVERY_GRAPHICS
+    "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n"
+    "audio = true\nasync_link = false\nframe_profile = false\nthread_profile = false\ncalib_marks = false\n"
+    "graphics_flip = 20\n";
+
+static void assert_gfx_equal(const struct gfx_values *left, const struct gfx_values *right)
+{
+    for (int i = 0; i < GFX_OPTION_COUNT; ++i) assert(left->value[i] == right->value[i]);
+}
+
+static void graphics_keys_parse_per_mode(void)
+{
+    struct launcher_config c; struct ini_diagnostics d; struct gfx_values h, dock;
+    const char *ini = "[handheld]\ngraphics = low\nshadows = high\n[docked]\ngraphics = high\nreflections = off\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK && !d.unknown && !d.invalid && !d.duplicates);
+    gfx_preset_values(GFX_PRESET_LOW, &h); h.value[GFX_SHADOWS] = 3;
+    gfx_preset_values(GFX_PRESET_HIGH, &dock); dock.value[GFX_REFLECTIONS] = 0;
+    assert_gfx_equal(&c.profiles[0].gfx, &h); assert_gfx_equal(&c.profiles[1].gfx, &dock);
+}
+
+static void key_order_does_not_matter(void)
+{
+    struct launcher_config a, b; struct ini_diagnostics d;
+    assert(ini_parse(&a, &d, graphics_order_a, strlen(graphics_order_a)) == INI_OK);
+    assert(ini_parse(&b, &d, graphics_order_b, strlen(graphics_order_b)) == INI_OK);
+    assert_gfx_equal(&a.profiles[0].gfx, &b.profiles[0].gfx);
+}
+
+static void no_graphics_keys_requests_nothing(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    assert(ini_parse(&c, &d, launcher_default_ini, strlen(launcher_default_ini)) == INI_OK);
+    assert(c.graphics_live && !gfx_values_any(&c.profiles[0].gfx) && !gfx_values_any(&c.profiles[1].gfx));
+    assert(ini_parse(&c, &d, "", 0) == INI_OK && c.graphics_live);
+    assert(!gfx_values_any(&c.profiles[0].gfx) && !gfx_values_any(&c.profiles[1].gfx));
+}
+
+static void explicit_key_does_not_leak(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    const char *ini = "[handheld]\nshadows = low\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK);
+    assert(c.profiles[0].gfx.value[GFX_SHADOWS] == 1 && !gfx_values_any(&c.profiles[1].gfx));
+}
+
+static void case_and_empty_values(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    const char *ini = "[handheld]\nGraphics = MEDIUM\nSHADOWS = Low\ngraphics =\nshadows = ultra\nobject_detail = low\nlot_skirt = 4\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK && d.invalid == 4);
+    assert(c.profiles[0].gfx.value[GFX_SHADOWS] == 1 && c.profiles[0].gfx.value[GFX_EFFECTS] == 2);
+}
+
+static void duplicates_and_misplaced_keys(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    const char *ini = "[handheld]\nShadows = low\nshadows = high\n[game]\nshadows = low\n[debug]\ngraphics = low\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK);
+    assert(d.duplicates == 1 && d.unknown == 2 && !d.invalid && c.profiles[0].gfx.value[GFX_SHADOWS] == 3);
+}
+
+static void game_and_debug_keys(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    const char *ini = "[game]\ngraphics_live = false\ngraphics_live = sometimes\n[debug]\ngraphics_flip = 20\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK && !c.graphics_live && c.graphics_flip == 20 && d.invalid == 1);
+    ini = "[debug]\ngraphics_flip = 99999\n";
+    assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK && c.graphics_flip == 3600 && d.clamped == 1);
+}
+
+static void every_key_at_once(void)
+{
+    struct launcher_config c; struct ini_diagnostics d;
+    assert(ini_parse(&c, &d, every_keys_ini, strlen(every_keys_ini)) == INI_OK);
+    assert(!d.duplicates && !d.unknown && !d.invalid && !d.clamped);
+    assert(gfx_values_any(&c.profiles[0].gfx) && gfx_values_any(&c.profiles[1].gfx));
+}
+
+static void graphics_tests(void)
+{
+    graphics_keys_parse_per_mode(); key_order_does_not_matter(); no_graphics_keys_requests_nothing();
+    explicit_key_does_not_leak(); case_and_empty_values(); duplicates_and_misplaced_keys();
+    game_and_debug_keys(); every_key_at_once();
+}
 
 static void parser(void)
 {
@@ -43,7 +143,7 @@ static void parser(void)
     const char *bad_link = "[debug]\nasync_link = maybe\n";
     assert(ini_parse(&config, &report, bad_link, strlen(bad_link)) == INI_OK && report.invalid == 1 && !config.async_link);
     /* Android launcher parity: UI FSR 1, adaptive UI and minimal graphics per mode, every field of both modes
-     * at once without an ID collision (the seen-set is 64 bits wide). */
+     * at once without collisions between the global keys or per-mode fields. */
     const char *parity = "[handheld]\nrender_width = 1280\nrender_height = 720\nrender_scale = 75\nui_scale = 150\n"
         "fps_limit = 30\nupscaler = 1\naa = 1\nmsaa = 2\ncpu_clock = 0\ngpu_clock = 0\ntouch = true\n"
         "ui_fsr = true\nadaptive_ui = true\nminimal_graphics = true\n"
@@ -108,6 +208,7 @@ static void validation(const char *root, const char *archive, const char *index)
 
 int main(int argc, char **argv)
 {
+    graphics_tests();
     parser();
     limits();
     assert(argc == 4);
