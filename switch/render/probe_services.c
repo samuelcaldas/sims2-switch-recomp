@@ -1,5 +1,6 @@
 /* Optional game integrations are disabled for this one-frame probe. */
 #include "s2r_internal.h"
+#include "sims2_pie_timing.h"
 #include "sims2_settings.h"
 #include "sims2_window_search.h"
 #include "hud.h"
@@ -58,6 +59,12 @@ void void_crash_marker_present(void) {}
 int void_machine_lend_urgent(void) { return 0; }
 uint64_t void_lock_wait_ns(void) { return 0; }
 void void_thunk_stats(uint32_t frames) { (void)frames; }
+/* d3d9_device.c brackets present with S2_PIE_TIMING (QA input-to-present stamps, defined in script.c, which this probe
+ * does not link). The flag stays clear here, so the stage hook is never reached. */
+_Atomic int s2_pie_timing_enabled;
+void s2_pie_timing_stage(const char *stage, uint32_t token) { (void)stage; (void)token; }
+/* The Castaway-only UI shrink in d3d9_device.c reads the factor from sims2_settings.c; the probe draws at full size. */
+double s2_ui_factor(void) { return 1.0; }
 
 uint64_t void_monotonic_ns(void)
 {
