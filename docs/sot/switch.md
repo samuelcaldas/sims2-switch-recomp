@@ -79,7 +79,8 @@ in the [M0/M1 plan](../superpowers/plans/2026-12-03-nintendo-switch-m0-m1.md).
   - Chunked backing: 256 MiB code-memory chunks (4 to 8 per boot, `pool_plan.h`), one kernel object per mapped
     chunk, a handle budget equal to the pool's chunk count (at most 8: Atmosphere 1.12.2 keeps 10 `KCodeMemory`
     objects), contents kept on re-commit. New guest address ranges are placed inside chunks that are already mapped
-    before a new one is opened (`va_policy.h`, `android/host/memory.c`, Switch only). Decommit and reset return
+    before a new one is opened, and below 0x80000000 before above it (`va_policy.h`, `android/host/memory.c`, Switch
+    only; E17 below). Decommit and reset return
     memory only at chunk granularity (contract deviation; owner approval APPROVED 2026-12-04, ADR 0004; sizes:
     ADR 0012).
   - The physical-console run failed to commit the 18.99 MiB `Sims2EP9.exe` image. Host reproduction
@@ -503,6 +504,25 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   failure, `sims2-log.prev.txt` starts with `sha=4aef781` (rotation works); `[void] registry: 5 keys` was loaded, as
   expected for a first run (27 keys expected from the next run). The same run reached the neighborhood and a lot (in-game
   at about 1373 s) and ended with the out-of-memory abort recorded as E16 in `docs/sot/emulator-errors-todo.md`.
+- E17, the mid-game crash that came back (`docs/sot/emulator-errors-todo.md`): a heap block above 2 GiB. What the evidence shows:
+  the crash of 2026-12-10 21:31:52 (Atmosphere report `01796949115_010089a0197e4000`, build `49924f8`) logged
+  `SIMS2_SWITCH_EXCEPTION desc=0x101 esr=0x92000005 ... far=0x277e860678 guest=0x5e860678` (a read of an unmapped guest address, VERIFIED-LOG),
+  and the chunk map of that run shows the EXE chunk growing from 18.7 MB to 38.2 MB just before it (`c0=253380K c6=190268K
+  c10=38176K`, VERIFIED-LOG): the guest heap had filled chunk 0, was in chunk 6 (`ijl15.dll`) and had started on the EXE's chunk
+  (`0xA0000000`), whose image ends at `0xA120F000`. The faulting instruction is the `movsx` that reads the first byte of a
+  name in `sub_A005F578` (VERIFIED-SRC, disassembly of the crashing NRO), which belongs to a D3DX constant table that is linked into the
+  EXE (a function table at `0xA0E21638` whose slots 5, 6 and 8 are laid out like `ID3DXConstantTable::GetDesc`, `GetConstantDesc` and `GetConstant`; INFERRED from the layout). Its `GetConstant`
+  returns the record pointer negated and its resolver takes a negative handle as a record and a non-negative one as a name
+  (VERIFIED-SRC, lifted code). `0x5E860678` is `-0xA179F988` (mod 2^32), an address in the EXE's chunk 5.6 MiB past the end of the
+  image: a record allocated above 2 GiB gave a positive handle, which was read as a string. The EXE is flagged large-address-aware, but this code
+  was not written for pointers with the top bit set, and on Windows a heap grows from low addresses. INFERRED: the record came from
+  the guest heap through `find_free`, which since E16 prefers mapped chunks, the EXE's among them (no log shows an allocation
+  above 2 GiB; the new `[va] pick above 2 GiB` line will, if one ever happens). The same call chain was seen in the crash of
+  2026-12-09 (E17, build `687caf3`, no exception line then). Fix (branch `e17-va-below-2gib`; host checks pass, the NRO and the
+  device are UNVERIFIED): `va_policy_pick` tries below 0x80000000 first, mapped runs then runs the chunk budget can still map
+  (`guest_mem_switch_range_fits_budget`), and goes above only when nothing fits there, so the EXE chunk is a last resort and the
+  guest capacity is the pool minus the chunks the EXE, the DLL and the thunks pin, as before the E16 fix reached them. Top-down
+  reservations are unchanged. Limit: the other code of the game that assumes pointers below 2 GiB, if any, is not known.
 - E16, the first in-game console crash (`hw-run-20261209-123838`, VERIFIED-LOG, `docs/sot/emulator-errors-todo.md`): the
   8 x 128 MiB backing ran out (`SVC_FAIL handle budget live=8 need=1 budget=8`), the 4 MiB `HeapAlloc` failed and the
   game threw `std::bad_alloc`. The fix (merged as `9670db3`) changes three things: (1) `va_policy` picks guest address
