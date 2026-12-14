@@ -31,6 +31,14 @@ int void_switch_rename_replace(const char *from, const char *to);
 #define ud_rename rename
 #endif
 
+#if VOID_PLATFORM_IS_SWITCH
+/* libnx answers fchmod with ENOSYS and the SD card has no permission bits to set: the restore would count it as a write
+ * error, drop every temporary file and restore nothing (emulator run 20261214-201135-5ecb44: 226 attempts, 0 restored). */
+#define ud_fchmod(descriptor, mode) 0
+#else
+#define ud_fchmod fchmod
+#endif
+
 void void_log(const char *fmt, ...);
 enum { UD_PATH = 2048, UD_MAX_INPUT = 1024 * 1024 };
 
@@ -178,7 +186,7 @@ static int ud_publish(const char *dest, const unsigned char *bytes, size_t lengt
         if (n <= 0) { ok = 0; break; }
         done += (size_t)n;
     }
-    if (ok && (fchmod(fd, 0664) || fsync(fd))) ok = 0;
+    if (ok && (ud_fchmod(fd, 0664) || fsync(fd))) ok = 0;
     if (close(fd)) ok = 0;
     if (ok) ok = existed ? ud_replace_empty(temp, dest, before, 1) : ud_publish_missing(temp, dest);
     unlink(temp);
