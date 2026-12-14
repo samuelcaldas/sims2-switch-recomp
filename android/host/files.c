@@ -30,7 +30,7 @@
 #include <sys/syscall.h>
 #include <sys/resource.h>
 #include <sys/sysmacros.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <android/api-level.h>
 #include <dlfcn.h>
 #include <linux/stat.h>
@@ -512,7 +512,7 @@ static package_path *package_probes[2048];
 static unsigned package_probe_next, package_probe_limit;
 static void package_forget(const char *path);
 
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 static int package_statx_allowed(void)
 {
     /* The library links at API 26; this libc entry point was added in 29. */
@@ -887,7 +887,7 @@ static int package_prepare(const char *path, int fd, struct stat *result, off_t 
         old_size = st.st_size;
         got = pread(fd, header, probe_size, 0);
         if (package_incomplete(header, got, st.st_size)) {
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
             if (package_statx_allowed()) {
                 struct statx sx;
                 syscall(__NR_statx, fd, "", AT_EMPTY_PATH | AT_STATX_FORCE_SYNC, STATX_SIZE, &sx);

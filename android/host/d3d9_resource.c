@@ -5,7 +5,7 @@
 #include <errno.h>
 #include <stdatomic.h>
 #include <time.h>
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
 #include "d3d9_thread.inc"
@@ -627,7 +627,7 @@ void d3d_texture_upload_rect(d3d_texture *t, uint32_t face, uint32_t level, uint
      * UnlockRect can release storage. Subsequent rectangles retain their size.
      * Full first uploads still reach the native DXT replacement-cache lookup. */
     if (!(t->uploaded_levels[face] & bit) && mem) {
-#ifdef __ANDROID__
+#if VOID_PLATFORM_IS_ANDROID
         if (t->format == 28 || !full) {
             char trace[PROP_VALUE_MAX];
             __system_property_get("debug.s2.trace", trace);
