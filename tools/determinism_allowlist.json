@@ -399,6 +399,12 @@
     ],
     "reason": "test prepends fake ssh/scp shims to PATH in a subprocess environment; no host state is read into outputs"
   },
+  "check_userdata_restore.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "host fixture from upstream 0.5.2-dev; it drives the C fixture of the startup template restore through S2_FIXTURE_* and PORT_OPTION_PACK_* variables that it sets and removes itself, never read into outputs"
+  },
   "check_zig_build.py": {
     "rules": [
       "os.environ"
