@@ -594,8 +594,16 @@ static void package_note_created(const char *path, int fd)
         /* Retain the inode: an externally unlinked file must not grant its
          * writable capability to an unrelated file reusing the inode number. */
         if (p->created_fd >= 0) close(p->created_fd);
+#if VOID_PLATFORM_IS_SWITCH
+        /* libnx's fcntl() answers F_DUPFD_CLOEXEC with the value EOPNOTSUPP (95) instead of -1 (E1): kept as created_fd it
+         * would be closed later, whatever fd 95 is by then. Horizon has no inode number to reuse and no other process to
+         * unlink, and a dup() would keep the writer's file open (a second open of it is refused): no descriptor is held. */
+        p->created_fd = -1;
+        p->created = 1;
+#else
         p->created_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
         p->created = p->created_fd >= 0;
+#endif
         p->dev = st.st_dev; p->ino = st.st_ino;
         p->direct_size = -1;
         p->unusable = 0;

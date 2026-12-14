@@ -11,6 +11,13 @@ Console run 20261208-172641 (build b0bfac1): every release failed with I/O error
 handle is open for writing. The release therefore never touches the path, and a failed release logs the step and the
 raw Horizon Result.
 
+Upstream 0.5.2-dev records every package the game creates under Downloads/ or Temp/ together with a duplicate of its
+descriptor (package_note_created). libnx's fcntl() answers F_DUPFD_CLOEXEC with the value EOPNOTSUPP (95) instead of -1
+(E1), so the record would keep 95 as a descriptor and close it at the next removal or move, whatever fd 95 is by then. A
+dup() works (libsysbase's handle manager) but keeps the writer's file open, and Horizon refuses a second open of a file
+held for writing. On Switch the record holds no descriptor. DUP_SITES lists every F_DUPFD use in the sources and why it
+is safe, so a new one that a later upstream merge brings fails here and is looked at.
+
 Run: python3 tools/check_switch_fd_cap.py   (exit 0 when every wiring point is present)
 """
 import re
@@ -42,6 +49,9 @@ CHECKS = (
      "a handle in direct mode (0.5.2-dev: reads through its own O_DIRECT descriptor, which a reopen does not restore) is never released"),
     ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*files_trim_descriptors\(f\);', "the trim runs from the Switch-only lazy open"),
     ("android/host/files.c", r'handle cap live=%u peak=%u cap=%u released=%u reopened=%u', "the cap state is logged periodically"),
+    ("android/host/files.c", r'if \(p->created_fd >= 0\) close\(p->created_fd\);\n#if VOID_PLATFORM_IS_SWITCH\n[^#]*p->created_fd = -1;\n\s*p->created = 1;\n'
+     r'#else\n\s*p->created_fd = fcntl\(fd, F_DUPFD_CLOEXEC, 0\);\n\s*p->created = p->created_fd >= 0;\n#endif',
+     "a package the game created is recorded without a duplicate descriptor on Switch (0.5.2-dev package_note_created: libnx's fcntl answers 95, E1)"),
 )
 # (file, function body, forbidden pattern, message): the body must exist and must not contain the pattern.
 FORBIDDEN = (
@@ -54,6 +64,37 @@ FORBIDDEN = (
 )
 
 
+COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+DUP_CALL = re.compile(r"\bF_DUPFD(?:_CLOEXEC)?\b")
+# path relative to the repo root -> (number of F_DUPFD uses allowed, why each is safe on Switch)
+DUP_SITES = {
+    "android/host/files.c": (2, "package_note_created (the #else branch: the Switch branch holds no duplicate) and "
+                                "void_files_flush_for_pause (only android_main.c calls it, which the Switch build does not compile)"),
+    "android/host/readcache.c": (1, "ensure_entry, in the #else of RC_REOPEN_PATH (the Switch build reopens the path instead, E1)"),
+}
+
+
+def dup_sources():
+    """Every C source of the runtime and of switch/ (host tests excluded)."""
+    runtime = sorted(ROOT.glob("android/host/*.c")) + sorted(ROOT.glob("android/render/*.c"))
+    switch = sorted(path for path in (ROOT / "switch").rglob("*.c") if "tests" not in path.relative_to(ROOT).parts)
+    return runtime + switch
+
+
+def dup_failures(sites=None):
+    """FAIL lines for F_DUPFD uses (comments ignored) beyond DUP_SITES: libnx answers them with the value 95, never -1."""
+    allowed_by_path = DUP_SITES if sites is None else sites
+    failures = []
+    for path in dup_sources():
+        relative = path.relative_to(ROOT).as_posix()
+        found = len(DUP_CALL.findall(COMMENTS.sub("", path.read_text(encoding="utf-8", errors="replace"))))
+        allowed, why = allowed_by_path.get(relative, (0, ""))
+        if found != allowed:
+            failures.append("%s: %d F_DUPFD use(s), %d allowed%s; libnx's fcntl answers it with the value 95 (E1): hold no duplicate "
+                            "on Switch, then update DUP_SITES" % (relative, found, allowed, " (%s)" % why if why else ""))
+    return failures
+
+
 def main() -> int:
     for relative, pattern, message in CHECKS:
         if not re.search(pattern, (ROOT / relative).read_text(encoding="utf-8"), re.S):
@@ -64,7 +105,12 @@ def main() -> int:
         if not body or re.search(pattern, body.group(0)):
             print("FAIL: %s: %s" % (relative, message))
             return 1
-    print("OK: Switch native descriptor cap wiring")
+    failures = dup_failures()
+    for failure in failures:
+        print("FAIL: " + failure)
+    if failures:
+        return 1
+    print("OK: Switch native descriptor cap wiring and no F_DUPFD use beyond DUP_SITES")
     return 0
 
 
