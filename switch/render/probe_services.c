@@ -58,6 +58,12 @@ void void_blocking_end(void) {}
 void void_crash_marker_present(void) {}
 int void_machine_lend_urgent(void) { return 0; }
 uint64_t void_lock_wait_ns(void) { return 0; }
+/* d3d9_device.c samples it around the scene surface (0.5.2-dev); the audio runtime defines it, this probe does not link it. */
+uint64_t void_audio_pause_state(void) { return 0; }
+/* The Castaway startup hold of d3d9_device.c (0.5.2-dev) asks sims2_settings.c, which this probe does not link; with no Castaway
+ * scene window there is no hold and no clear rectangle to widen, which is what the settings answer for a Legacy game too. */
+int s2_ui_scene_clear_rect(uint32_t rect[4]) { (void)rect; return 0; }
+uint32_t s2_ui_scene_startup_window(void) { return 0; }
 void void_thunk_stats(uint32_t frames) { (void)frames; }
 /* d3d9_device.c brackets present with S2_PIE_TIMING (QA input-to-present stamps, defined in script.c, which this probe
  * does not link). The flag stays clear here, so the stage hook is never reached. */
