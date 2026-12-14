@@ -873,14 +873,15 @@ from now on starts at the pinned revision (`tools/prepare_worktree.py` only init
 **Next**: a console run of the merged code is the owner's call (copy only on request, NRO only, the usual backup first). Two staged NROs (local,
 `tmp/switch-nro-staging/`) let the owner separate two questions: `702e9da5...` (`main` before the merge, with the E19 exit fix, folder
 `20261210-2fabc7a-702e9da5`) and `9e321fa2...` (the same plus upstream 0.5-dev, the code of `main` now, folder `20261211-f50fea2-9e321fa2`).
-`278d0b5` is merged on branch `upstream-0-5-1` (next section), not in `main` yet.
+`278d0b5` was merged on branch `upstream-0-5-1` and then into `main` (next section).
 
 ## Upstream 0.5.1-dev merged on branch `upstream-0-5-1` — EMULATOR-ONLY boot, device UNVERIFIED
 
 Upstream's next release commit, `278d0b5` "Prepare The Sims 2 Android 0.5.1-dev" (2026-12-10, 56 files, +11733/-122, parent `22a39be`), is merged on
 branch `upstream-0-5-1` (from `main` `47c849f`; merge commit `f3d3a2d`, then the fix commits below), at the owner's request of 2026-12-11 (create a
-branch, merge the next upstream commit, resolve the conflicts and test that the game on Switch did not break). It is **not in `main`**: merging it is
-the owner's decision, as it was for 0.5-dev. Nothing was pushed and no NRO with this merge is on the console SD. The commit touches no `patches/`,
+branch, merge the next upstream commit, resolve the conflicts and test that the game on Switch did not break). It went into `main` by the owner's
+"mesclar" of 2026-12-14 (merge commit `34a3854`; the branch's own commits stay in the history). An NRO of the branch (`f7ebc3a2`, build `428d72d`)
+has been on the console SD since 2026-12-11 17:12; the owner's console verdict is not recorded here. The commit touches no `patches/`,
 `dependencies.json`, `switch/` or `docker/` path, so no checkout repair is needed (the previous section's trap does not repeat).
 
 Upstream's own words (not verified by us): localized Sims2Pack installation and file-manager integration; wish long presses, stale touch blocks and
