@@ -1615,6 +1615,9 @@ static int file_is_package(const char *path)
 /* Only a handle with no operation in flight and no duplicate (the guest handle is the one reference) may be released. */
 static int file_releasable(file_t *f, file_t *keep)
 {
+    /* Direct mode (0.5.2-dev) reads through a second O_DIRECT descriptor that a reopen does not restore: a release would
+     * leave direct_read_fd naming a closed number, which file_destroy closes again and file_direct_reader reads from. */
+    if (f->direct_size >= 0 || f->direct_read_fd >= 0) return 0;
     if (f == keep || f->fd < 0 || f->std_stream || f->is_dir || f->zip_entry || f->path_key || f->release_failed) return 0;
     if (!f->host_path || !f->owner || f->werr) return 0;
     if (!file_is_package(f->host_path)) return 0;

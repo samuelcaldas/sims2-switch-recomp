@@ -38,6 +38,8 @@ CHECKS = (
     ("android/host/files.c", r'release failed at %s \(%s, raw_result=0x%08x\)', "a failed release logs the step and the raw Horizon Result"),
     ("android/host/files.c", r'lazy_flags &= ~\(O_TRUNC \| O_CREAT \| O_EXCL\)', "a released handle reopens without truncating or creating"),
     ("android/host/files.c", r'void_object_refs\(f->owner\) == 1', "only a handle with no operation in flight and no duplicate is released"),
+    ("android/host/files.c", r'static int file_releasable\(file_t \*f, file_t \*keep\)\s*\{[^}]*f->direct_size >= 0 \|\| f->direct_read_fd >= 0\) return 0;',
+     "a handle in direct mode (0.5.2-dev: reads through its own O_DIRECT descriptor, which a reopen does not restore) is never released"),
     ("android/host/files.c", r'#if VOID_PLATFORM_IS_SWITCH\n[^#]*files_trim_descriptors\(f\);', "the trim runs from the Switch-only lazy open"),
     ("android/host/files.c", r'handle cap live=%u peak=%u cap=%u released=%u reopened=%u', "the cap state is logged periodically"),
 )
