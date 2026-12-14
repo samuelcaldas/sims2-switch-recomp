@@ -19,6 +19,17 @@
 #include "sims2_packs.h"
 #include "zip_files.h"
 #include "dircache.h"
+#ifndef S2_USERDATA_FIXTURE
+#include "platform.h" /* macros only; the fixture build of tools/check_userdata_restore.py defines no platform */
+#endif
+
+#if VOID_PLATFORM_IS_SWITCH
+/* libnx's rename never replaces an existing file (E15): the restore swaps its temporary file over an empty one. */
+int void_switch_rename_replace(const char *from, const char *to);
+#define ud_rename void_switch_rename_replace
+#else
+#define ud_rename rename
+#endif
 
 void void_log(const char *fmt, ...);
 enum { UD_PATH = 2048, UD_MAX_INPUT = 1024 * 1024 };
@@ -130,7 +141,7 @@ static int ud_replace_empty(const char *temp, const char *dest, const struct sta
     struct stat now;
     return !lstat(dest, &now) && S_ISREG(now.st_mode) && !now.st_size &&
            now.st_dev == before->st_dev && now.st_ino == before->st_ino &&
-           ud_still_empty(dest, before, verify_direct) && !rename(temp, dest);
+           ud_still_empty(dest, before, verify_direct) && !ud_rename(temp, dest);
 }
 
 static int ud_publish_missing(const char *temp, const char *dest)

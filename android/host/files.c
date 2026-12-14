@@ -2842,7 +2842,7 @@ static uint32_t move_file(const char *from, const char *to, int replace)
                 if (!link(a, b)) renamed = unlink(a);
                 else if (!count) renamed = package_move_created_copy(a, b, &sync_ns);
             }
-        } else renamed = rename(a, b);
+        } else renamed = void_rename_replace(a, b);
 #endif
         if (renamed && errno == EEXIST && downloads_package(b)) package_deny(b);
         else if (renamed) void_set_last_error(void_errno_to_win32(errno));
