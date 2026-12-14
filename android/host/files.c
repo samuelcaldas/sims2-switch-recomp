@@ -806,10 +806,16 @@ static int package_measure_direct(int fd, const unsigned char *header, ssize_t g
 static void package_keep_probe(package_path *p, int fd, const unsigned char *bytes, ssize_t got)
 {
     if (!package_probe_limit) {
+#if VOID_PLATFORM_IS_SWITCH
+        /* Horizon refuses file opens at about 500 live descriptors (SWITCH_FD_CAP keeps the game's own below that) and
+         * these probes are outside that count: a pool of them would cost the game its files. Keep only the last one. */
+        package_probe_limit = 1;
+#else
         struct rlimit limit;
         unsigned available = !getrlimit(RLIMIT_NOFILE, &limit) && limit.rlim_cur < 8192
             ? (limit.rlim_cur >= 4 ? (unsigned)limit.rlim_cur / 4 : 1) : 2048;
         package_probe_limit = available;
+#endif
     }
     if (p->probe_fd >= 0) {
         close(p->probe_fd); free(p->prefix);
