@@ -66,6 +66,53 @@ static void parser(void)
     assert(ini_parse(&config, &report, many, INI_FILE_LIMIT + 1) == INI_OVERSIZE);
 }
 
+/* 0.5.1-dev made two behaviours opt-in through PORT_OPTION_* variables that nothing on Switch exported: the
+ * cubic audio kernel (linear is the Switch default, the owner's call 2026-12-11) and the Create-a-Sim pane
+ * moves (on by default on Switch, with an off switch). Both are [game] keys; the launcher exports them. */
+static void game_options(void)
+{
+    struct launcher_config config;
+    struct ini_diagnostics report;
+    launcher_config_defaults(&config);
+    assert(!config.audio_cubic && config.cas_layout);
+    assert(strstr(launcher_default_ini, "audio_cubic = false") && strstr(launcher_default_ini, "cas_layout = true"));
+    const char *flipped = "[game]\naudio_cubic = true\ncas_layout = false\n";
+    assert(ini_parse(&config, &report, flipped, strlen(flipped)) == INI_OK);
+    assert(config.audio_cubic && !config.cas_layout);
+    assert(report.unknown == 0 && report.invalid == 0 && report.duplicates == 0 && report.clamped == 0);
+    const char *numbers = "[game]\naudio_cubic = 1\ncas_layout = 0\n";
+    assert(ini_parse(&config, &report, numbers, strlen(numbers)) == INI_OK);
+    assert(config.audio_cubic && !config.cas_layout && report.invalid == 0);
+    const char *bad = "[game]\naudio_cubic = maybe\ncas_layout = 2\n";
+    assert(ini_parse(&config, &report, bad, strlen(bad)) == INI_OK && report.invalid == 2);
+    assert(!config.audio_cubic && config.cas_layout);    /* a bad value keeps the default */
+    const char *twice = "[game]\naudio_cubic = true\naudio_cubic = false\ncas_layout = false\ncas_layout = true\n";
+    assert(ini_parse(&config, &report, twice, strlen(twice)) == INI_OK && report.duplicates == 2);
+    assert(!config.audio_cubic && config.cas_layout);    /* the last valid value wins */
+    const char *elsewhere = "[debug]\naudio_cubic = true\n[handheld]\ncas_layout = false\n";
+    assert(ini_parse(&config, &report, elsewhere, strlen(elsewhere)) == INI_OK && report.unknown == 2);
+    assert(!config.audio_cubic && config.cas_layout);    /* only [game] has them */
+}
+
+/* Every key of every section in one file: no two keys may share a duplicate-detection id. */
+static void every_key_at_once(void)
+{
+    struct launcher_config config;
+    struct ini_diagnostics report;
+    const char *all = "[game]\nedition = EP9\nlanguage = system\ndata = folder\naudio_cubic = true\ncas_layout = true\n"
+        "[handheld]\nrender_width = 1280\nrender_height = 720\nrender_scale = 75\nui_scale = 150\n"
+        "fps_limit = 30\nupscaler = 1\naa = 1\nmsaa = 2\ncpu_clock = 0\ngpu_clock = 0\ntouch = true\n"
+        "ui_fsr = true\nadaptive_ui = true\nminimal_graphics = true\n"
+        "[docked]\nrender_width = 1600\nrender_height = 900\nrender_scale = 67\nui_scale = 200\nfps_limit = 60\n"
+        "upscaler = 1\naa = 0\nmsaa = 4\ncpu_clock = 0\ngpu_clock = 0\npointer = sticks\npointer_accel = 1.5\n"
+        "ui_fsr = true\nadaptive_ui = false\nminimal_graphics = false\n"
+        "[debug]\nlog = true\ninput_script = false\ntone = false\ncm_probe = false\nframe_stats = false\n"
+        "audio = false\nasync_link = true\nframe_profile = true\nthread_profile = true\ncalib_marks = true\n";
+    assert(ini_parse(&config, &report, all, strlen(all)) == INI_OK);
+    assert(report.duplicates == 0 && report.unknown == 0 && report.invalid == 0 && report.clamped == 0);
+    assert(config.audio_cubic && config.cas_layout);
+}
+
 static void limits(void)
 {
     struct launcher_config config;
@@ -109,6 +156,8 @@ static void validation(const char *root, const char *archive, const char *index)
 int main(int argc, char **argv)
 {
     parser();
+    game_options();
+    every_key_at_once();
     limits();
     assert(argc == 4);
     validation(argv[1], argv[2], argv[3]);

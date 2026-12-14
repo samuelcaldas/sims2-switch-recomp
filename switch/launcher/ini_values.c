@@ -6,6 +6,8 @@
 #include <string.h>
 
 enum { PROFILE_ID_OFFSET = 13, PROFILE_ID_STRIDE = 24 };
+/* The last free ids of the 64-bit seen set: 13 + two profiles of 24 ids ends at 61. */
+enum { GAME_ID_AUDIO_CUBIC = 61, GAME_ID_CAS_LAYOUT = 62 };
 enum { VALUE_BOOLEAN, VALUE_INTEGER, VALUE_FPS, VALUE_ACCEL, VALUE_STICKS, VALUE_MSAA, VALUE_FLAG };
 static const struct {
     const char *name;
@@ -28,6 +30,8 @@ static const struct {
 };
 _Static_assert(sizeof fields / sizeof fields[0] < PROFILE_ID_STRIDE, "profile assignment IDs overlap");
 _Static_assert(PROFILE_ID_OFFSET + INPUT_MODE_COUNT * PROFILE_ID_STRIDE <= 64, "assignment IDs exceed the 64-bit seen set");
+_Static_assert(GAME_ID_AUDIO_CUBIC >= PROFILE_ID_OFFSET + INPUT_MODE_COUNT * PROFILE_ID_STRIDE && GAME_ID_CAS_LAYOUT < 64,
+               "the [game] option IDs must sit past every profile ID and inside the seen set");
 
 static enum ini_value_result boolean(const char *value, bool *out)
 {
@@ -59,6 +63,16 @@ static bool language_tag(const char *value)
     return true;
 }
 
+/* PORT_OPTION_* switches of upstream 0.5.1-dev that the launcher exports (apply_settings_libnx.c). */
+static struct ini_assignment game_option_value(struct launcher_config *config, const char *key, const char *value)
+{
+    if (!strcmp(key, "audio_cubic"))
+        return (struct ini_assignment){GAME_ID_AUDIO_CUBIC, boolean(value, &config->audio_cubic)};
+    if (!strcmp(key, "cas_layout"))
+        return (struct ini_assignment){GAME_ID_CAS_LAYOUT, boolean(value, &config->cas_layout)};
+    return (struct ini_assignment){0, INI_VALUE_UNKNOWN};
+}
+
 static struct ini_assignment game_value(struct launcher_config *config, const char *key, const char *value)
 {
     if (!strcmp(key, "edition")) {
@@ -71,7 +85,7 @@ static struct ini_assignment game_value(struct launcher_config *config, const ch
         strcpy(config->language, value);
         return (struct ini_assignment){1, INI_VALUE_OK};
     }
-    if (strcmp(key, "data")) return (struct ini_assignment){0, INI_VALUE_UNKNOWN};
+    if (strcmp(key, "data")) return game_option_value(config, key, value);
     if (!strcmp(value, "zip")) config->data = LAUNCHER_ZIP;
     else if (!strcmp(value, "folder")) config->data = LAUNCHER_FOLDER;
     else return (struct ini_assignment){2, INI_VALUE_INVALID};

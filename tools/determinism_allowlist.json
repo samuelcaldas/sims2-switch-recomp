@@ -242,6 +242,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_sims2pack.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "Android-only tool from upstream 0.5.1-dev; reads JAVA_HOME to find javac, never run by the Switch checks"
+  },
   "check_stylus.py": {
     "rules": [
       "os.environ"

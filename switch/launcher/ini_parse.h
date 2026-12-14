@@ -17,6 +17,8 @@ struct launcher_config {
     char edition[8], language[LAUNCHER_LANGUAGE_CAPACITY];
     struct mode_profile profiles[INPUT_MODE_COUNT];
     bool log, input_script, tone, cm_probe, frame_stats;
+    bool audio_cubic; /* [game] audio_cubic = true: exports PORT_OPTION_AUDIO_CUBIC=1, the cubic mixing kernel of upstream 0.5.1-dev; default false = the game's own linear kernel */
+    bool cas_layout; /* [game] cas_layout = false: exports PORT_OPTION_CAS_LAYOUT=0, the Create-a-Sim panes keep the game's own placement; default true = the 0.5.1-dev pane moves run */
     bool audio; /* [debug] audio = false: null sink only, audout never opened */
     bool frame_profile; /* [debug] frame_profile = true: the port's own [s2r-frame] breakdown of slow frames, off by default */
     bool calib_marks; /* [debug] calib_marks = true: corner squares and frames drawn over every frame so a screenshot gives exact touch points (tools/calib_marks.py), off by default */

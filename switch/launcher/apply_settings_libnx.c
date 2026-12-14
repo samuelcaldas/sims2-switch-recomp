@@ -85,6 +85,8 @@ void launcher_apply_initial_settings(const struct launcher_config *config)
     set_integer("PORT_OPTION_UI_FSR", profile->ui_fsr);
     set_integer("PORT_OPTION_ADAPTIVE_UI", profile->adaptive_ui);
     set_integer("PORT_OPTION_MINIMAL_GRAPHICS", profile->minimal_graphics);
+    set_integer("PORT_OPTION_AUDIO_CUBIC", config->audio_cubic);
+    set_integer("PORT_OPTION_CAS_LAYOUT", config->cas_layout);
     set_integer("S2_AUDIO_OUTPUT", config->audio);
     set_integer("S2_ASYNC_LINK", config->async_link);
     set_integer("S2_FRAME_PROFILE", config->frame_profile);
