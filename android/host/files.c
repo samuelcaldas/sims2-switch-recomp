@@ -2825,6 +2825,11 @@ static uint32_t move_file(const char *from, const char *to, int replace)
          * check. renameat2's no-replace flag makes publication atomic. Older
          * kernels safely refuse this operation if they lack the syscall. */
         int renamed;
+#if VOID_PLATFORM_IS_SWITCH
+        /* No importer runs beside the game on Horizon, the existence check above already refused a taken name, and
+         * renameat2, hard links and /proc do not exist there: the replace helper that every Switch rename uses (E15). */
+        renamed = void_rename_replace(a, b);
+#else
         if (downloads_package(b)) {
             renamed = syscall(__NR_renameat2, AT_FDCWD, a, AT_FDCWD, b, 1u);
             if (renamed && (errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP)) {
@@ -2834,7 +2839,8 @@ static uint32_t move_file(const char *from, const char *to, int replace)
                 if (!link(a, b)) renamed = unlink(a);
                 else if (!count) renamed = package_move_created_copy(a, b, &sync_ns);
             }
-        } else renamed = void_rename_replace(a, b);
+        } else renamed = rename(a, b);
+#endif
         if (renamed && errno == EEXIST && downloads_package(b)) package_deny(b);
         else if (renamed) void_set_last_error(void_errno_to_win32(errno));
         else {
