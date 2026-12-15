@@ -1063,10 +1063,17 @@ runtime-model header (as in the two earlier merges; the identity helper below co
   (local, unversioned `tmp/identity_delta_compare.py`, old tree `main` at `39d19f0` against `278d0b5`, new tree against `cc02adc`): 31 files compared, **0 drift**, run at `65d1e3d`;
   after the last two commits `sims2_userdata.c` and `files.c` were compared again alone (`tmp/identity_single_file_diff.py`) and their preprocessed desktop text did not change.
   The Android NDK identity is NOT RUN (no NDK on this host).
-- Upstream's own host checks at the final head (`tmp/run_checks_logged.py`, output in the worktree's `outputs/run_checks_logged/`): `check_downloads_guard.py` and
+- Upstream's own host checks at the final head (`tmp/run_checks_logged.py`; the logs are kept in the main checkout's `outputs/upstream_sync/0_5_2/worktree_outputs/run_checks_logged/`, local): `check_downloads_guard.py` and
   `check_userdata_restore.py` pass. The other 25 of the 27 new or changed check scripts tried were NOT RUN: they need Windows-only tooling (`vswhere.exe`/MSVC, the Android NDK under
   `%LOCALAPPDATA%`, a JDK at `C:\Portable`) or `pefile`/`elftools` and the game EXE, which this host lacks; `check_touch.py`, `check_sims2pack.py` and
   `check_renderer_failure.py` need a JDK and were not tried either.
+- `main` after the merge (head `a8556f6`; the main checkout carried other sessions' uncommitted docs files, so the jobs say `dirty=True`, none of them an input of the build):
+  `build_generated mode=patched` `20261214-210552-d747fa` (pass, 138.4 s), `check_all` with `require_all=true` `20261214-210811-d4e5da` (**pass**, 434.8 s; the identity check is
+  trivial on `main`), link `20261214-211527-80ae06` (pass, 74.6 s, NRO sha256 `07822e1d89240f1bcfc5e41831a341288f5486d8cdfdf3dfe661b4c6957efc05`, not staged, not copied to the
+  console SD) and emulator `20261214-211642-645d88` (pass, `marker-found`, 251.7 s; EMULATOR-ONLY). Before the merge, `check_all` on `main` `39d19f0` (`20261214-193343-5dbd33`)
+  had `check_switch_m3_link.py` red with `undefined reference to sub_A07445B1_lifted`; after the merge and `build_generated mode=patched` it passes. The regeneration and the merge
+  were not separated, so "stale `gen-patched` objects of the main checkout" is INFERRED, not shown. The worktree `upstream-0-5-2` and the branches `upstream-0-5-1` and
+  `upstream-0-5-2` are removed after this run (merged, clean).
 
 **What Legacy on Switch inherits** (code that is linked; the effects are INFERRED from the sources and upstream's text unless a run is named):
 - **Downloads package protection** (`files.c`): a `.package` under `Downloads/` that the game did not create in this run can no longer be written, truncated, deleted or replaced
