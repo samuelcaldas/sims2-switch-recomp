@@ -33,6 +33,7 @@ void void_blocking_begin(void) {}
 void void_blocking_end(void) {}
 uint64_t void_monotonic_ns(void) { return 0; }
 uint32_t void_tick_ms(void) { return 0; }
+int void_is_main_guest_thread(void) { return 0; } /* iostat.c asks it on every counted call; threads.c is not linked */
 void s2_extender_custom_content(int enabled) { (void)enabled; }
 int s2_loading_animations(void) { return 0; }
 double s2_extender_ui_reference(void) { return 0; }
