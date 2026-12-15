@@ -988,8 +988,8 @@ decided on 2026-12-11 that linear audio stays the Switch default and that the CA
 ## Upstream 0.5.2-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
 
 Upstream's next release commit, `cc02adc` "Prepare The Sims 2 Android 0.5.2-dev" (2026-12-13, tag `0.5.2-dev`, 68 files, +6231/-331, parent `278d0b5`), was merged on
-branch `upstream-0-5-2` (from `main` `39d19f0`, which already held 0.5.1-dev; merge commit `279888a`, then the fix commits below) and goes into `main` with this
-section. The owner decided it on 2026-12-14 ("pode mesclar", answering the report of the new commit, and "quero que tudo seja mesclado: o 5.1 e 5.2"). The commit touches
+branch `upstream-0-5-2` (from `main` `39d19f0`, which already held 0.5.1-dev; merge commit `279888a`, then the fix commits below) and went into `main` (local, not
+pushed) as merge commit `64b178d`. The owner decided it on 2026-12-14 ("pode mesclar", answering the report of the new commit, and "quero que tudo seja mesclado: o 5.1 e 5.2"). The commit touches
 no `patches/`, `dependencies.json`, `switch/`, `docker/` or `docs/sot/` path, so no checkout repair is needed. Of its 68 files, 38 are tools and fixtures, 18 are `android/host`
 (three new: `sims2_camera_frame.c`, `sims2_camera_math.c`, `sims2_userdata.c`), 5 `android/render`, 3 `android/launcher`, 3 `android/app` and one is
 `config/SimsCS.functions.json`. Upstream publishes one such release commit per version (0.5-dev 161 files, 0.5.1-dev 56, this one 68), so there is nothing finer to merge:
