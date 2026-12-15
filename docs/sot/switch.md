@@ -492,7 +492,8 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   launcher's `write_atomic` and the file log rotation. On Switch a `MoveFileEx(MOVEFILE_REPLACE_EXISTING)` over a file
   the game holds open answers `ERROR_ACCESS_DENIED`, as Windows does. When `userdata/rename_selftest` exists (emulator SD
   card only, never on the console), three `MoveFileEx` cases run through `move_file_ex` before the first guest create
-  (`[files] rename selftest …`). `tools/check_switch_rename_replace.py` fails on a bare `rename(` in any Switch source.
+  (`[files] rename selftest …`). `tools/check_switch_rename_replace.py` fails on a bare `rename(` in any Switch source, and since 0.5.2-dev on a bare `chmod(` or
+  `fchmod(` too (libnx answers `fchmod` with ENOSYS; section "Upstream 0.5.2-dev merged into main").
   `tools/rename_replace_run_report.py --label <run> --log <log> --userdata <dir> [--prev-log <sims2-log.prev.txt>]` gives a
   run's verdict (report in `tmp/rename_replace_run_report/<run>.txt`); on main's emulator SD card (old build) it says FAIL:
   `registry.txt` 274 B, `registry.txt.tmp` left, no replacement logged. Emulator run `20261208-205128-729f12`
@@ -875,7 +876,7 @@ from now on starts at the pinned revision (`tools/prepare_worktree.py` only init
 `20261210-2fabc7a-702e9da5`) and `9e321fa2...` (the same plus upstream 0.5-dev, the code of `main` now, folder `20261211-f50fea2-9e321fa2`).
 `278d0b5` was merged on branch `upstream-0-5-1` and then into `main` (next section).
 
-## Upstream 0.5.1-dev merged on branch `upstream-0-5-1` — EMULATOR-ONLY boot, device UNVERIFIED
+## Upstream 0.5.1-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
 
 Upstream's next release commit, `278d0b5` "Prepare The Sims 2 Android 0.5.1-dev" (2026-12-10, 56 files, +11733/-122, parent `22a39be`), is merged on
 branch `upstream-0-5-1` (from `main` `47c849f`; merge commit `f3d3a2d`, then the fix commits below), at the owner's request of 2026-12-11 (create a
@@ -980,10 +981,122 @@ header, three were skipped in the previous merge, and the identity helper below 
 work; the verdict is the owner's); every Android device path (upstream states it has no fresh device run either). "Did not break" holds for the boot up to the first
 presents (frame 300, the splash) and for the build, link and host checks, nothing beyond.
 
-**Next**: merging `upstream-0-5-1` into `main` is the owner's call; a console run of the merged code is too (copy only on request, NRO only, the usual backup first). The staged
-NRO `f7ebc3a2...` (folder `20261211-428d72d-f7ebc3a2`) is the code of this branch except for the commit sha it embeds. Two things to decide with it: whether Switch keeps the
-linear audio, and whether the CAS pane moves should be switched on for Switch. The two digest fixes are not specific to this merge (the stale-cache holes predate it); they
-reach `main` with the branch unless the owner wants them cherry-picked on their own.
+**Next**: nothing to merge here any more (`main` holds it, merge commit `34a3854`); the console verdict on the merged code is the owner's. The NRO `f7ebc3a2...`
+(folder `20261211-428d72d-f7ebc3a2`) is the code of the branch except for the commit sha it embeds and has been on the console SD since 2026-12-11 17:12. The owner
+decided on 2026-12-11 that linear audio stays the Switch default and that the CAS pane moves are on (bullets above); the two sweep-cache fixes are in `main`.
+
+## Upstream 0.5.2-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
+
+Upstream's next release commit, `cc02adc` "Prepare The Sims 2 Android 0.5.2-dev" (2026-12-13, tag `0.5.2-dev`, 68 files, +6231/-331, parent `278d0b5`), was merged on
+branch `upstream-0-5-2` (from `main` `39d19f0`, which already held 0.5.1-dev; merge commit `279888a`, then the fix commits below) and goes into `main` with this
+section. The owner decided it on 2026-12-14 ("pode mesclar", answering the report of the new commit, and "quero que tudo seja mesclado: o 5.1 e 5.2"). The commit touches
+no `patches/`, `dependencies.json`, `switch/`, `docker/` or `docs/sot/` path, so no checkout repair is needed. Of its 68 files, 38 are tools and fixtures, 18 are `android/host`
+(three new: `sims2_camera_frame.c`, `sims2_camera_math.c`, `sims2_userdata.c`), 5 `android/render`, 3 `android/launcher`, 3 `android/app` and one is
+`config/SimsCS.functions.json`. Upstream publishes one such release commit per version (0.5-dev 161 files, 0.5.1-dev 56, this one 68), so there is nothing finer to merge:
+the fork's side is one merge commit that holds only the conflict resolution, then one commit per Switch fix.
+
+Upstream's own words (not verified by us): improve touch controls, reward descriptions, UI scaling and camera framing; "Fit 1024 UI units across the screen in Live mode so the
+Needs panel is not clipped on wide 2400x1080 phones (was 800)"; refine Castaway CAS framing, catalog holds and continuation coverage; reuse stored thumbnails and discard stale
+family and lot preview images; "Protect imported Downloads and restore required loose profile inputs"; Sims2Pack collections, GameData overrides and IKEA recognition; "Improve
+Vulkan failure handling, resource lifetimes and vignette sampling"; version 0.5.2-dev/14. "Validation: 43 focused checks passed" and "No fresh physical-device playtest of this
+exact release APK."
+
+**Conflicts** (3 files, 8 hunks, every one additive on both sides, both kept; the merge commit says which is which): `android/host/files.c` (5 hunks: the fork's descriptor
+accounting beside upstream's `file_package_stat`/`file_package_truncated`; upstream's `direct_read_fd` before the fork's descriptor accounting in `file_open_now`; the fork's
+Switch-only `replace_target_open` beside upstream's `package_move_created_copy`; `move_file`; the file mapping, where the fork's unsynced mark stays and upstream's
+`file_direct_reader` replaces the `dup`), `android/render/s2r_vulkan.c` (2 hunks; the Vulkan backend is not in the Switch build) and `tools/check_touch.py` (1 hunk: upstream's
+`native_caf_checks` and its asserts go into the fork's helper `_check_touch_c_source`). `check_touch.py` is not part of `check_all`.
+
+**What the merge needed besides the conflicts**, each found by a job, a check or a read of the merged code and recorded RED to GREEN in the commit messages:
+
+| Found by | What upstream 0.5.2-dev did | Fix |
+|---|---|---|
+| compile sweep `20261214-194013-ee73a2` (116 of 117) | `files.c` includes `<sys/sysmacros.h>` (`major()`/`minor()`, to compare a Downloads package's device with the entries of `/proc/self/maps`), which the pinned newlib lacks | compat header `switch/compat/include/sys/sysmacros.h`, `cb7ad29`; Horizon has no `/proc`, so the comparison never matches there and the shim only has to compile |
+| compile sweep `20261214-194403-416961`, same file | the Downloads probe keeps the descriptor of a probed package open for its first real read, in a pool sized from `RLIMIT_NOFILE` (a quarter of it, 2048 without a limit): `struct rlimit`, `getrlimit` and `RLIMIT_NOFILE` are undeclared | the Switch keeps one probe descriptor, `220e19e`: Horizon refuses file opens at about 500 live descriptors (console run `20261208-124428`) and these descriptors are outside the fork's `fs_live_handles` count |
+| same job | a moved Downloads package is published with `renameat2(RENAME_NOREPLACE)`, a hard link or a copy read through `/proc` (`__NR_renameat2` undeclared) | none of these exist on Horizon; the Switch branch calls the E15 replace helper, `bdf948d` |
+| read of the merged code (no job red) | a "direct mode" file (`direct_size`, `direct_read_fd`: a package that looks truncated is read through a second `O_DIRECT` descriptor) meets the fork's release of idle `.package` descriptors (`SWITCH_FD_CAP`): the release would leave `direct_read_fd` naming a closed number | `file_releasable` refuses such a handle, `efb62c2`; `tools/check_switch_fd_cap.py` RED then GREEN |
+| `check_platform_guards.py` | five raw `#ifdef __ANDROID__` | `#if VOID_PLATFORM_IS_ANDROID`, `cd785ca` |
+| `check_switch_rename_replace.py` | two renames libnx would refuse over an existing file: `move_file` and the startup template restore (`ud_replace_empty`) | both go through `void_rename_replace` (the restore through a local `ud_rename`, so the preprocessed Android text is upstream's), `37e2964` |
+| `check_switch_m3_paths.py` | none (a latent hole of the check: it links with `--unresolved-symbols=ignore-all`, and which PLT slot the call to the unlinked `void_is_main_guest_thread` lands on depends on the link layout; with 0.5.2-dev's it landed on `pthread_detach` and the check crashed) | the check stubs that one symbol, `7124647` |
+| `check_switch_m3_sweep.py` | three new runtime sources | `switch/m3_compile_sweep.json`, `6194f03` |
+| `check_determinism.py` | the new host fixture `check_userdata_restore.py` sets `os.environ` | allowlist entry with its reason, `122e9dd` |
+| `check_switch_gles_compile.py` (`20261214-200242-e2e900` red, `20261214-200329-7a2ede` green) | `d3d9_device.c` now calls `void_audio_pause_state`, `s2_ui_scene_clear_rect` and `s2_ui_scene_startup_window`, which the probe does not link | stubs in the probe's `switch/render/probe_services.c`, `65d1e3d` |
+| the emulator run of the merged branch (`20261214-201135-5ecb44`, build `65d1e3d`): `[userdata] startup templates: 0 restored in 1746.0 ms` and 696 `could not restore ... Function not implemented` lines (226 distinct) | the startup template restore (`ud_publish`) counts `fchmod(fd, 0664)` as a write step; libnx's devoptab answers `fchmod` with ENOSYS (a 0x10-byte `fsdev_fchmod` in the link map) and the SD card has no permission bits: every temporary file was dropped, nothing was restored and the 200-line SD-log excerpt of the queue was full of the failures (the cause is INFERRED from the error text and the map, the run below confirms it) | `ud_fchmod`, a no-op on Switch and `fchmod` elsewhere, `0a03092`; `check_switch_rename_replace.py` now also fails on a bare `chmod(` or `fchmod(` in a Switch source and pins the block (RED, 3 FAIL lines, then GREEN) |
+| a read of what 0.5.2-dev added for calls into libc functions that libnx stubs (no run shows it) | `package_note_created` keeps `fcntl(fd, F_DUPFD_CLOEXEC, 0)` as the descriptor that pins a created file's inode; libnx's `fcntl` answers that command with the value 95 instead of -1 (E1), so the record would close whatever fd 95 is at the next removal or move of a file the game created under `Downloads/` or `Temp/` (INFERRED) | the record holds no descriptor on Switch, `f7f9ede` (a `dup()` is in the link map but, INFERRED, shares the handle and keeps the writer's file open after the game closes it, and Horizon refuses a second open of a file held for writing); `check_switch_fd_cap.py` RED then GREEN, plus the tripwire `DUP_SITES` that lists every `F_DUPFD` use of the sources |
+| `check_switch_m3_identity.py` | red by design on a branch that holds upstream code (see Evidence) | none |
+
+Consequence of the last fix, by construction (VERIFIED-SRC, `package_refuse_unlink`): the check needs a held descriptor, so on Switch the game cannot delete (`DeleteFile`, delete on
+close) a Downloads package it created itself in the same run (answer `ERROR_ACCESS_DENIED`, the safe side). Whether the game ever deletes one is not known (UNVERIFIED). `Temp/`
+files are not Downloads packages and are not affected.
+
+Checks that stayed green without a change (final `check_all`): `check_switch_m3_link.py` (the merged tree links, no undefined symbol), `check_guest_mem.py`,
+`check_guest_mem_routing.py`, `check_android_verify.py`, `check_prepare_worktree.py`, `check_switch_sweep_header_digest.py`, `check_switch_host_layer.py` (1070 assertions),
+`check_readcache_no_fd_dup.py` and `check_switch_docs.py`; `check_platform_guards.py` passes with its 2 identity checks SKIPPED, because the desktop preprocess stops at the ARM
+runtime-model header (as in the two earlier merges; the identity helper below covers those files).
+
+**Evidence** (queue jobs; the emulator is EMULATOR-ONLY, nothing here is a console result):
+
+- Compile sweep of the runtime sources with devkitA64: RED `20261214-194013-ee73a2` (clean merge commit, 116 of 117) and `20261214-194403-416961` (116 of 117 with the shim,
+  `files.c` stopped at `getrlimit` and `__NR_renameat2`), GREEN `20261214-194721-7bf311` (117 of 117, `files.c` recompiled). `build_generated mode=patched`
+  `20261214-194013-eb78f4`: pass, 181.1 s.
+- `check_all` with `require_all=true`, 112 rows each: first run `20261214-194901-02dc97` on `efb62c2` (tree `e1ae994c7f`, clean), 105 PASS and 7 FAIL (the rows of the table
+  above); second `20261214-200354-e9e623` on `65d1e3d` (tree `3066ee9c01`), 111 PASS and 1 FAIL; third `20261214-202754-1c7623` on `0a03092` (tree `c06c0108d5`), 111 and 1;
+  final `20261214-203931-077687` on `f7f9ede` (tree `c73797437c`, clean), **111 PASS and 1 FAIL**: `check_switch_m3_identity.py`, by design (below).
+- Link at `f7f9ede`: `20261214-204712-efa1ef`, 53.4 s, NRO sha256 `073e214e6d4991555b84afd32cd24ce97cfb627bfca2e2b228c6ffebb3a44a8f`, 147124783 B, staged with its link map in
+  `tmp/switch-nro-staging/20261214-f7f9ede-073e214e/` (local). It was not copied to the console SD. The NRO embeds the commit it was built from, so the file for a console copy is
+  linked again from the merged `main`.
+- Emulator runs, arguments identical to the 0.5.1 baseline `20261211-162535-6f2d48` (same `sims2.ini` hash and zip stat): `20261214-201135-5ecb44` (NRO `2f1eaad6`, build `65d1e3d`),
+  pass, 252.5 s, boots to the same last present as before but restores nothing (the RED of `0a03092`); `20261214-203258-944b99` (NRO `6e55bc2c`, build `0a03092`), pass, 256.3 s,
+  `0 restored in 850.9 ms` with no failure, which proves nothing about the fix: the persistent emulator SD folder already held the `Cameras` and `Config` files that the game copies
+  itself later in a first run, so there was nothing to restore; `20261214-204829-ab3221` (NRO `073e214e`, build `f7f9ede`, `Cameras` and `Config` moved aside first so the folder
+  was missing them), pass, `marker-found`, 251.5 s, 169 heartbeats: `[userdata] startup templates: 15 restored in 772.8 ms` (13 `Cameras` and 2 `Config` files, all from the EP9
+  template, all "was missing"), no `could not restore` line, the restored files byte for byte the game's own copy from the run before (sha256 equal), no temporary or
+  reservation file left. Against the baseline (`tmp/compare_emulator_results.py`): same last present (`frame=300`), last progress, last import, last host stage, last trace and
+  stop; frames 30 and 120 `1920x1080 nonblack=288 distinct=2 hash=1898f27f835ebc25`, identical. Differences, each looked at: the build line (`sha=f7f9ede`), the last launcher
+  line and the counts of periodic tags (heartbeat 163 to 169, `FS`, `BACKING`, `IPC_GUARD`, `AUDIO` 28 to 25; they follow the run length and the audio stream timing, as in the
+  earlier sections). The job log holds one line the baseline does not, `[files] CREATE_NEW failed errno=17 (File exists) ... Thumbnails/TempDBSegmentPackedFile_<seconds>.tmp`
+  (10 lines): it is in the two runs of this branch that started on an SD folder already holding thumbnail packages and in the logs of build `687caf3` (`20261209-134914-fa9306`)
+  and of the 0.5-dev merge (`20261211-093241-0be1d5`), so it predates 0.5.2-dev; the names are epoch seconds and the packages were rewritten at those moments, so it is the game's
+  repack asking for a temporary name that the same second already used (INFERRED), and the fork's follow-up probe creates files in that folder without trouble.
+- Identity against upstream: `tools/check_switch_m3_identity.py` compares with the merge base with `main`, so on this branch it is red by design: 31 files checked, 31 DIFFERS,
+  because every preprocessed file differs from upstream's by the one declaration the fork's `host.h` adds (`void_fs_handle_stats`); its own 6 unit tests pass. The substitute
+  (local, unversioned `tmp/identity_delta_compare.py`, old tree `main` at `39d19f0` against `278d0b5`, new tree against `cc02adc`): 31 files compared, **0 drift**, run at `65d1e3d`;
+  after the last two commits `sims2_userdata.c` and `files.c` were compared again alone (`tmp/identity_single_file_diff.py`) and their preprocessed desktop text did not change.
+  The Android NDK identity is NOT RUN (no NDK on this host).
+- Upstream's own host checks at the final head (`tmp/run_checks_logged.py`, output in the worktree's `outputs/run_checks_logged/`): `check_downloads_guard.py` and
+  `check_userdata_restore.py` pass. The other 25 of the 27 new or changed check scripts tried were NOT RUN: they need Windows-only tooling (`vswhere.exe`/MSVC, the Android NDK under
+  `%LOCALAPPDATA%`, a JDK at `C:\Portable`) or `pefile`/`elftools` and the game EXE, which this host lacks; `check_touch.py`, `check_sims2pack.py` and
+  `check_renderer_failure.py` need a JDK and were not tried either.
+
+**What Legacy on Switch inherits** (code that is linked; the effects are INFERRED from the sources and upstream's text unless a run is named):
+- **Downloads package protection** (`files.c`): a `.package` under `Downloads/` that the game did not create in this run can no longer be written, truncated, deleted or replaced
+  by the game (`refuse_download`; the answer is `ERROR_ACCESS_DENIED` and the first 20 refusals are logged as `[downloads] refused write:`). The first open or listing of such a
+  package reads its header (4096 bytes) to tell a complete package from a truncated one; a truncated one is read through a second `O_DIRECT` descriptor (Horizon ignores the
+  flag, INFERRED). Cost: one open and one read per package the first time, which the console's slow storage may feel in a big Downloads folder (UNVERIFIED, E10-type delays are
+  possible). The SD folder of the emulator runs has no `Downloads` folder (0 `[downloads]` lines in the final run), so none of this ran.
+- **Startup template restore** (`sims2_userdata.c`, called from the native overrides of the game's startup functions that the file defines): the start fills missing or empty
+  `Cameras` and `Config` files of the user data from the shipped templates and never touches a non-empty player file. Emulator result above (EMULATOR-ONLY): 15 files restored in
+  772.8 ms on a folder that lacked them, nothing to restore and 850.9 ms when they were there (the scan of 16 packs runs at every start; the console's cost is UNVERIFIED and may
+  be higher on its slower storage).
+- **HUD-aware Live camera framing** (`sims2_camera_frame.c`, `sims2_camera_math.c`, called from `call_hor_plus` in `sims2_aspect.c`; `s2_camera_hud_reset` from the Live camera
+  constructor hook in `sims2_touch.c`): in Live mode of the base game (not CAS, chooser, town, loading or options, and not Castaway) the projection is shifted vertically so the
+  camera's focus point stays above the HUD panels that cover the bottom of the screen. It is not guarded, so it is linked on Switch; whether it triggers and how it looks at 16:9
+  on the console is not known (UNVERIFIED). `PORT_OPTION_TOUCH_DIAGNOSTICS` would log `[camera-hud]` lines and nothing in the Switch launcher sets it.
+- **Live UI width floor 800 to 1024 units** (`ui_desired_factor` in `sims2_settings.c`): the UI scale is capped so that 1024 units fit across the screen instead of 800. The
+  Switch's default `ui_scale = 100` (`switch/launcher/ini_parse.c`, `mode_profile.c`) is below the cap at 1280 and at 1920 wide, so nothing changes by default; an ini `ui_scale`
+  above 125 at 1280 wide (above 187 at 1920) is now capped lower than before (VERIFIED-SRC).
+- The lot and family preview changes (stored thumbnails reused, stale ones discarded), the catalogue and Castaway changes (CAS pane shift, scene start hold, continuation
+  coverage), the touch recogniser, the tooltip code: compiled into the Switch build where the files are in the sweep; the Castaway code is gated by `s2_is_castaway()` and the
+  Castaway resolver is not in the Switch sweep. The Android app, Vulkan (`EXCLUDED_RENDER`), the Sims2Pack installer, `tools/build_android.py` and the new Android checks have
+  no Switch effect. No speed, memory or playability claim is made for any of this.
+
+**Not shown**: anything past the first presents (the game world, CAS, Live camera, previews, saves, a Downloads folder with packages); the console (the verdict is the owner's);
+every Android device path (upstream states it has no fresh device run either). "Did not break" holds for the boot up to the first presents (frame 300, the splash) and for the
+build, link and host checks, nothing beyond.
+
+**Next**: the console run of the merged code is the owner's (copy only on request, NRO only, the usual backup first, and linked from the merged `main`). Things the owner could
+look at on the console, all UNVERIFIED: the start time (the restore scan), a Downloads folder with packages, and the Live camera. `e17-va-below-2gib` and `graphics-presets`
+are not part of this merge.
 
 ## Docker config versionada
 
