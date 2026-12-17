@@ -45,6 +45,14 @@ int guest_mem_switch_stats(struct backing_stats *out);
 int guest_mem_switch_range_is_backed(const void *addr, size_t size);
 
 /*
+ * 1 when committing pages anywhere in [addr, addr + size) would keep the live chunk count within the handle budget:
+ * the chunks it touches that are not mapped yet, added to the live ones, do not exceed it (a range that is already
+ * backed always fits). 0 for a range outside the window, size 0, an unaligned range or an unbound backend. Same
+ * serialization as commit (the caller holds the VM lock).
+ */
+int guest_mem_switch_range_fits_budget(const void *addr, size_t size);
+
+/*
  * Writes "c<window chunk>=<committed KiB>" for every mapped chunk, space separated, into out (whole entries only,
  * always NUL terminated). Returns the text length; 0 for no chunk, a NULL buffer or capacity 0.
  */

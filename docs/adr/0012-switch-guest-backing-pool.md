@@ -28,6 +28,12 @@
 - Measured on the emulator (EMULATOR-ONLY, `docs/sot/emulator-errors-todo.md` E16): heap 3126 MiB; newlib `malloc` cannot return one block
   above about 2 GiB (`largest_block_mib=2016`), 256 MiB blocks fit 3072 MiB; pool 8 chunks (2048 MiB); the memory stress reached
   2020 MiB of guest memory with all eight chunks 99% full.
+  5. (E17 follow-up) Below 0x80000000 before above. The mapped-first rule put heap blocks in the EXE's chunk, above 2 GiB, and
+     the game's own D3DX constant table reads such a pointer as a name (details in `docs/sot/switch.md`, E17). The pick order is
+     now: mapped runs below 2 GiB, runs below 2 GiB the chunk budget can still map (`guest_mem_switch_range_fits_budget`), the
+     same two anywhere, then the plain first fit (its commit may fail with the capacity error, as in E16). Top-down
+     reservations are unchanged. Capacity is unchanged as long as the budget allows a chunk below 2 GiB; the EXE chunk's free
+     space is used only after that.
 - Consequences:
   - Guest capacity goes from 640 MiB of arena (5 chunks) to about 1.77 to 2 GiB. The address policy alone gives about
     +350 MiB at the old pool size, so it is also the fallback if the console refuses 256 MiB objects (set `SWITCH_CHUNK_BYTES`

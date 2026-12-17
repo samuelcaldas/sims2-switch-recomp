@@ -269,6 +269,13 @@ static size_t unmapped_chunks_in(const void *address, size_t size)
     return count;
 }
 
+int guest_mem_switch_range_fits_budget(const void *address, size_t size)
+{
+    if (state.pool == NULL || !range_is_valid(address, size))
+        return 0;
+    return state.stats.live_chunks + unmapped_chunks_in(address, size) <= state.handle_budget;
+}
+
 /* A chunk mapped by this call has no committed page yet; chunks mapped earlier always have one. */
 static void undo_new_chunks(uint64_t first, uint64_t end)
 {
