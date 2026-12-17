@@ -443,12 +443,16 @@ Claude Code, Codex and agy use it differently; the worker runs outside agent san
   (style 0 = libnx sees no controller for this process), the first non-zero button mask, the first stick push, and
   `SIMS2_SWITCH_INPUT error=frame status=N` for a rejected frame (up to 4). The host check `handheld_pad_check.c`
   drives a pad frame through `input_session` in handheld and docked mode (stick warp, A left click, X right click).
-- Guest trap facts: the console state dump of a trap now ends with `[trap-facts]` lines (the one-slot icall record,
-  guest words at [0], [4], [0x23], [0x24] with the page table's view of page 0, the words around EBP;
-  `switch/host/trap_facts.{c,h}`, host check `trap_facts_check.c`, call site in `void_dump_state` behind
-  `VOID_PLATFORM_IS_SWITCH`). They exist to explain E12 (neighbourhood load trap at `FFFFFFFF`); UNVERIFIED on
-  the console until a run shows them. The first run with them (`hw-run-20261206-184614`) showed `[ebp+0x5C]=0` and
-  `FFFFFFFF` in guest page 0 (`vm_readable_page0=0`).
+- Guest trap / E12 facts: the Switch-only state dump now includes the one-slot icall record, guest words at [0],
+  [4], [0x23], [0x24], the page-table view of page 0, words around EBP, and the vtable slot `+0x14` of the
+  object at `[ebp+0x0C]`. A Switch-only `A09B4D20` probe logs E12 resource-key dwords, RIID, temporary object/vtable,
+  QueryInterface target, and AL on entry/return, with in-flight facts on trap; its QueryInterface observer checks
+  RIID at `esp+0`, `esp+4`, and `esp+8`, and logs the matching slot; iotrace is flushed on trap.
+  Implementation: `android/host/core.c`, `switch/host/trap_facts.{c,h}`, host check `trap_facts_check.c`.
+  This is diagnostic instrumentation for the M2 spike and does not change guest behavior. The first console run
+  with trap facts (`hw-run-20261206-184614`) showed `[ebp+0x5C]=0` and `FFFFFFFF` in guest page 0
+  (`vm_readable_page0=0`); the new GetResource probe is still UNVERIFIED on console hardware. The 2026-12-07
+  emulator run is EMULATOR-ONLY and is tracked in `emulator-errors-todo.md`.
 - Failing opens: the same run spent 509 s on the intro-town loading screen with about 10 000 `open` per 2 s and no
   `close` or `read` (E13). CREATE_NEW failures (E13 lead, branch `create-new-diag`): each failing `CreateFile(CREATE_NEW)`
   for `Neighborhoods/E001/TempDBSegmentPackedFile_<n>.tmp` logs `[files] CREATE_NEW failed errno=... raw_result=0x...`
