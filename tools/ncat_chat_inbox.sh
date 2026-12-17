@@ -64,7 +64,7 @@ run_listener() {
       printf '%s\n' "$line" >> "$LOG"
       if [[ -s "$DIR/$name.thread" ]]; then
         thread="$(cat "$DIR/$name.thread")"
-        codex queue --thread "$thread" --resume --message "Há uma mensagem no ncat-chat para $name. Leia a caixa de entrada e responda conforme a skill ncat-chat." >/dev/null 2>>"$DIR/$name.wakeup-errors" || true
+        codex queue --thread "$thread" --resume --message "Há uma mensagem no ncat-chat para $name. Leia o histórico desta conversa com 'python3 tools/ncat_codex_history.py read $name' e responda conforme a skill ncat-chat em UMA linha." >/dev/null 2>>"$DIR/$name.wakeup-errors" || true
       fi
     done || true
     sleep "$RECONNECT_SECONDS"
