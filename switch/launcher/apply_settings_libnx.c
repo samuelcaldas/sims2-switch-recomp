@@ -70,6 +70,17 @@ static unsigned language_id(const char *tag)
     return 1;
 }
 
+static void graphics_note(const struct launcher_config *config)
+{
+    bool handheld = gfx_values_any(&config->profiles[INPUT_MODE_HANDHELD].gfx);
+    bool docked = gfx_values_any(&config->profiles[INPUT_MODE_DOCKED].gfx);
+    if (handheld == docked) return;
+    char line[192];
+    snprintf(line, sizeof line, "SIMS2_SWITCH_GFX note=only [%s] names graphics options; the other mode leaves them unchanged",
+             handheld ? "handheld" : "docked");
+    svcOutputDebugString(line, strlen(line)); launcher_log_line(line);
+}
+
 void launcher_apply_initial_settings(const struct launcher_config *config)
 {
     bool docked = appletGetOperationMode() == AppletOperationMode_Console;
@@ -84,7 +95,10 @@ void launcher_apply_initial_settings(const struct launcher_config *config)
     set_integer("S2_SCREEN_HEIGHT", profile->render_height);
     set_integer("PORT_OPTION_UI_FSR", profile->ui_fsr);
     set_integer("PORT_OPTION_ADAPTIVE_UI", profile->adaptive_ui);
-    set_integer("PORT_OPTION_MINIMAL_GRAPHICS", profile->minimal_graphics);
+    set_integer("PORT_OPTION_MINIMAL_GRAPHICS", gfx_values_any(&profile->gfx) ? 0 : profile->minimal_graphics);
+    set_integer("S2_GRAPHICS_LIVE", config->graphics_live);
+    set_integer("S2_GRAPHICS_FLIP", (int)config->graphics_flip);
+    graphics_note(config);
     set_integer("S2_AUDIO_OUTPUT", config->audio);
     set_integer("S2_ASYNC_LINK", config->async_link);
     set_integer("S2_FRAME_PROFILE", config->frame_profile);

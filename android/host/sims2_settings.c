@@ -24,6 +24,10 @@
 #include <sys/stat.h>
 #include <stdatomic.h>
 #include <unistd.h>
+#if VOID_PLATFORM_IS_SWITCH
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #if VOID_PLATFORM_IS_ANDROID
 #include <sys/system_properties.h>
 #endif
@@ -411,6 +415,14 @@ unsigned s2_cs_tracked_mode(uint32_t owner);
 #endif
 
 #if VOID_PLATFORM_IS_SWITCH
+struct switch_gfx_port_context { void_regs saved; uint32_t manager, block; };
+static struct gfx_live switch_gfx_state;
+static struct switch_gfx_port_context switch_gfx_context;
+static int switch_gfx_started, switch_gfx_mode = -1;
+static unsigned switch_gfx_flip;
+static uint64_t switch_gfx_last_flip;
+static uint32_t option_manager(void);
+
 static void switch_apply_display_profile(void)
 {
     int scale, cap, render;
@@ -426,12 +438,94 @@ static void switch_apply_display_profile(void)
     s2_touch_reset_cas_pan();
     s2_ui_scale_requested(scale);
 }
+
+static bool switch_gfx_begin(void *context)
+{
+    struct switch_gfx_port_context *p = context;
+    void_regs_save(&p->saved);
+    p->manager = option_manager();
+    if (!p->manager || !(p->block = void_galloc(64))) { void_regs_load(&p->saved); return false; }
+    return true;
+}
+
+static bool switch_gfx_get(void *context, const char *name, uint32_t *out)
+{
+    struct switch_gfx_port_context *p = context;
+    uint32_t value = p->block + 56;
+    snprintf((char *)GPTR(p->block), 48, "%s", name); MEM32(value) = UINT32_MAX;
+    uint32_t args[2] = {p->block, value};
+    void_call_guest_this(MEM32(MEM32(p->manager) + 56), p->manager, 2, args);
+    if (MEM32(value) == UINT32_MAX) return false;
+    *out = MEM32(value); return true;
+}
+
+static void switch_gfx_set(void *context, const char *name, uint32_t value)
+{
+    struct switch_gfx_port_context *p = context;
+    snprintf((char *)GPTR(p->block), 48, "%s", name);
+    uint32_t args[2] = {p->block, value};
+    void_call_guest_this(MEM32(MEM32(p->manager) + 52), p->manager, 2, args);
+}
+
+static void switch_gfx_commit(void *context)
+{
+    (void)context;
+    void_call_guest_this(0xA064C42Au, 0, 0, NULL);
+    if (ui_fit_option && graphics_panel && void_vm_readable(graphics_panel, 4) &&
+        MEM32(graphics_panel) == graphics_panel_table)
+        void_call_guest_this(0xA064CB41u, graphics_panel, 0, NULL);
+}
+
+static void switch_gfx_end(void *context)
+{
+    struct switch_gfx_port_context *p = context;
+    void_gfree(p->block); p->block = 0; void_regs_load(&p->saved);
+}
+
+static void switch_gfx_log(void *context, const char *line)
+{
+    static const char prefix[] = "SIMS2_SWITCH_GFX ";
+    (void)context;
+    void_log("[settings] graphics %s", !strncmp(line, prefix, sizeof prefix - 1) ? line + sizeof prefix - 1 : line);
+}
+
+static void switch_gfx_initialize(void)
+{
+    if (switch_gfx_started) return;
+    const char *live = getenv("S2_GRAPHICS_LIVE"), *flip = getenv("S2_GRAPHICS_FLIP");
+    gfx_live_init(&switch_gfx_state, !live || strcmp(live, "0"));
+    switch_gfx_flip = flip ? (unsigned)strtoul(flip, NULL, 10) : 0;
+    switch_gfx_started = 1;
+}
+
+static void switch_gfx_accept_request(struct gfx_request *request)
+{
+    if (!switch_take_graphics_profile(request)) return;
+    switch_gfx_mode = request->mode && !strcmp(request->mode, "docked");
+    gfx_live_request(&switch_gfx_state, request);
+}
+
+static void switch_apply_graphics_profile(void)
+{
+    switch_gfx_initialize();
+    uint64_t now = void_monotonic_ns();
+    struct gfx_request request;
+    switch_gfx_accept_request(&request);
+    if (switch_gfx_mode >= 0 && gfx_flip_due(&switch_gfx_last_flip, now, switch_gfx_flip)) {
+        switch_gfx_mode = 1 - switch_gfx_mode; switch_request_graphics_flip(switch_gfx_mode);
+    }
+    switch_gfx_accept_request(&request);
+    struct gfx_port port = {&switch_gfx_context, switch_gfx_begin, switch_gfx_get,
+                            switch_gfx_set, switch_gfx_commit, switch_gfx_end, switch_gfx_log};
+    gfx_live_tick(&switch_gfx_state, ui_fit_chooser || ui_fit_town_loading || ui_fit_option, now, &port);
+}
 #endif
 
 void s2_fit_tick(void)
 {
 #if VOID_PLATFORM_IS_SWITCH
     switch_apply_display_profile();
+    switch_apply_graphics_profile();
 #else
 /* Keep the existing diagnostic source locations on other targets: the line after this #endif is 411 in upstream 0.5-dev. */
 #line 410
