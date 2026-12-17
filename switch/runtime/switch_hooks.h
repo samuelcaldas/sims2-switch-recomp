@@ -4,6 +4,7 @@
 #define SWITCH_HOOKS_H
 
 #include <stdint.h>
+#include "../host/gfx_live.h"
 
 /* Forward one formatted void_log line to the debug output (budgeted, line matching still runs). */
 void switch_log_line(const char *line);
@@ -38,6 +39,8 @@ void switch_trace_query(const char *label, const void *address);
 
 /* Consume the last operation-mode event on the game owner thread. */
 int switch_take_display_profile(int *scale, int *cap, int *render);
+int switch_take_graphics_profile(struct gfx_request *request);
+void switch_request_graphics_flip(int mode);
 
 /* Raw Horizon Result of the last failed libnx fs call (fsdevGetLastResult); E13 diagnostics only. */
 uint32_t switch_fs_last_result(void);

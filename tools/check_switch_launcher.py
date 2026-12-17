@@ -6,7 +6,7 @@ import struct
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = ("ini_parse", "ini_values", "mode_profile", "status_report",
+SOURCES = ("ini_parse", "ini_values", "mode_profile", "gfx_options", "gfx_presets", "gfx_ini", "status_report",
            "files_check", "edition_files", "preflight")
 
 with tempfile.TemporaryDirectory() as directory:

@@ -646,6 +646,11 @@ dock/undock, renderer surface recreation, and clock changes remain
 UNVERIFIED. The game input session consumes `[handheld] touch`, `[docked]
 pointer_accel`, and `[debug] input_script` from this same validated config.
 
+Graphics presets per mode (DRAFT design, nothing built, owner's approval pending):
+[2026-12-10-switch-graphics-presets-design.md](../superpowers/specs/2026-12-10-switch-graphics-presets-design.md) proposes
+`graphics = high|medium|low|minimal` and one key per game option in `[handheld]` and `[docked]`, applied through the game's option
+manager at the start and again, live, when the console is docked or undocked. Every behaviour in it is UNVERIFIED.
+
 The startup marker `SIMS2_SWITCH_INI` uses `source=file|defaults`; `read` is the
 `read_file` result (`ok`, `missing`, or an error), `content` is the INI parser
 result (`ok`, `binary`, `oversize`, or `not-read`), `defaults_written` says
