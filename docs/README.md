@@ -29,6 +29,7 @@
 - [Docker Configuration (SoT)](sot/docker.md)
 - [Determinism and Test Queue Guarantees (SoT)](sot/determinism-and-queue.md)
 - [Owner-only pending items (Switch)](sot/owner-pending.md)
+- [Ponteiro de mouse nativo (Windows) e adaptação](sot/native-mouse-cursor.md)
 - [Switch CPU cores and threads (requirement)](sot/switch-cpu-cores.md): use all application cores efficiently; thread inventory, constraints, acceptance and open questions.
 - [Emulator error to-do list](sot/emulator-errors-todo.md): every error seen in the emulator log with severity, status and next step.
 - [Console runs 2026-12-06](sot/switch-hw-run-20261206.md): the IPC-guard NRO on the console, E10 confirmed, neighbourhood screen reached, input failure and its cause.
