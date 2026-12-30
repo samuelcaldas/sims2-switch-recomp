@@ -1200,6 +1200,9 @@ Checks that were already red on `main` and pass now: `check_determinism`, `check
 the three were probe programs without the new symbols (`check_switch_gles_compile`, `check_switch_m2_link`); fixed afterwards, each passes when
 run alone. The third, `check_switch_m3_identity`, is red by design on a branch that holds upstream code.
 
+On `main` after the merge (`2a7c7df`): link `20261230-140953-e14f59` and `check_all` `20261230-140954-0c3fbb`, 113 passed, 1 failed
+(`check_tq`: its emulator smoke test has no keys here).
+
 Not verified: no emulator run (its keys are not configured on this machine) and no console run of this build. `check_settings_xml.py`,
 `check_graphics_preset.py` and `check_touch.py` did not run here (Windows paths or a missing build folder).
 
