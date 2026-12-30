@@ -813,6 +813,19 @@ they cannot be joined from the exit path: guest threads are the game's own.
   on the SD, `gio copy` the staged file over it, read it back and compare (the local, unversioned helper `tmp/sd_copy_nro.sh` does
   these steps); the first line of the next launcher log must then show `sha=2fabc7a`.
 
+## Copying the NRO and logs over sphaira's FTP
+
+With sphaira on the console's screen, its FTP server (port 5000) copies files without MTP and without anyone near the
+console. It stops when the game opens. The tool and the full guide are in the separate local repository `nx-devlink`
+(`docs/sphaira-ftp.md`, `scripts/sphaira_ftp.py`); take the console turn there first (`scripts/console_turn.sh`).
+
+- NRO: `scripts/sphaira_ftp.py put <staged sims2_m3.nro> /switch/sims2/sims2_m3.nro`. Check the staged hash against the link
+  result first. The tool saves the current NRO on the PC and compares the copy by reading it back.
+- Logs: `get /switch/sims2/sims2-log.txt` and `get /switch/sims2/userdata/sims2.log`, after leaving the game and before the next run.
+- Never write `sims2.ini`, `userdata/` or game data, and never delete anything there. The console address is not committed.
+
+Status: two other ports used this server on 2026-12-30 (read, list, write with readback). This port has not used it yet.
+
 ## Upstream 0.5-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
 
 This repository is a fork of `phys-winner/pc_decomp_ts2` (local remote `upstream`, fetch only, push URL disabled). Since the common
