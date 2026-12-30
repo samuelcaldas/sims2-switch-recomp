@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ANDROID_SETTINGS = ROOT / "android/host/sims2_settings.c"
+ANDROID_PRESET = ROOT / "android/host/graphics_preset.c"
 PRESET_SOURCE = ROOT / "switch/launcher/gfx_presets.c"
 MINIMAL = [
     ("MaterialDetail", 1), ("ObjectDetail", 2), ("Shadows", 1), ("EffectsQuality", 1),
@@ -17,13 +17,13 @@ MINIMAL = [
 def check_minimal_matches_android():
     if not PRESET_SOURCE.is_file():
         raise SystemExit("Switch graphics preset module is missing: %s" % PRESET_SOURCE)
-    source = ANDROID_SETTINGS.read_text(encoding="utf-8")
-    match = re.search(r"minimal_options\[\]\s*=\s*\{(.*?)\};", source, re.S)
+    source = ANDROID_PRESET.read_text(encoding="utf-8")
+    match = re.search(r"minimum;\} options\[\]\s*=\s*\{(.*?)\};", source, re.S)
     if not match:
-        raise SystemExit("could not find Android minimal_options[]")
+        raise SystemExit("could not find Android options[] in graphics_preset.c")
     actual = [(name, int(value)) for name, value in re.findall(r'\{\s*"([^"]+)"\s*,\s*(\d+)\s*\}', match.group(1))]
     if actual != MINIMAL:
-        raise SystemExit("Android minimal_options[] differs from the Switch minimal preset: %r" % (actual,))
+        raise SystemExit("Android options[] differs from the Switch minimal preset: %r" % (actual,))
 
 
 def function_body(source, signature):

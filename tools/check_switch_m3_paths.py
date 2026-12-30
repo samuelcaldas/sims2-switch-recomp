@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 HOST = ROOT / "android/host"
 TEST = ROOT / "android/tools/sdmc_paths_check.c"
 ADR = ROOT / "docs/adr/0004-switch-m3-host-runtime-facts.md"
-HOST_SOURCES = ("files", "registry", "zip_files", "dircache", "iostat", "readcache", "sims2_settings")
+HOST_SOURCES = ("files", "registry", "zip_files", "dircache", "iostat", "readcache", "sims2_settings",
+                "settings_policy", "settings_commit", "settings_xml", "graphics_preset")
 FLAGS = ["-std=gnu11", "-w", "-D_GNU_SOURCE", "-DVOID_DESKTOP_TEST", "-DVOID_HAS_CASTAWAY", "-O1", "-pthread",
          "-Itools/desktop/include", "-Iandroid/runtime", "-Iandroid/host", "-Iandroid/launcher/native"]
 LAYOUT_DIRECTORIES = ("game/EP9/TSBin", "userdata", "images")
@@ -27,6 +28,7 @@ STUBS = r'''
 #include "sims2_settings.h"
 #include "zip_files.h"
 #include "zipmount.h"
+uint32_t g_icall_trace[ICALL_TRACE_SIZE], g_icall_from[ICALL_TRACE_SIZE], g_icall_trace_idx; /* settings_commit.c names the caller */
 recomp_machine_t g_m; /* referenced by inlined register macros, never used by the paths */
 void void_set_last_error(uint32_t code) { (void)code; }
 void void_blocking_begin(void) {}

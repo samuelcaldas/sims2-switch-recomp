@@ -279,6 +279,7 @@ int void_guest_reserve(void)
 #else
     void *want = (void *)(uintptr_t)VOID_GUEST_BASE;
 #ifdef RECOMP_DENSITY_RUNTIME
+    /* GUEST_MEM_SEGMENTED_BEGIN */
     /* One reservation makes adjacent guards atomic with the guest window. */
     void *guard_want = (char *)want - DENSITY_GUARD;
     size_t guard_span = VOID_GUEST_SPAN + 2ull * DENSITY_GUARD;
@@ -291,6 +292,7 @@ int void_guest_reserve(void)
     if (got != guard_want) {
         void_log("[void] guarded guest window did not land at requested base");
         munmap(got, guard_span);
+    /* GUEST_MEM_SEGMENTED_END */
 #else
     if (!guest_mem_reserve(want, VOID_GUEST_SPAN)) {
         if (errno == EADDRINUSE) void_log("[void] guest window could not land at %p", want);

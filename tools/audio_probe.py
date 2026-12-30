@@ -5,6 +5,16 @@ import subprocess
 from build_android import ROOT, CLANG as NDK_CLANG
 CLANG = NDK_CLANG.with_name("clang-cl.exe")
 
+def run_host_probe(out, extra_flags, run_timeout):
+    """The same probe with the host's C compiler, where Visual Studio does not exist. MSVC-only flags are refused."""
+    assert not extra_flags, "no host equivalent for %s" % (extra_flags,)
+    subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", "probe.c", "-lm", "-o", "probe"],
+                   cwd=out, check=True)
+    tested = subprocess.run([str(out / "probe")], text=True, capture_output=True, timeout=run_timeout)
+    assert tested.returncode == 0, tested.stdout + tested.stderr
+    print(tested.stdout.strip())
+
+
 def compile_probe(name, harness, headers, extra_flags=(), compiler_override=None, architecture="x64", run_timeout=10):
     assert architecture in ("x64","x86")
     out = ROOT / "build/tests" / name
@@ -12,6 +22,8 @@ def compile_probe(name, harness, headers, extra_flags=(), compiler_override=None
     for filename, text in headers.items():
         (out / filename).write_text(text, encoding="utf-8")
     (out / "probe.c").write_text(harness, encoding="utf-8")
+    if os.name != "nt":
+        return run_host_probe(out, extra_flags, run_timeout)
     vswhere = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
     installation = Path(subprocess.check_output([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"], text=True).strip())
     msvc = sorted((installation / "VC/Tools/MSVC").iterdir())[-1]

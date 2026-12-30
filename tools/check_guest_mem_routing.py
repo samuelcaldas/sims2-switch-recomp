@@ -49,7 +49,8 @@ DLMALLOC = ROOT / 'reference/dlmalloc/doc/dlalloc-2.8.6/malloc.c'
 RAW_CALL = re.compile(r'\b(mmap|munmap|mprotect|madvise)\(')
 BEGIN_MARK = 'GUEST_MEM_SEGMENTED_BEGIN'
 END_MARK = 'GUEST_MEM_SEGMENTED_END'
-SEGMENTED_IF = re.compile(r'^\s*#\s*if\s+VOID_GUEST_SEGMENTED\s*$')
+# Upstream 0.6-dev's density experiment (Android only, off by default) reserves the window with its guards in one mmap.
+SEGMENTED_IF = re.compile(r'^\s*#\s*(if\s+VOID_GUEST_SEGMENTED|ifdef\s+RECOMP_DENSITY_RUNTIME)\s*$')
 HOST_FLAGS = ['-O2', '-std=gnu11', '-DVOID_DESKTOP_TEST', '-fno-strict-aliasing', '-fwrapv', '-w', '-pthread',
               '-I' + str(ROOT / 'android/runtime'), '-I' + str(ROOT / 'android/host')]
 ARM_GCC = Path('/usr/lib/gcc-cross/arm-linux-gnueabi/15')

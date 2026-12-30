@@ -91,7 +91,7 @@ static void game_and_debug_keys(void)
     assert(ini_parse(&c, &d, ini, strlen(ini)) == INI_OK && c.graphics_flip == 3600 && d.clamped == 1);
 }
 
-static void every_key_at_once(void)
+static void every_graphics_key_at_once(void)
 {
     struct launcher_config c; struct ini_diagnostics d;
     assert(ini_parse(&c, &d, every_keys_ini, strlen(every_keys_ini)) == INI_OK);
@@ -103,7 +103,7 @@ static void graphics_tests(void)
 {
     graphics_keys_parse_per_mode(); key_order_does_not_matter(); no_graphics_keys_requests_nothing();
     explicit_key_does_not_leak(); case_and_empty_values(); duplicates_and_misplaced_keys();
-    game_and_debug_keys(); every_key_at_once();
+    game_and_debug_keys(); every_graphics_key_at_once();
 }
 
 static void parser(void)
