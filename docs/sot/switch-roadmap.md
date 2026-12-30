@@ -1,6 +1,6 @@
 # Switch Roadmap: M3 to Playable Game
 
-Status: **M3 spike, not playable** ([switch.md](switch.md)). Nothing in this repository proves gameplay, performance, or compatibility on Nintendo Switch. All emulator results are **EMULATOR-ONLY** (pinned Ryujinx 1.3.31, `SoftwarePageTable` mode, SVC fidelity unverified).
+Status: **experimental**, see [switch.md](switch.md). Nothing in this repository proves gameplay, performance, or compatibility on Nintendo Switch. All emulator results are **EMULATOR-ONLY** (pinned Ryujinx 1.3.31, `SoftwarePageTable` mode, SVC fidelity unverified).
 
 ---
 

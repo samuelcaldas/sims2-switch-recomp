@@ -1,9 +1,9 @@
 # Nintendo Switch port: source of truth
 
-Status: **M3 spike, not playable** (M0/M1 scaffolding, the M2 window spike, the M3 host runtime
-spike). **M2 spike, not playable** remains true of the M2 NROs. The shipped NRO prints a boot
-marker and, in the spike variants, a window self-test marker or the M3 milestone markers; nothing
-is playable.
+Status: **experimental** (owner's wording, 2026-12-30). The M3 NRO runs the game on the one console it was tested on: logs of
+December 2026 show play inside a lot (61 active minutes in the longest run) and a clean exit, with crashes still
+open ([errors](emulator-errors-todo.md)). The build with upstream 0.7-dev has not run on a console. The sections below that say
+"spike, not playable" record the milestone they describe (M0/M1 scaffolding, M2 window spike, M3 host runtime spike).
 Every emulator result is **EMULATOR-ONLY** (pinned third-party Ryujinx, `SoftwarePageTable`
 mode, svc fidelity unverified) and is never a hardware result. The hardware gate is **PENDING
 OWNER**. Nothing here claims gameplay, performance or compatibility. Design intent lives in the
@@ -825,6 +825,13 @@ console. It stops when the game opens. The tool and the full guide are in the se
 - Never write `sims2.ini`, `userdata/` or game data, and never delete anything there. The console address is not committed.
 
 Status: two other ports used this server on 2026-12-30 (read, list, write with readback). This port has not used it yet.
+
+## Merging upstream: the two READMEs
+
+- `readme.md` in the root is upstream's file, byte for byte. Never edit it: a merge then only takes upstream's new text.
+- `.github/README.md` is the fork's. Upstream has no `.github` folder, and GitHub shows this file before the one in the root.
+- `tools/check_switch_docs.py` fails when a `README.md` comes back to the root. After a merge,
+  `git diff upstream/main:readme.md HEAD:readme.md` must print nothing.
 
 ## Upstream 0.5-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
 
