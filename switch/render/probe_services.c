@@ -24,6 +24,7 @@ int s2_render_msaa(void) { return 0; }
 int s2_render_upscaler(void) { return 0; }
 int s2_ui_drawing(void) { return 0; }
 int s2_scene_painting(void) { return 0; }
+uint32_t void_window_main(void) { return 0; }
 int s2_ui_scaled_draw(void) { return 0; }
 void s2_game_resolution(int *width, int *height) { *width = 64; *height = 64; }
 

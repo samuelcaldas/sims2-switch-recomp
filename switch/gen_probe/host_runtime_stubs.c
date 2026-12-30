@@ -12,6 +12,8 @@
 /* Machine state and x87 window (android/host/core.c). */
 VOID_HIDDEN recomp_machine_t g_m;
 VOID_HIDDEN x87_window_t g_x87;
+uint16_t g_fpu_sw, g_fpu_tw = 0xffff;    /* the lifter of 0.7-dev keeps the x87 status and tag words */
+unsigned g_fpu_top_bias;
 VOID_HIDDEN int g_fp_bias;
 
 /* Indirect-call trace ring (android/host/core.c). */
@@ -73,3 +75,7 @@ void recomp_eh_pop(recomp_ehframe_t *frame)
     (void)frame;
     trap_never_reached();
 }
+
+/* The probe has no guest memory map to check an x87 environment image against. */
+int void_lift32_span(uintptr_t memory, unsigned bytes, unsigned write, uint32_t pc)
+{ (void)memory; (void)bytes; (void)write; (void)pc; return 0; }
