@@ -90,7 +90,11 @@ def select_sample(paths, count, size_of=os.path.getsize):
 
 
 def default_generated_dir():
-    """The main checkout's generated/ (parent of git's common dir), even from a worktree."""
+    """This checkout's own generated/ when it was lifted here (tools/lift_sims2.py), else the main checkout's
+    (parent of git's common dir): a worktree that changes the lifter needs its own output."""
+    own = REPO_ROOT / "generated"
+    if (own / "dispatch/recomp_dispatch.c").is_file():
+        return own
     common = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "--git-common-dir"],
                             capture_output=True, text=True, check=True).stdout.strip()
     return (REPO_ROOT / common).resolve().parent / "generated"
