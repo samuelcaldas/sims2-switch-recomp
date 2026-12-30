@@ -1,5 +1,7 @@
 # Documentation index
 
+- [README of this fork](../.github/README.md): what the Switch port is, its status, how to build and install it. GitHub shows this one.
+- [readme.md](../readme.md): upstream's README, for Android. Never edit it, so that merges of upstream stay free of conflicts.
 - [Nintendo Switch source of truth](sot/switch.md): architecture summary, how to run each check, known gaps.
 - [Rules for porting the Android Java layer to Switch](sot/switch-java-port-rules.md): scope, hard rules, input model, adb-free debugging, deliverables.
 - [Test queue (tools/tq.py)](sot/test-queue.md): one worker runs builds, emulator runs and check suites and returns pre-processed results; the protocol for Claude Code, Codex and Antigravity.

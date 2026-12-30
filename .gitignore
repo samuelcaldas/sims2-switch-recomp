@@ -2,7 +2,11 @@
 /*
 !/.gitignore
 !/.gitattributes
-!/README.md
+# readme.md is upstream's and stays identical to it; the fork's own README is .github/README.md.
+!/readme.md
+!/.github/
+/.github/*
+!/.github/README.md
 !/LICENSE
 !/THIRD_PARTY_NOTICES.md
 !/dependencies.json

@@ -4,12 +4,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
+README = ROOT / ".github" / "README.md"    # the fork's; GitHub shows it before the root one
+UPSTREAM_README = "readme.md"               # upstream's, never edited here
 DOCS_INDEX = ROOT / "docs" / "README.md"
 SOURCE_OF_TRUTH = ROOT / "docs" / "sot" / "switch.md"
 LINK_PATTERN = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
-README_REQUIRED = ("Nintendo Switch", "tools/build_switch.py", "tools/check_switch_all.py",
-                   "NOT playable")
+README_REQUIRED = ("Nintendo Switch", "tools/build_switch_runtime.py", "tools/check_switch_all.py",
+                   "experimental", "github.com/phys-winner/pc_decomp_ts2", "../readme.md")
 INDEX_REQUIRED = ("sot/switch.md", "2026-12-03-nintendo-switch-port-design.md",
                   "2026-12-03-switch-launcher-design.md", "2026-12-03-nintendo-switch-m0-m1.md",
                   "adr/0001-switch-emulator-acceptance.md",
@@ -96,9 +97,16 @@ def assert_no_unsourced_mode_prescriptions():
                 )
 
 
+def assert_upstream_readme_is_apart():
+    """The root readme keeps upstream's name, so a merge never touches the fork's README."""
+    names = {path.name for path in ROOT.iterdir() if path.name.lower() == "readme.md"}
+    assert names == {UPSTREAM_README}, "the root must hold only upstream's %s, found %s" % (UPSTREAM_README, sorted(names))
+
+
 def main():
+    assert_upstream_readme_is_apart()
     specs = (
-        (README, README_REQUIRED, "README.md", True, ()),
+        (README, README_REQUIRED, ".github/README.md", True, ()),
         (DOCS_INDEX, INDEX_REQUIRED, "docs/README.md", True, ()),
         (ADR_INDEX, ADR_INDEX_REQUIRED, "docs/adr/README.md", True, ()),
         (SOURCE_OF_TRUTH, SOT_REQUIRED, "docs/sot/switch.md", True, SOT_FORBIDDEN),

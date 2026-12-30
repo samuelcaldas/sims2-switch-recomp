@@ -1,9 +1,9 @@
 # Nintendo Switch port: source of truth
 
-Status: **M3 spike, not playable** (M0/M1 scaffolding, the M2 window spike, the M3 host runtime
-spike). **M2 spike, not playable** remains true of the M2 NROs. The shipped NRO prints a boot
-marker and, in the spike variants, a window self-test marker or the M3 milestone markers; nothing
-is playable.
+Status: **experimental** (owner's wording, 2026-12-30). The M3 NRO runs the game on the one console it was tested on: logs of
+December 2026 show play inside a lot (61 active minutes in the longest run) and a clean exit, with crashes still
+open ([errors](emulator-errors-todo.md)). The build with upstream 0.7-dev has not run on a console. The sections below that say
+"spike, not playable" record the milestone they describe (M0/M1 scaffolding, M2 window spike, M3 host runtime spike).
 Every emulator result is **EMULATOR-ONLY** (pinned third-party Ryujinx, `SoftwarePageTable`
 mode, svc fidelity unverified) and is never a hardware result. The hardware gate is **PENDING
 OWNER**. Nothing here claims gameplay, performance or compatibility. Design intent lives in the
@@ -826,6 +826,13 @@ console. It stops when the game opens. The tool and the full guide are in the se
 
 Status: two other ports used this server on 2026-12-30 (read, list, write with readback). This port has not used it yet.
 
+## Merging upstream: the two READMEs
+
+- `readme.md` in the root is upstream's file, byte for byte. Never edit it: a merge then only takes upstream's new text.
+- `.github/README.md` is the fork's. Upstream has no `.github` folder, and GitHub shows this file before the one in the root.
+- `tools/check_switch_docs.py` fails when a `README.md` comes back to the root. After a merge,
+  `git diff upstream/main:readme.md HEAD:readme.md` must print nothing.
+
 ## Upstream 0.5-dev merged into main — EMULATOR-ONLY boot, device UNVERIFIED
 
 This repository is a fork of `phys-winner/pc_decomp_ts2` (local remote `upstream`, fetch only, push URL disabled). Since the common
@@ -1192,6 +1199,9 @@ Checks that were already red on `main` and pass now: `check_determinism`, `check
 (445); link `20261230-134700-e5890e`, NRO `e38dc34f`; `check_all` `20261230-140247-aa719e`: 111 passed, 3 failed. Two of
 the three were probe programs without the new symbols (`check_switch_gles_compile`, `check_switch_m2_link`); fixed afterwards, each passes when
 run alone. The third, `check_switch_m3_identity`, is red by design on a branch that holds upstream code.
+
+On `main` after the merge (`2a7c7df`): link `20261230-140953-e14f59` and `check_all` `20261230-140954-0c3fbb`, 113 passed, 1 failed
+(`check_tq`: its emulator smoke test has no keys here).
 
 Not verified: no emulator run (its keys are not configured on this machine) and no console run of this build. `check_settings_xml.py`,
 `check_graphics_preset.py` and `check_touch.py` did not run here (Windows paths or a missing build folder).

@@ -568,32 +568,6 @@ including the audio producer's urgency and the loans to it, to run on a device;
 `tools/check_file_audio_yield.py` does the same for file calls that release
 the machine.
 
-## Nintendo Switch (work in progress)
-
-Status: **M3 host-runtime spike, NOT playable.** `sims2_m3.nro` runs the static recompile of the game on the
-console's homebrew environment: INI startup gate, loose or stored-ZIP game data, a native OpenGL ES renderer, the
-touch/pad/keyboard input layer, an audio mixer and an IPC buffer guard added against the Atmosphere `ams.mitm` abort.
-On the owner's console runs of 2026-12-06 it reached the neighbourhood selection screen with no fatal screen; no
-control worked in that run (the fix is in branch `input-thread`) and nothing past that screen is known
-([run record](docs/sot/switch-hw-run-20261206.md)). Using every core and thread of the console efficiently is a standing
-requirement ([cores and threads](docs/sot/switch-cpu-cores.md), [ADR 0011](docs/adr/0011-switch-use-all-cores.md)).
-No claims are made about gameplay, performance or compatibility; emulator results are EMULATOR-ONLY and console
-results are the owner's to judge ([roadmap](docs/sot/switch-roadmap.md), [claims matrix](docs/sot/switch-claims-matrix.md)).
-No game data, keys or firmware are shipped; anything the tools need is user-supplied,
-mounted read-only and never committed.
-
-```bash
-python3 tools/build_switch.py        # hello-world NRO in build/switch/ (Docker context docker-dev); the game NRO is built and run through the test queue (docs/sot/test-queue.md)
-python3 tools/run_switch_emulator.py --nro build/switch/sims2.nro --keys <DIR> --timeout 120
-python3 tools/check_switch_all.py    # all Switch, platform, guest_mem and page_pool checks
-```
-
-The emulator run uses a third-party Ryujinx build whose provenance the owner must vet
-(see the ADR). Details: [docs/sot/switch.md](docs/sot/switch.md),
-[design spec](docs/superpowers/specs/2026-12-03-nintendo-switch-port-design.md),
-[launcher spec](docs/superpowers/specs/2026-12-03-switch-launcher-design.md),
-[emulator ADR](docs/adr/0001-switch-emulator-acceptance.md), [docs index](docs/README.md).
-
 ## License
 
 Original source code written for this port and owned by the project authors is
