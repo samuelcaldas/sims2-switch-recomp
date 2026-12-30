@@ -32,11 +32,15 @@ COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # path relative to the repo root -> (bare rename calls allowed, why)
 ALLOWED = {
     "switch/host/file_system_posix.c": (1, "move_file is a no-replace API: it answers FILE_EXISTS before renaming"),
+    "android/host/settings_xml.c": (2, "publish_claim is Linux only; publish_new needs libnx's no-replace rename (a new file must not clobber)"),
+}
+CHMOD_ALLOWED = {
+    "android/host/settings_xml.c": (1, "compiled out on Switch"),
 }
 # (call name for the message, pattern of a bare call, ALLOWED-style table of the files that may hold some)
 BARE_CALLS = (
     ("rename", re.compile(r"(?<![\w.>])rename\s*\("), ALLOWED),
-    ("chmod/fchmod", re.compile(r"(?<![\w.>])f?chmod\s*\("), {}),
+    ("chmod/fchmod", re.compile(r"(?<![\w.>])f?chmod\s*\("), CHMOD_ALLOWED),
 )
 CHECKS = (
     ("android/host/host.h", r"#if VOID_PLATFORM_IS_SWITCH\s*\nint void_switch_rename_replace\(const char \*from, const char \*to\);\s*\n"
@@ -70,15 +74,18 @@ CHECKS = (
     ("android/host/files.c", r"static void rename_selftest\(void\)\s*\{.*?move_file_ex\(", "the self-test goes through move_file_ex, as MoveFileExA does"),
     ("android/host/files.c", r"#if VOID_PLATFORM_IS_SWITCH\n\s*create_boot_probes\(\);\n\s*rename_selftest\(\);\n#endif",
      "the self-test runs before the first guest create, on Switch only"),
-    ("android/host/registry.c", r"void_rename_replace\(tmp, store_path\);", "registry saves replace registry.txt"),
+    ("android/host/registry.c", r"if\(!ok\|\|void_rename_replace\(tmp,store_path\)\)\{unlink\(tmp\);", "registry saves replace registry.txt"),
     ("android/host/registry.c", r"#if VOID_PLATFORM_IS_SWITCH\n[^#]*void_switch_rename_recover\(store_path, ", "the registry load restores a replace cut short, on Switch only"),
     ("android/host/d3d9_shader.c", r"if \(!ok \|\| void_rename_replace\(partial, marker\)\) unlink\(partial\);", "the program cache marker replaces its file"),
     ("android/host/d3d9_shader.c", r"if \(ok && void_rename_replace\(temp, path\) == 0\)", "a program cache entry replaces its file"),
     ("android/host/zip_files.c", r"if \(!result && void_rename_replace\(temporary, host\)\)", "a zip entry copy replaces its file"),
-    ("android/host/sims2_settings.c", r"if \(ok\) ok = void_rename_replace\(temporary, props_path\) == 0;", "the UI scale props file is replaced"),
-    ("android/host/sims2_settings.c", r"if \(saved_options\) saved_options = void_rename_replace\(temporary, path\) == 0;", "the saved options file is replaced"),
-    ("android/host/sims2_settings.c", r"\.native-graphics\.tmp\", props_path\);(?:(?!\n\}\n).)*?if \(ok\) ok = void_rename_replace\(temporary, props_path\) == 0;",
-     "a port graphics choice written into the props file replaces it (upstream 0.5-dev persist_graphics_setting)"),
+    ("android/host/settings_xml.c", r"#if defined\(__SWITCH__\)\n#include \"host.h\"\n#define publish_replace void_rename_replace\n#else\n#define publish_replace rename\n#endif",
+     "the shared property XML writer (upstream 0.6-dev: UI scale, saved options, port graphics choices) names the Switch helper, and rename elsewhere"),
+    ("android/host/settings_xml.c", r"if\(ready\)ok=!publish_replace\(temporary,path\);", "an existing property XML document is replaced"),
+    ("android/host/settings_xml.c", r"#if !defined\(__SWITCH__\)[^\n]*\n[^#]*fchmod\(fd,[^#]*#endif", "the property XML writer has no fchmod on Switch"),
+    ("android/host/graphics_preset.c", r"durable=!void_rename_replace\(temporary,snapshot_path\);", "the graphics preset restore snapshot replaces its file"),
+    ("android/host/files.c", r"ok = ok && !void_rename_replace\(part, host\);", "the camera defaults overlay replaces its file"),
+    ("android/host/files.c", r"if \(ok && void_rename_replace\(temporary, destination\)\) ok = 0;", "the damaged package report replaces its file"),
     ("android/host/sims2_cs_overlay.c", r"if \(closed \|\| void_rename_replace\(temporary, target\)\) goto done;",
      "the reconstructed Castaway UI package replaces its file (upstream 0.5-dev)"),
     ("switch/launcher/file_log.c", r"#include \"\.\./host/rename_replace\.h\"", "file_log.c includes the helper by a path every build finds"),

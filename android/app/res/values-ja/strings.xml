@@ -3,11 +3,10 @@
   <string name="rotate">回転</string>
   <string name="place">配置</string>
   <string name="cancel">キャンセル</string>
-  <string name="loading">The Sims 2 を読み込み中…</string>
+  <string name="loading">%1$s を読み込み中…</string>
   <string name="scale_busy">ゲームは処理中です。倍率は変更されていません。もう一度選択してください。</string>
   <string name="interface_settings">Android版の設定</string>
   <string name="close">閉じる</string>
-  <string name="field_too_long">この欄は128文字を超えています。ゲーム本来の操作で編集してください。</string>
   <string name="edit_text">ゲーム内のテキスト</string>
   <string name="done">完了</string>
   <string name="invalid_text">テキストが長すぎるか、無効な文字が含まれています</string>
@@ -91,13 +90,12 @@
   <string name="swipe_clothing">服装</string>
   <string name="swipe_hair">髪型</string>
   <string name="swipe_cosmetics">化粧品</string>
-  <string name="swipe_face_preset">顔のプリセット</string>
   <string name="swipe_brows">眉</string>
   <string name="swipe_eyes">目</string>
   <string name="swipe_nose">鼻</string>
   <string name="swipe_mouth">口</string>
   <string name="swipe_chin">あごと輪郭</string>
-  <string name="swipe_face_shape">顔の形</string>
+  <string name="swipe_full_face">顔</string>
   <string name="swipe_glasses">眼鏡</string>
   <string name="swipe_makeup">メイク</string>
   <string name="swipe_costume">仮装メイク</string>
@@ -147,4 +145,15 @@
   <string name="s2pack_invalid">このファイルは有効なSims2Packではありません。</string>
   <string name="s2pack_no_siblings">他のSims2Packファイルが見つかりません。</string>
   <string name="s2pack_no_selected">パックが選択されていません。</string>
+  <string name="verbose_logging">詳細なゲームログ（再起動が必要）</string>
+  <string name="single_core">CPU コアを1つ使用（再起動が必要）</string>
+    <string name="camera_sensitivity">タッチカメラ感度: %1$d%%</string>
+    <string name="camera_inertia">タッチカメラ慣性: %1$d%%</string>
+    <string name="camera_inertia_summary">指を離した後も少しの間カメラが動き続けます。0%%ではすぐに停止します。</string>
+    <string name="build_remove">削除</string>
+    <string name="build_whole_room">部屋全体</string>
+    <string name="build_rectangle">長方形</string>
+    <string name="build_upper_level">上の階</string>
+    <string name="build_opposite">逆方向</string>
+    <string name="settings_edition_limits">設定はすべてのエディションで共通です。このエディションではまだ使用できません: MOD用の通常UIレイアウト、インターフェイステクスチャのFSR 1、キュービック音声補間。</string>
 </resources>

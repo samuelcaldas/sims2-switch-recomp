@@ -3,11 +3,10 @@
   <string name="rotate">Повернуть</string>
   <string name="place">Поставить</string>
   <string name="cancel">Отмена</string>
-  <string name="loading">Загрузка The Sims 2…</string>
+  <string name="loading">Загрузка %1$s…</string>
   <string name="scale_busy">Игра занята. Размер не изменён; выберите его ещё раз.</string>
   <string name="interface_settings">Настройки порта</string>
   <string name="close">Закрыть</string>
-  <string name="field_too_long">Это поле длиннее 128 символов. Измените его исходными средствами игры.</string>
   <string name="edit_text">Текст в игре</string>
   <string name="done">Готово</string>
   <string name="invalid_text">Слишком длинный текст или недопустимый символ</string>
@@ -91,13 +90,12 @@
   <string name="swipe_clothing">Одежда</string>
   <string name="swipe_hair">Причёска</string>
   <string name="swipe_cosmetics">Косметика</string>
-  <string name="swipe_face_preset">Тип лица</string>
   <string name="swipe_brows">Брови</string>
   <string name="swipe_eyes">Глаза</string>
   <string name="swipe_nose">Нос</string>
   <string name="swipe_mouth">Рот</string>
   <string name="swipe_chin">Подбородок и челюсть</string>
-  <string name="swipe_face_shape">Форма лица</string>
+  <string name="swipe_full_face">Овал лица</string>
   <string name="swipe_glasses">Очки</string>
   <string name="swipe_makeup">Макияж</string>
   <string name="swipe_costume">Грим</string>
@@ -147,4 +145,15 @@
   <string name="s2pack_invalid">Этот файл не является корректным Sims2Pack.</string>
   <string name="s2pack_no_siblings">Другие файлы Sims2Pack не найдены.</string>
   <string name="s2pack_no_selected">Пакеты не выбраны.</string>
+    <string name="verbose_logging">Подробный журнал игры (нужен перезапуск)</string>
+    <string name="single_core">Использовать одно ядро CPU (нужен перезапуск)</string>
+    <string name="camera_sensitivity">Чувствительность сенсорной камеры: %1$d%%</string>
+    <string name="camera_inertia">Инерция сенсорной камеры: %1$d%%</string>
+    <string name="camera_inertia_summary">Камера ненадолго продолжает движение после отпускания пальцев. При 0%% она останавливается сразу.</string>
+    <string name="build_remove">Удалить</string>
+    <string name="build_whole_room">Вся комната</string>
+    <string name="build_rectangle">Прямоугольник</string>
+    <string name="build_upper_level">Верхний ярус</string>
+    <string name="build_opposite">Наоборот</string>
+    <string name="settings_edition_limits">Настройки общие для всех изданий. В этом издании пока недоступны: обычные макеты для модов интерфейса, FSR 1 для текстур интерфейса, кубическая интерполяция звука.</string>
 </resources>

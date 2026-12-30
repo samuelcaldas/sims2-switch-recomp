@@ -22,6 +22,52 @@
 
 int s2r_trace_frame;
 
+int s2r_draw_diag(void)
+{
+    static int value = -1;
+    static uint32_t polled = UINT32_MAX;
+    uint32_t frame = s2r_dev ? s2r_dev->frame : 0;
+    if (value < 0 || (frame != polled && !(frame % 30))) {
+        const char *env = getenv("PORT_OPTION_RENDER_DIAG");
+        char property[92] = "";
+        __system_property_get("debug.s2.drawdiag", property);
+        const char *v = property[0] ? property : env;
+        value = v && v[0] == '0' ? 0 : v && v[0] == '3' ? 3 : v && v[0] == '2' ? 2 : 1;
+        polled = frame;
+    }
+    return value;
+}
+
+/* Render-thread only. Literal reason strings identify bounded, cumulative counters;
+ * optional event counters keep dummy samplers distinct from genuinely missing draws. */
+static void draw_count(s2r_device *d, const char *reason, int skipped)
+{
+    static struct { const char *reason; uint64_t count, reported; uint32_t frame; int skipped; } counts[48];
+    unsigned slot;
+    for (slot = 0; slot < 47; ++slot) {
+        if (!counts[slot].reason) { counts[slot].reason = reason; counts[slot].skipped = skipped; break; }
+        if (counts[slot].skipped == skipped && !strcmp(counts[slot].reason, reason)) break;
+    }
+    if (slot == 47 && !counts[slot].reason) counts[slot].reason = "counter_overflow";
+    ++counts[slot].count;
+    if (skipped) ++d->frame_skipped;
+    int level = s2r_draw_diag();
+    if (!level || (!skipped && level < 2)) return;
+    if (counts[slot].count > 4 && (uint32_t)(d->frame - counts[slot].frame) < 300) return;
+    counts[slot].frame = d->frame;
+    const d3d_state *s = &d->dev->st;
+    S2R_LOG("draw-%s backend=%s reason=%s total=%llu delta=%llu frame=%u draw=%u vs=%p ps=%p decl=%p ib=%p "
+        "blend=%u/%u/%u/%u z=%u/%u/%u stencil=%u",
+        skipped ? "skip" : "note", d->be->name, counts[slot].reason,
+        (unsigned long long)counts[slot].count, (unsigned long long)(counts[slot].count - counts[slot].reported),
+        d->frame, d->frame_draws, s->vs, s->ps, s->decl, s->indices,
+        s->rs[27], s->rs[19], s->rs[20], s->rs[171], s->rs[7], s->rs[14], s->rs[23], s->rs[52]);
+    counts[slot].reported = counts[slot].count;
+}
+
+void s2r_draw_skip(s2r_device *d, const char *reason) { draw_count(d, reason, 1); }
+void s2r_draw_note(s2r_device *d, const char *reason) { if (s2r_draw_diag() >= 2) draw_count(d, reason, 0); }
+
 uint32_t s2r_prim_vertices(uint32_t type, uint32_t prims)
 {
     switch (type) {
@@ -323,7 +369,7 @@ static char trace_last[92];
 static char trace_skip_last[92];
 static uint32_t trace_skip_lo = 1, trace_skip_hi = 0;
 
-static void trace_poll(s2r_device *d)
+void s2r_trace_poll(s2r_device *d)
 {
     if (d->frame == trace_seen_frame) return;
     trace_seen_frame = d->frame;
@@ -377,6 +423,12 @@ static void trace_draw(s2r_device *d, const s2r_draw *dr)
         d->frame_draws, s->rs[174], s->scissor[0], s->scissor[1], s->scissor[2], s->scissor[3],
         bias, slope, c[0].img ? c[0].img->d3d_width : 0, c[0].img ? c[0].img->d3d_height : 0,
         c[0].img ? c[0].img->scale : 1.0f);
+    S2R_LOG("  factors tfactor=%08X constants=%08X/%08X/%08X/%08X srgb-write=%u srgb-read=%u/%u/%u/%u separate-alpha=%u/%u/%u/%u",
+        s->rs[60], s->tss[0][32], s->tss[1][32], s->tss[2][32], s->tss[3][32], s->rs[194],
+        s->ss[0][11], s->ss[1][11], s->ss[2][11], s->ss[3][11], s->rs[206], s->rs[207], s->rs[208], s->rs[209]);
+    S2R_LOG("  masks color=%X/%X/%X/%X stencil=%X/%X alpha-ref=%u alpha-func=%u blend-factor=%08X | stencil on=%u func=%u ref=%u ops=%u/%u/%u",
+        s->rs[168], s->rs[190], s->rs[191], s->rs[192], s->rs[58], s->rs[59], s->rs[24], s->rs[25], s->rs[193],
+        s->rs[52], s->rs[56], s->rs[57], s->rs[53], s->rs[54], s->rs[55]);
     S2R_LOG("  targets c0=%p:%ux%u c1=%p:%ux%u c2=%p:%ux%u c3=%p:%ux%u depth=%p:%ux%u",
         (void *)c[0].img, c[0].img ? c[0].img->width : 0, c[0].img ? c[0].img->height : 0,
         (void *)c[1].img, c[1].img ? c[1].img->width : 0, c[1].img ? c[1].img->height : 0,
@@ -386,6 +438,8 @@ static void trace_draw(s2r_device *d, const s2r_draw *dr)
     for (uint32_t i = 0; i < 8; ++i) {
         d3d_texture *t = (d3d_texture *)s->textures[i];
         s2r_image *img = t ? s2r_texture_image(t) : NULL;
+        if (img) S2R_LOG("  storage stage=%u swizzle=%u/%u/%u/%u rt=%d native=%p", i,
+            img->swizzle[0], img->swizzle[1], img->swizzle[2], img->swizzle[3], img->render_target, img->backend);
         if (t) S2R_LOG("  sampler %u: img=%p %ux%u fmt %u (%s) levels %u lod %u kind %d rt %d filter mag/min/mip %u/%u/%u aniso %u address %u/%u/%u border %08X", i, (void *)img, img ? img->width : t->width, img ? img->height : t->height, t->format,
             img ? s2r_gpu_name(img->gpu) : "no storage", t->levels, t->gl_lod, img ? img->kind : -1, img ? img->render_target : 0,
             s->ss[i][5], s->ss[i][6], s->ss[i][7], s->ss[i][10], s->ss[i][1], s->ss[i][2], s->ss[i][3], s->ss[i][4]);
@@ -405,6 +459,14 @@ static void trace_draw(s2r_device *d, const s2r_draw *dr)
         S2R_LOG("  ff%s | vs %s ps %s | lighting %u spec %u amb %08X matd %.3f %.3f %.3f %.3f worldt %.2f %.2f %.2f",
             stg, dr->vs ? dr->vs->name : "ff", dr->ps ? dr->ps->name : "ff", s->rs[137], s->rs[29], s->rs[139],
             s->material[0], s->material[1], s->material[2], s->material[3], world[12], world[13], world[14]);
+        /* Texture coordinate source (D3DTSS_TEXCOORDINDEX), transform flags and matrix of the stages in use. */
+        for (int i = 0; i < 8 && !dr->vs && d3d_ff_stage_enabled(s->tss[i], s->textures[i] != NULL); ++i) {
+            const float *m4 = s->transforms[16 + i];
+            if (s->tss[i][24] || s->tss[i][11] != (uint32_t)i)
+                S2R_LOG("  texgen %d tci %X ttf %X m %.6g %.6g %.6g %.6g | %.6g %.6g %.6g %.6g | %.6g %.6g %.6g %.6g | %.6g %.6g %.6g %.6g", i,
+                    s->tss[i][11], s->tss[i][24], m4[0], m4[1], m4[2], m4[3], m4[4], m4[5], m4[6], m4[7],
+                    m4[8], m4[9], m4[10], m4[11], m4[12], m4[13], m4[14], m4[15]);
+        }
         for (int i = 0; i < 8; ++i) {
             if (!s->light_enable[i]) continue;
             const float *lt = s->lights[i];
@@ -425,8 +487,9 @@ void s2r_draw_primitive(s2r_device *d, uint32_t type, uint32_t start, uint32_t v
     int up_index32)
 {
     const d3d_state *st = &d->dev->st;
-    if (!prims || !st->decl) return;
-    trace_poll(d);
+    if (!prims) { s2r_draw_skip(d, "empty_primitive"); return; }
+    if (!st->decl) { s2r_draw_skip(d, "missing_declaration"); return; }
+    s2r_trace_poll(d);
     s2r_draw draw;
     memset(&draw, 0, sizeof draw);
     draw.primitive = type;
@@ -438,7 +501,7 @@ void s2r_draw_primitive(s2r_device *d, uint32_t type, uint32_t start, uint32_t v
     draw.num_vertices = 0;
     /* UI callbacks also render portraits into textures; only filter the screen UI. */
     draw.ui = d->dev->ui_draw && d->dev->rt[0] == d->dev->backbuffer;
-    if (indexed && !up_indices && !st->indices) return;
+    if (indexed && !up_indices && !st->indices) { s2r_draw_skip(d, "missing_indices"); return; }
     if (st->stream_freq[0] & 0x40000000u) {
         draw.instances = st->stream_freq[0] & 0x3FFFFFFFu;
         if (!instancing_logged) { instancing_logged = 1; S2R_LOG("instanced draws (%u instances)", draw.instances); }
@@ -449,7 +512,8 @@ void s2r_draw_primitive(s2r_device *d, uint32_t type, uint32_t start, uint32_t v
     if (vs && pretransformed(st)) vs = NULL;
     draw.vs = vs ? shader_entry(d, vs, 0) : NULL;
     draw.ps = ps ? pixel_entry(d, ps) : NULL;
-    if ((vs && !draw.vs) || (ps && !draw.ps)) return;     /* a shader without a program: logged at translation */
+    if (vs && !draw.vs) { s2r_draw_skip(d, "vertex_translation_failed"); return; }
+    if (ps && !draw.ps) { s2r_draw_skip(d, "pixel_translation_failed"); return; }
     const uint32_t *rs = st->rs;
     uint32_t func = rs[25], ref = rs[24] & 255u;
     /* Clamped 8-bit alpha makes GEQUAL 0 and LEQUAL 255 pass for every output. */
@@ -462,7 +526,9 @@ void s2r_draw_primitive(s2r_device *d, uint32_t type, uint32_t start, uint32_t v
                          draw.fog_params, draw.fog_color);
     if (!draw.vs || !draw.ps) {
         s2r_ff_key_build(d, &draw, &draw.ff, !draw.vs, !draw.ps, fog_coord);
-        if ((!draw.vs && !s2r_ff_valid(&draw.ff, 0)) || (!draw.ps && !s2r_ff_valid(&draw.ff, 1))) return;
+        if ((!draw.vs && !s2r_ff_valid(&draw.ff, 0)) || (!draw.ps && !s2r_ff_valid(&draw.ff, 1))) {
+            s2r_draw_skip(d, "invalid_fixed_function"); return;
+        }
     }
     if (up_vertices) {
         draw.up_vertices = up_vertices;
@@ -496,7 +562,7 @@ void s2r_draw_primitive(s2r_device *d, uint32_t type, uint32_t start, uint32_t v
     }
     void_hud_draw(hud | (picture && d->dev->rt[0] == d->dev->backbuffer ? 0x80000000u : 0));
     if (s2r_trace_frame) trace_draw(d, &draw);
-    if (d->frame_draws >= trace_skip_lo && d->frame_draws <= trace_skip_hi) { ++d->frame_draws; return; }
+    if (d->frame_draws >= trace_skip_lo && d->frame_draws <= trace_skip_hi) { s2r_draw_skip(d, "debug_skip_range"); ++d->frame_draws; return; }
     d->be->draw(d, &draw);
     ++d->frame_draws;
     d->frame_prims += prims;

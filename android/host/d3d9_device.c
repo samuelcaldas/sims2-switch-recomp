@@ -2,20 +2,37 @@
 #include "d3d9_internal.h"
 #include "sims2_pie_timing.h"
 #include "input.h"
+#include "scene_start.h"
 #include "sims2_settings.h"
 #include "../render/s2r_internal.h"
 #include <unistd.h>
 #include <math.h>
 #include <time.h>
 #include <sys/stat.h>
+#if VOID_PLATFORM_IS_ANDROID
+#include <sys/system_properties.h>
+#endif
 #include "d3d9_thread.inc"
+
+static int render_diag_level2(void)
+{
+#if VOID_PLATFORM_IS_ANDROID
+    char value[PROP_VALUE_MAX];
+    __system_property_get("debug.s2.drawdiag", value);
+    if (value[0]) return value[0] == '2';
+#endif
+    const char *env = getenv("PORT_OPTION_RENDER_DIAG");
+    return env && env[0] == '2';
+}
+
 
 d3d_device *g_d3d_device;
 
-/* Retain the displayed loading image for an empty startup scene. */
+/* Retain the displayed loading picture while the 3D window starts: the game ends its first
+ * paints with a black clear over everything (scene_start.c). */
 static struct {
     d3d_device *device;
-    uint64_t deadline;
+    uint64_t deadline, since;
     unsigned skipped, candidate, content;
 } scene_start;
 
@@ -67,13 +84,38 @@ static int scene_has_retained_frame(d3d_device *d)
     return ready;
 }
 
+/* A black clear of the whole back buffer from inside the 3D window's paint. Pet Stories, Life
+ * Stories and Castaway pass the window's rectangle, Legacy none. The last of these paints draws
+ * nothing before the clear, so the viewport can still be the interface's: whole logical units times
+ * its scale, up to one unit short of the display (460 x 2.34 = 1078 rows of 1080). */
+static int scene_start_covers(d3d_device *d, uint32_t count, const uint32_t *rect, uint32_t color)
+{
+    if ((color & 0x00FFFFFFu) || count > 1 || !s2_scene_painting()) return 0;
+    uint32_t w = d->backbuffer->width, h = d->backbuffer->height;
+    const uint32_t *v = d->st.viewport;
+    double unit = s2_ui_factor();
+    uint32_t rest = unit > 1.0 && unit <= 8.0 ? (uint32_t)ceil(unit) : 0;
+    if (v[0] || v[1] || v[2] + rest < w || v[3] + rest < h) return 0;
+    return !count || (!rect[0] && !rect[1] && rect[2] >= w && rect[3] >= h);
+}
+
+/* Pictures the game puts over that clear in the same frame make it a real frame. Only the back
+ * buffer counts: in its last black paint Legacy also draws into a texture of the same size. */
+static int scene_start_picture(const d3d_device *d, const d3d_surface *target)
+{
+    return scene_start.candidate && d && target == d->backbuffer && (s2_scene_painting() || (s2_is_castaway() && !s2_ui_drawing()));
+}
+
 static void scene_start_clear(d3d_device *d)
 {
     if (scene_start.device != d) memset(&scene_start, 0, sizeof scene_start);
     scene_start.device = d;
     unsigned candidate = s2_ui_scene_startup_window() != 0;
-    if (candidate && !scene_start.candidate && !scene_start.skipped)
-        scene_start.deadline = void_monotonic_ns() + 20000000000ull;
+    if (candidate && !scene_start.candidate && !scene_start.skipped) {
+        scene_start.since = void_monotonic_ns();
+        /* With an empty shader cache the first of these frames alone took 12 s on a Mali-G51. */
+        scene_start.deadline = scene_start.since + 60000000000ull;
+    }
     scene_start.candidate = candidate;
     scene_start.content = 0;
 }
@@ -243,6 +285,15 @@ COM_METHOD(d3d9, CheckDeviceFormat, 7)
 {
     uint32_t usage = ARG(4), rtype = ARG(5), format = ARG(6);
     int ok = format_supported(usage, rtype, format);
+    if ((format == 28 || format == 50 || format == 51) && (usage & D3DUSAGE_RENDERTARGET)) {
+        static unsigned logged;
+        if (logged < 16 && render_diag_level2()) {
+            ++logged;
+            uint32_t k = (g_icall_trace_idx - 1) & (ICALL_TRACE_SIZE - 1);
+            void_log("[render-format] CheckDeviceFormat usage=%X type=%u format=%u available=%d caller=%08X",
+                usage, rtype, format, ok, g_icall_from[k]);
+        }
+    }
     VLOG("[d3d9] CheckDeviceFormat(usage %08X, rtype %u, format %u/%.4s) = %s", usage, rtype, format,
         format > 0xFFFF ? (const char *)&format : "", ok ? "OK" : "NOTAVAILABLE");
     if (ok && (usage & D3DUSAGE_AUTOGENMIPMAP)) {
@@ -447,6 +498,10 @@ static void make_backbuffer(d3d_device *dev, const char *reason)
         h = hh > 0 ? (uint32_t)hh : 720;
         dev->pp[0] = w; dev->pp[1] = h;
     }
+    /* Publish the guest extent, independently of the physical surface size. */
+    extern void s2_stories_input_backbuffer(uint32_t, uint32_t) __attribute__((weak));
+    if (s2_is_isolated_stories() && dev->window == void_window_main() && s2_stories_input_backbuffer)
+        s2_stories_input_backbuffer(w, h);
     uint32_t format = dev->pp[2] ? dev->pp[2] : 22;
     if (format == 0) format = 22;
     if (dev->backbuffer) void_com_release(&dev->backbuffer->com);
@@ -488,8 +543,26 @@ COM_METHOD(dev, QueryInterface, 3)
 COM_METHOD(dev, AddRef, 1) { return void_com_addref(&DEV->com); }
 COM_METHOD(dev, Release, 1) { return void_com_release(&DEV->com); }
 COM_METHOD(dev, TestCooperativeLevel, 1) { return D3D_OK; }
-COM_METHOD(dev, GetAvailableTextureMem, 1) { return 1024u << 20; }
-COM_METHOD(dev, EvictManagedResources, 1) { return D3D_OK; }
+/* The three Stories games measure at every start how much of this memory is really there (Life Stories 00646A30,
+ * Pet Stories 00679B60, Castaway 00695030): they fill 1.1 times the answer with 256x256 textures, then again with
+ * locked render targets, and throw them away. Video memory is the phone's RAM: 1.3 GB and seconds of the start went
+ * into it, and Android killed the game on a device with 2.7 GB. The game keeps the answers that follow
+ * EvictManagedResources. The one asked in between only ends the two loops, and when they end the result is the same for
+ * any size (nothing is missing), so it is small. */
+static int managed_evicted;
+COM_METHOD(dev, GetAvailableTextureMem, 1)
+{
+#ifdef S2_CRT_LIFT_TRACE
+    uint32_t caller = g_icall_from[(g_icall_trace_idx - 1) & (ICALL_TRACE_SIZE - 1)];
+#else
+    uint32_t caller = g_icall_from[ICALL_TRACE_SIZE - 1];   /* lifted code; the ring index is moved by host transfers only */
+#endif
+    int loop_end = !managed_evicted && (caller == 0x00646A30u || caller == 0x00679B60u || caller == 0x00695030u);
+    managed_evicted = 0;
+    if (loop_end) void_log("[d3d9] the game's texture memory measurement is kept to 1 MB (caller %08X)", caller);
+    return (loop_end ? 1u : 1024u) << 20;
+}
+COM_METHOD(dev, EvictManagedResources, 1) { managed_evicted = 1; return D3D_OK; }
 COM_METHOD(dev, GetDirect3D, 2)
 {
     d3d_device *d = DEV;
@@ -636,6 +709,9 @@ void d3d_present(d3d_device *d)
 {
     if (defer_ui_resize_present(d)) return;
     if (defer_scene_start_present(d)) return;
+    if (scene_start.device == d && scene_start.skipped)
+        void_log("[loading] kept the last picture for %u black first frames, %.1f s", scene_start.skipped,
+            (double)(void_monotonic_ns() - scene_start.since) / 1e9);
     static uint64_t frame_start;
 #if VOID_PLATFORM_IS_SWITCH && defined(VOID_SWITCH_M3_GAME_INPUT)
     switch_game_input_frame();
@@ -718,6 +794,15 @@ COM_METHOD(dev, CreateTexture, 9)
     if (!d3d_format_find(format)) { void_log("[d3d9] CreateTexture: unsupported format %u", format); return D3DERR_INVALIDCALL; }
     d3d_texture *t = d3d_texture_new(d, D3DRTYPE_TEXTURE, w, h, 1, levels, usage, format, pool);
     if (!t) return D3DERR_INVALIDCALL;
+    if ((usage & D3DUSAGE_RENDERTARGET) && w <= 256 && h <= 256) {
+        static unsigned logged;
+        if (logged < 32 && render_diag_level2()) {
+            ++logged;
+            uint32_t k = (g_icall_trace_idx - 1) & (ICALL_TRACE_SIZE - 1);
+            void_log("[render-format] CreateTexture small-RT=%ux%u format=%u usage=%X levels=%u pool=%u caller=%08X",
+                w, h, format, usage, levels, pool, g_icall_from[k]);
+        }
+    }
     MEM32(ARG(7)) = d3d_wrap_texture(t);
     if (d3d_trace_active()) void_log("[trace] CreateTexture %ux%u levels %u usage %X format %u pool %u = %08X", w, h, t->levels,
         usage, format, pool, MEM32(ARG(7)));
@@ -861,7 +946,7 @@ static void run_blit(void *args)
 void d3d_blit(d3d_device *d, d3d_surface *src, const uint32_t *sr, d3d_surface *dst, const uint32_t *dr, uint32_t filter)
 {
     if (d) d3d_rt_sync_state(d);
-    if (scene_start.candidate && !s2_ui_drawing()) scene_start.content = 1;
+    if (scene_start_picture(d, dst)) scene_start.content = 1;
     blit_args a = { src, dst, { sr[0], sr[1], sr[2], sr[3] }, { dr[0], dr[1], dr[2], dr[3] }, filter };
     d3d_rt_call(run_blit, &a, sizeof a);
 }
@@ -891,7 +976,7 @@ COM_METHOD(dev, ColorFill, 4)
     a.s = s;
     read_rect(ARG(2), s, a.r);
     a.color = ARG(3);
-    if (scene_start.candidate && !s2_ui_drawing()) scene_start.content = 1;
+    if (scene_start_picture(DEV, s)) scene_start.content = 1;
     d3d_rt_sync_state(DEV);
     d3d_rt_call(run_fill, &a, sizeof a);
     return D3D_OK;
@@ -985,7 +1070,7 @@ COM_METHOD(dev, Clear, 7)
     d3d_rt_sync_state(d);
     clear_args *a = (clear_args *)d3d_rt_begin(run_clear, (uint32_t)sizeof *a + 16u * count);
     a->count = count; a->flags = ARG(3); a->color = ARG(4); a->z = z; a->stencil = ARG(6);
-    a->ui_scale = s2_is_castaway() && s2_ui_drawing() && d->rt[0] == d->backbuffer ? (float)s2_ui_factor() : 1.0f;
+    a->ui_scale = s2_ui_scaled_draw() && d->rt[0] == d->backbuffer ? (float)s2_ui_factor() : 1.0f;
     if (count) {
         uint32_t *rects = (uint32_t *)(a + 1);
         memcpy(rects, GPTR(ARG(2)), 16u * count);
@@ -993,8 +1078,10 @@ COM_METHOD(dev, Clear, 7)
             rects[i] = (uint32_t)(int32_t)((int32_t)rects[i] * a->ui_scale + .5f);
     }
     if ((a->flags & 1u) && d->rt[0] == d->backbuffer) {
-        if (a->ui_scale == 1.0f && count == 1 && !(a->color & 0x00FFFFFFu) &&
-            s2_ui_scene_clear_rect((uint32_t *)(a + 1))) scene_start_clear(d);
+        if (a->ui_scale == 1.0f && count == 1 && !(a->color & 0x00FFFFFFu))
+            s2_ui_scene_clear_rect((uint32_t *)(a + 1));
+        if (a->ui_scale == 1.0f && scene_start_covers(d, count, (const uint32_t *)(a + 1), a->color))
+            scene_start_clear(d);
         else {
             /* Any other backbuffer color clear is authored content, including count=0. */
             scene_start.candidate = 0;
@@ -1387,8 +1474,8 @@ static void record_draw(d3d_device *d, uint32_t primitive, uint32_t start_vertex
     uint8_t *p = (uint8_t *)d3d_rt_begin(run_draw, head + ALIGN16(vertex_bytes) + index_bytes);
     draw_args a = { primitive, start_vertex, vertex_count, prim_count, (uint32_t)indexed, base_vertex, start_index, min_index,
                     up_stride, (uint32_t)up_index32, vertex_bytes, index_bytes, (uint32_t)s2_ui_drawing(), 1.0f, {0,0,0} };
-    if (scene_start.candidate && prim_count && !a.ui) scene_start.content = 1;
-    if (s2_is_castaway() && a.ui && d->rt[0] == d->backbuffer) a.ui_scale = (float)s2_ui_factor();
+    if (prim_count && scene_start_picture(d, d->rt[0])) scene_start.content = 1;
+    if (s2_ui_scaled_draw() && d->rt[0] == d->backbuffer) a.ui_scale = (float)s2_ui_factor();
     s2_touch_camera_projection(a.projection);
     memcpy(p, &a, sizeof a);
     if (vertex_bytes) memcpy(p + head, up_vertices, vertex_bytes);
@@ -1661,8 +1748,32 @@ COM_METHOD(dev, GetPixelShader, 2)
     return D3D_OK;
 }
 
+static void trace_shadow_constant(d3d_device *d, const float *f, const char *origin)
+{
+#if VOID_PLATFORM_IS_ANDROID
+    d3d_surface *rt = d->rt[0];
+    if (!rt || rt->width > 256 || rt->height > 256) return;
+    char token[PROP_VALUE_MAX];
+    __system_property_get("debug.s2.consttrace", token);
+    if (!token[0]) return;
+    static char last[PROP_VALUE_MAX];
+    static unsigned logged;
+    if (strcmp(last, token)) { snprintf(last, sizeof last, "%s", token); logged = 0; }
+    if (logged >= 32) return;
+    ++logged;
+    uint32_t k = (g_icall_trace_idx - 1) & (ICALL_TRACE_SIZE - 1);
+    void_log("[render-constant] token=%s frame=%u origin=%s recording=%d rt=%ux%u format=%u c0=(%.9g %.9g %.9g %.9g) caller=%08X",
+        token, d->frame, origin, d->recording != NULL, rt->width, rt->height, rt->format,
+        f[0], f[1], f[2], f[3], g_icall_from[k]);
+#else
+    (void)d; (void)f; (void)origin;
+#endif
+}
+
 COM_METHOD(dev, SetPixelShaderConstantF, 4)
 {
+    if (!ARG(1) && ARG(3) && ARG(3) <= 224 && ARG(2) && void_vm_readable(ARG(2), 16))
+        trace_shadow_constant(DEV, (const float *)GPTR(ARG(2)), "SetPixelShaderConstantF");
     if (d3d_trace_active()) {
         uint32_t k = (g_icall_trace_idx - 1) & (ICALL_TRACE_SIZE - 1);
         const float *f = (const float *)GPTR(ARG(2));
@@ -1812,6 +1923,7 @@ void d3d_stateblock_apply(d3d_stateblock *sb)
 {
     d3d_device *d = sb->dev;
     d3d_state *s = &sb->state;
+    if (sb->rec_ps_f[0]) trace_shadow_constant(d, s->ps_f[0], "StateBlock.Apply");
     memset(d->bound, 0, sizeof d->bound);   /* slots rebound outside bind_guest */
 #define COPY_FIELD(field) do { memcpy(&d->st.field, &s->field, sizeof d->st.field); d3d_dirty_field(d, field); } while (0)
     FOR_FLAGS(i, sb->rec_rs, 256) COPY_FIELD(rs[i]);

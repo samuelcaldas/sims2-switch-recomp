@@ -5,6 +5,7 @@
 No device or production build is used. Saves before/after generated copies,
 targeted ARM64 fixtures and complete-unit PGO diagnostics under build/test.
 """
+import argparse
 import io
 from pathlib import Path
 import random
@@ -12,6 +13,7 @@ import struct
 import subprocess
 
 import build_android as B
+from pgo_warnings import mismatches, used
 from audio_probe import compile_probe
 from check_virtual_query import function
 from elftools.elf.elffile import ELFFile
@@ -20,33 +22,44 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_ARCH_X86, UC_HOOK_CODE, UC_MODE_ARM, U
 from unicorn import arm64_const as A, x86_const as X
 
 ROOT = Path(__file__).resolve().parents[1]
-wrapper = function((ROOT / 'android/host/sims2_patches.c').read_text(), 'void sub_A05C089B(void)')
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--choice-only', action='store_true', help='Only the production intro-choice host fixture; no ARM build')
+args = parser.parse_args()
+patches = (ROOT / 'android/host/sims2_patches.c').read_text(encoding='utf-8')
+policy = function(patches, 'static int s2_intro_choice(int default_skip)')
+latch = function(patches, 'void s2_intro_latch(uint32_t owner)')
+wrapper = function(patches, 'void sub_A05C089B(void)')
 compile_probe('startup-movie-choice', r'''
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 static uint32_t g_eax,g_esp,calls;
+static uint8_t memory[512];
+#define MEM8(address) memory[(uint32_t)(address)]
 static const char *choice;
 static int extender;
 static int s2_extender_skips_intro(void){return extender;}
 static const char *test_getenv(const char *key){assert(!strcmp(key,"PORT_SKIP_INTRO"));return choice;}
 #define getenv test_getenv
 static void sub_A05C089B_lifted(void){++calls;g_eax=42;g_esp+=12;}
-''' + wrapper + r'''
+''' + policy + '\n' + latch + '\n' + wrapper + r'''
 int main(void){
- const char *choices[]={NULL,"0","false","1","true","invalid"};
- for(unsigned i=0;i<6;++i){
-  choice=choices[i];calls=0;g_esp=0x10000;g_eax=99;sub_A05C089B();
-  assert(g_esp==0x1000C);
-  assert(i==3||i==4 ? (!calls&&!g_eax) : (calls==1&&g_eax==42));
+ const char *choices[]={NULL,"0","false","1","true","invalid",""};
+ for(extender=0;extender<=1;++extender)for(unsigned i=0;i<7;++i){
+  choice=choices[i];calls=0;g_esp=0x10000;g_eax=99;
+  memset(memory,0xCC,sizeof memory);MEM8(0x100+0x11)=0;s2_intro_latch(0x100);
+  assert(MEM8(0x100+0x11)==(i==1||i==2?0:1));assert(MEM8(0x100+0x12)==0xCC);
+  sub_A05C089B();assert(g_esp==0x1000C);
+  int skip=i==1||i==2?0:i==3||i==4?1:extender;
+  assert(skip ? (!calls&&!g_eax) : (calls==1&&g_eax==42));
  }
- extender=1;choice="0";calls=0;g_esp=0x10000;g_eax=99;sub_A05C089B();
- assert(!calls&&!g_eax&&g_esp==0x1000C);
- puts("PASS actual movie-open wrapper: skip both clips only when requested; original path and stack preserved otherwise");
+ puts("PASS actual intro latch/movie wrapper: global play/skip beats Extender; direct defaults, original path/stack and neighboring bytes preserved (14 cases)");
  return 0;
 }
 ''', {})
+if args.choice_only:
+    raise SystemExit(0)
 OUT = ROOT / 'build/test/startup-intro'
 OUT.mkdir(parents=True, exist_ok=True)
 filename = 'sims2_A05C0000.c'
@@ -162,7 +175,7 @@ print('PASS: 768 original-x86/actual-ARM64 state-6 comparisons, all GPRs/XMMs/fl
 print('PASS: runtime main-intro choice preserves playback or requests the original skip to state 8')
 objdump = B.TOOLCHAIN / 'bin/llvm-objdump.exe'
 (OUT/'check.s').write_text(subprocess.check_output([str(objdump),'-d',str(binary)],text=True))
-profile = ROOT / 'build/pgo/abb24fae-20261022.profdata'
+profile = B.default_profile() or ROOT / 'build/pgo/legacy.profdata'
 for version, data in (('before', before), ('after', after)):
     localized = OUT / f'{filename}.{version}.localized.c'
     localized.write_bytes(B.localize_registers(data))
@@ -173,10 +186,11 @@ for version, data in (('before', before), ('after', after)):
     result=subprocess.run(command,cwd=ROOT,capture_output=True,text=True)
     (OUT/f'{filename}.{version}.warnings.txt').write_text(result.stderr)
     assert result.returncode==0,result.stderr
-    assert '[-Wprofile-instr-out-of-date]' not in result.stderr,result.stderr
-    assert '[-Wprofile-instr-unprofiled]' not in result.stderr,result.stderr
+    found=mismatches(result.stderr)
+    assert not found[1] and (version=='before' or found[0]<=baseline[0]),(found,result.stderr)  # the override loses no profile record
+    baseline=found
     (OUT/f'A05C0D83.{version}.s').write_text(subprocess.check_output([
         str(objdump),'--disassemble-symbols=sub_A05C0D83',str(obj)],text=True))
-    print(f'PASS: complete {filename} {version} compile' + (' with production PGO' if profile.is_file() else ''))
+    print(f'PASS: complete {filename} {version} compile ' + used(profile, found))
     if result.stderr.strip():print(result.stderr.strip())
 print(OUT)

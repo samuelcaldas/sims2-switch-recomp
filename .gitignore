@@ -48,11 +48,16 @@
 !/tools/tq_templates/*.toml
 !/tools/tq_templates/*.yaml
 
+# research/ is local, except analysis files that prepare_research.py cannot recreate exactly.
 !/research/
 /research/*
 !/research/ida/
 /research/ida/*
-!/research/ida/*.json
+!/research/ida/SimsCS.resolver.json
+!/research/ida/SimsCS.ida.json
+!/research/ida/SimsCS.switches.json
+!/research/ida/Sims2EP9.ida.json
+!/research/ida/Sims2EP9.switches.json
 
 !/.gitmodules
 !/patches/

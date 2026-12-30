@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import check_touch as T
 
 EXTRA = r'''
- android.widget.Button ctrlButton;boolean ctrlLatched;
+ BuildButtons buildButtons;
  Object neighborhoodSession;
  boolean isCastaway(){return false;}
  static boolean nativeNeighborhoodActive(boolean active){return true;}
@@ -53,6 +53,15 @@ public class CheatsActivityCheck {
   a.cheatDialog.dismiss();assert !blocked(a)&&a.gamepad.enabled;
   a=start();a.showCheats();a.handleCheatReceipt((9L<<32)|2);AlertDialog old=a.cheatDialog;GameActivity b=start();a.onDestroy();assert !old.showing&&GameActivity.active==b&&GameActivity.nativeCheatCancels==0;
   a=start();a.showCheats();a.handleCheatReceipt((9L<<32)|2);a.showCheatConsole("help","");editor(a.cheatDialog).setText("help\nquit");int count=GameActivity.nativeCheatRequests;a.cheatDialog.getButton(-1).performClick();assert GameActivity.nativeCheatRequests==count;
+  for(boolean castaway:new boolean[]{false,true}){
+   a=start();a.touch=new TouchLayer(a,castaway);GameActivity.cheatReply=(9L<<32)|1;GameActivity.context=TouchLayer.OPTIONS|TouchLayer.LIVE;
+   LinearLayout settings=new LinearLayout(a);a.settingsDialog=new AlertDialog();a.cheatsRow(settings,a);final GameActivity owner=a;
+   a.settingsDialog.setOnDismissListener(d->owner.settingsDialog=null);a.settingsDialog.show();
+   int asked=GameActivity.nativeCheatRequests;a.showCheats();assert GameActivity.nativeCheatRequests==asked:"the open port dialog refuses the list";
+   ((android.widget.Button)settings.children.get(0)).performClick();android.os.Handler.advance(1);
+   assert a.settingsDialog==null&&GameActivity.nativeCheatRequests==asked+1&&a.cheatSerial==9;
+   a.handleCheatReceipt((9L<<32)|2);assert a.cheatDialog.showing&&a.cheatDialog.choices.length==8&&blocked(a);a.cheatDialog.dismiss();
+  }
   System.out.println("PASS actual cheat Activity: catalog receipts/stale serial, dialog replacement, grouping, explicit Execute once, queued Back/dismiss cancellation, STARTED polling, layout race recovery, pause/resume/focus/gamepad and stale Activity destruction");
  }
 }'''
@@ -61,7 +70,7 @@ public class CheatsActivityCheck {
 def main():
     activity=(T.ROOT/'android/app/src/org/sims2/port/GameActivity.java').read_text(encoding='utf-8')
     native=T.NATIVE.replace('static int cheatRequests;static void touchCheatsRequested(){cheatRequests++;}static void nativeCheatsCancel(){}','')
-    native=native.replace('boolean cheatUi(){return toolMenu!=null;}','')+EXTRA
+    native=native.replace('boolean cheatUi(){return false;}','')+EXTRA
     signatures=['static final class WorldTarget','private void closeTargetMenu(','private boolean inputOverlayOpen(',
         'private android.graphics.drawable.GradientDrawable objectControlBackground(',
         'private TextView targetRadiusText(','private void positionTargetRadiusControls(',
@@ -72,14 +81,25 @@ def main():
         'private void showCheatGroups(','private void showCheatGroup(','private void showCheatConsole(',
         'private void handleCheatReceipt(','static void touchObjectControlsChanged(','static void touchCheatsRequested(',
         'private Button objectButton(','private void createObjectControls(','private void refreshObjectControls(',
-        'private void setCtrlLatched(', 'boolean touchBlockJustified(', 'static void logTouchDrop(',
+        'private void releaseBuildButtons(', 'boolean touchBlockJustified(', 'static void logTouchDrop(',
         'private boolean ownsInput(','private void cancelTextSession(',
         'public void onBackPressed(','public void onWindowFocusChanged(','protected void onPause(',
         'protected void onResume(','protected void onDestroy(']
+    # The port dialog's own row, over the actual cheat list below it.
+    row=activity.find('        Button cheatsButton=new Button(dialogContext);')
+    assert row>=0,'no Game cheats button in the Legacy and Castaway port dialog'
+    row=activity[row:activity.index('        ScrollView scroll=',row)]
+    native+='void cheatsRow(LinearLayout content,android.content.Context dialogContext){'+row+'}\n'
+    native=native.replace(' LinearLayout heightControls;',' android.content.Context strings=this;static long nativeTouchCursor(){return 0;} LinearLayout heightControls;')
     native+='\n'.join(T.method(activity,s) for s in signatures)+'\n}'
     stubs=dict(T.STUBS)
+    view=stubs['android/view/View.java'];assert view.count('public void setEnabled(')==1
+    stubs['android/view/View.java']=view.replace('public void setEnabled(','public int getVisibility(){return visibility;}public Object parent;public Object getParent(){return parent;}public int getLeft(){return 0;}private boolean selected;public void setSelected(boolean b){selected=b;}public boolean isSelected(){return selected;}public Object getBackground(){return background;}public android.content.res.Resources getResources(){return context.getResources();}public void setEnabled(')
     stubs['org/sims2/port/WorldTargetMenu.java']='package org.sims2.port;class WorldTargetMenu extends android.widget.FrameLayout{WorldTargetMenu(){super(new android.content.Context());}}'
     stubs['org/sims2/port/GamepadLayer.java']='package org.sims2.port;class GamepadLayer{boolean enabled=true;void release(){}void setEnabledInput(boolean v){enabled=v;}}'
+    stubs['org/sims2/port/GalleryHygiene.java']='package org.sims2.port;final class GalleryHygiene{static void run(android.content.Context c,java.io.File profile){}}'
+    stubs['org/sims2/port/DamagedPackageNotice.java']='package org.sims2.port;final class DamagedPackageNotice{void close(){}}'
+    stubs['org/sims2/port/GamePreferences.java']=stubs['org/sims2/port/GamePreferences.java'].replace('class GamePreferences {','class GamePreferences {static int cameraSensitivity(){return 100;}static int cameraInertia(){return 0;}')
     stubs['android/hardware/input/InputManager.java']='package android.hardware.input;public class InputManager{public void unregisterInputDeviceListener(Object o){}}'
     dialog=stubs['android/app/AlertDialog.java']
     a=dialog.index('public static class Button {');b=dialog.index('\n public interface Click',a)
@@ -94,12 +114,14 @@ def main():
     names=list(translations)
     constants=''.join('public static final int '+name+'='+str(i)+';' for i,name in enumerate(names))
     stubs['org/sims2/port/R.java']='package org.sims2.port;class R{static class style{static final int PortDialog=1234;}static class string{'+constants+'}static String[] values={'+','.join(json.dumps(translations[n],ensure_ascii=False) for n in names)+'};}'
+    # The latched Ctrl/Shift buttons live in a class of their own (as check_touch.py uses it).
+    stubs['org/sims2/port/BuildButtons.java']=(T.ROOT/'android/app/src/org/sims2/port/BuildButtons.java').read_text(encoding='utf-8')
     sources={**stubs,'org/sims2/port/GameActivity.java':native,'org/sims2/port/CheatsActivityCheck.java':CHECK}
     with tempfile.TemporaryDirectory(prefix='sims2-cheat-activity-') as folder:
         out=Path(folder);paths=[]
         for name,source in sources.items():
             path=out/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(source,encoding='utf-8');paths.append(str(path))
-        paths.extend(str(T.ROOT/'android/app/src/org/sims2/port'/name) for name in ('TouchLayer.java','CheatCommands.java'))
+        paths.extend(str(T.ROOT/'android/app/src/org/sims2/port'/name) for name in ('GameInput.java','TouchLayer.java','CheatCommands.java'))
         subprocess.run([str(T.JDK/'bin/javac.exe'),'--release','8','-encoding','UTF-8','-d',str(out),*paths],check=True)
         subprocess.run([str(T.JDK/'bin/java.exe'),'-ea','-cp',str(out),'org.sims2.port.CheatsActivityCheck'],check=True)
 

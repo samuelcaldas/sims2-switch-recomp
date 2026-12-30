@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include "readcache.h"
 #include "host.h"
+#include "settings_commit.h"
 #include "sims2_packs.h"
 #include "dircache.h"
 #include "input.h"
@@ -168,6 +169,7 @@ int void_game_main(const char *game, const char *data, const char *images, int s
     switch_milestone_stage("extender");
 #endif
     if (!s2_is_castaway()) s2_extender_init(data);
+    s2_setting_apply_runtime();
 #if VOID_PLATFORM_IS_SWITCH
     switch_milestone_stage("stat");
 #endif
@@ -226,6 +228,9 @@ int void_game_main(const char *game, const char *data, const char *images, int s
 #else
     if (!void_modules_init(binaries)) return 67;
 #endif
+    extern void s2_material_flush_init(void); s2_material_flush_init();
+    extern void s2_scene_start_init(void); s2_scene_start_init();
+    extern void s2_tool_release_init(void); s2_tool_release_init();
     void_machine_enter();
     if (!s2_is_castaway()) s2_extender_guest_init();
     int code;

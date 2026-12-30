@@ -15,7 +15,8 @@ prepare writes into --out:
                               (with a minSdkVersion below 30 also the storage permissions of Android 8-10
                               and requestLegacyExternalStorage for Android 10)
   assets/launcher/port.json   the specification the launcher reads at run time
-  assets/launcher/build.json  versionName, versionCode, commit and build time
+  assets/launcher/build.json  versionName, versionCode, commit and build time (in a captured
+                              snapshot the commit comes from its build/capture-commit.json)
 and prints a JSON summary. A build script imports prepare() instead. Standard library only.
 
 probe compiles native/vulkan_probe.c into libportprobe.so with the Android NDK for the game's
@@ -100,8 +101,8 @@ def validate(spec):
     def theme_colours(theme, path, keys):
         need(isinstance(theme, dict), f"{path} must be an object")
         if isinstance(theme, dict):
-            need(theme.get("playParticleStyle", "magic") in ("magic", "snow", "embers", "water", "plumbob", "stars"),
-                 f"{path}.playParticleStyle must be magic, snow, embers, water, plumbob or stars")
+            need(theme.get("playParticleStyle", "magic") in ("magic", "snow", "embers", "water", "plumbob", "stars", "paws", "stories"),
+                 f"{path}.playParticleStyle must be magic, snow, embers, water, plumbob, stars, paws or stories")
             for key in keys:
                 if key in theme:
                     need(isinstance(theme[key], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", theme[key]),
@@ -112,6 +113,12 @@ def validate(spec):
     app = spec.get("app") or {}
     need(isinstance(app.get("label"), str) and app.get("label"), "app.label is required")
     need(type(app.get("performanceHud", False)) is bool, "app.performanceHud must be true or false")
+    need(type(app.get("sharedEditionSettings", False)) is bool, "app.sharedEditionSettings must be true or false")
+    legacy_prefix = app.get("downloadArchivePrefix", "")
+    need(isinstance(legacy_prefix, str) and (not legacy_prefix or re.fullmatch(r"[A-Za-z0-9_.-]+", legacy_prefix)),
+         "app.downloadArchivePrefix must be a filename prefix")
+    archive_prefixes = app.get("downloadArchivePrefixes", {})
+    need(isinstance(archive_prefixes, dict), "app.downloadArchivePrefixes must be an object")
     for key in ("title", "subtitle"):
         if key in app:
             need(text_ok(app[key]), f"app.{key} must be a text or a map of texts")
@@ -246,6 +253,19 @@ def validate(spec):
             for path in p.get("required", []) + p.get("needed", []):
                 need(isinstance(path, str) and ".." not in path.split("/") and not path.startswith("/"),
                      f"{did}/{pid}: {path!r} must be a relative path")
+    if isinstance(archive_prefixes, dict):
+        optional = spec.get("storiesEditions", {})
+        available = ids | (set(optional) if isinstance(optional, dict) else set())
+        seen_prefixes = []
+        for edition, prefix in archive_prefixes.items():
+            need(edition in available, f"app.downloadArchivePrefixes: unknown distribution {edition}")
+            valid = isinstance(prefix, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", prefix))
+            need(valid, f"app.downloadArchivePrefixes[{edition}]: must be a nonempty filename prefix")
+            if valid:
+                lower = prefix.lower()
+                need(not any(lower.startswith(old) or old.startswith(lower) for old in seen_prefixes),
+                     f"app.downloadArchivePrefixes[{edition}]: overlapping prefix")
+                seen_prefixes.append(lower)
     groups = {}
     for d in distributions:
         for p in d.get("parts", []):
@@ -263,6 +283,9 @@ def validate(spec):
                  f"option {o.get('key')}: rendererSetting is for a bool renderer switch")
         need(o.get("type", "bool") in OPTION_TYPES, f"option {o.get('key')}: type must be one of {', '.join(OPTION_TYPES)}")
         need(re.fullmatch(r"[a-z0-9_]+", o.get("key", "")), f"option key {o.get('key')!r} must be [a-z0-9_]+")
+        shared = o.get("sharedKey", o.get("key", ""))
+        need(isinstance(shared, str) and re.fullmatch(r"[a-z0-9_]+", shared),
+             f"option {o.get('key')}: sharedKey must be [a-z0-9_]+")
         minimum = o.get("defaultMinRamGiB", 0)
         need(type(minimum) is int and 0 <= minimum <= 1024,
              f"option {o.get('key')}: defaultMinRamGiB must be an integer from 0 to 1024")
@@ -418,9 +441,24 @@ def expand_manifest(text, spec, package):
 def git_commit(folder):
     try:
         result = subprocess.run(["git", "-C", str(folder), "rev-parse", "--short=8", "HEAD"], capture_output=True, text=True, timeout=20)
-        return result.stdout.strip() if result.returncode == 0 else ""
+        if result.returncode == 0:
+            return result.stdout.strip()
     except (OSError, subprocess.SubprocessError):
-        return ""
+        pass
+    # A release is built in a captured snapshot without .git: the capture stage
+    # (build/gen114/integ/snapshot_build.py) recorded the commit of the tree it
+    # copied, marked "-dirty" for tracked changes like the pub/ artifact names.
+    override = os.environ.get("PORT_BUILD_COMMIT")
+    if override:
+        return override.strip()
+    for parent in [Path(folder), *Path(folder).parents]:
+        capture = parent / "build" / "capture-commit.json"
+        if capture.is_file():
+            try:
+                return json.loads(capture.read_text(encoding="utf-8")).get("commit", "")
+            except (OSError, ValueError):
+                return ""
+    return ""
 
 
 def write_assets(spec, manifest_text, out, game_root):
@@ -437,7 +475,10 @@ def write_assets(spec, manifest_text, out, game_root):
     if spec["app"].get("performanceHud"):
         options = spec.get("options", [])
         if not any(option["key"] == FPS_COUNTER["key"] for option in options):
-            spec = dict(spec, options=[*options, FPS_COUNTER])
+            fps = FPS_COUNTER
+            if "performanceHudEditions" in spec["app"]:
+                fps = dict(fps, only=list(spec["app"]["performanceHudEditions"]))
+            spec = dict(spec, options=[*options, fps])
     (folder / "port.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     build = {
         "versionName": manifest_attribute(manifest_text, "android:versionName") or "",

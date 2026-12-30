@@ -103,16 +103,25 @@ def check_fixture_generation(out):
     emit_fixture(out, CODE, {}, lift.module_spec('Sims2EP9'), {ENTRY}, boundaries=boundaries)
     chunk, dispatch = emit_fixture(out, CODE, {}, CASTAWAY, {ENTRY, CONT, TARGET}, boundaries=boundaries)
 
-    # Legacy near returns, including RET N, use the original vendor emission.
-    legacy, vendor = lib.CheckedLifter(), lib.Lifter()
+    # Since 0.6-dev every module checks the popped return word (Legacy too): the
+    # marker returns to C exactly like the vendor's plain return, anything else is
+    # dispatched after the RET N cleanup. DOS lifting keeps the vendor emission.
+    legacy, computed, vendor = lib.CheckedLifter(), lib.CheckedLifter(computed_ret=True), lib.Lifter()
     for address in (ENTRY, TARGET, CONT):
         ret = decoder_for(CODE, False).disassemble_function(address).blocks[address].instructions[-1]
-        assert legacy.lift_instruction(ret) == vendor.lift_instruction(ret)
+        size = 4 + (ret.operands[0].imm if ret.operands else 0)
+        [line] = legacy.lift_instruction(ret)
+        assert line.startswith(f'{{ uint32_t _rt = MEM32(esp); esp += {size}; RECOMP_FLAGS_OUT(); '
+                               'if (_rt != RECOMP_RETADDR) RECOMP_RET_JUMP(_rt); return; } ')
+        assert [line] == computed.lift_instruction(ret)
+        [plain] = vendor.lift_instruction(ret)
+        assert plain.startswith(f'RECOMP_FLAGS_OUT(); esp += {size}; return;'), plain
+        assert lib.CheckedLifter(dos=True).lift_instruction(ret) == lib.Lifter(dos=True).lift_instruction(ret)
 
     return chunk, dispatch
 
 
-def emit_fixture(out, code, imports, module, addresses, *, boundaries=()):
+def emit_fixture(out, code, imports, module, addresses, *, boundaries=(), initial_targets=None):
     enabled = module.get('computed_ret', False)
     raw = out / 'fixture.bin'
     raw.write_bytes(code)
@@ -127,7 +136,8 @@ def emit_fixture(out, code, imports, module, addresses, *, boundaries=()):
         assert set(functions) == addresses and not rejected
         lift._closure_init(raw, tables, module, [], [])
         with patch.dict(lift._CLOSURE, trusted=SimpleNamespace(accepts_immediate=lambda *_: False)):
-            assert lift._closure_batch([ENTRY]) == [(ENTRY, True, sorted(addresses - {ENTRY}))]
+            expected = addresses - {ENTRY} if initial_targets is None else initial_targets
+            assert lift._closure_batch([ENTRY]) == [(ENTRY, True, sorted(expected))]
 
         serial, worker = (out / (module['prefix'] + suffix) for suffix in ('-serial', '-worker'))
         worker.mkdir(parents=True)
@@ -137,7 +147,10 @@ def emit_fixture(out, code, imports, module, addresses, *, boundaries=()):
         assert report['sources'] == [name]
         chunk = serial / name
         assert chunk.read_bytes() == (worker / name).read_bytes()
-        assert (b'RECOMP_RET_JUMP' in chunk.read_bytes()) == enabled
+        returns = any(i.mnemonic in ('ret', 'retn') for f in functions.values()
+                      for b in f.blocks.values() for i in b.instructions)
+        assert returns or not enabled
+        assert (b'RECOMP_RET_JUMP' in chunk.read_bytes()) == returns
     dispatch = serial / 'dispatch.c'
     lib.emit_dispatch(dispatch, addresses, ['recomp_funcs.h'])
     return chunk, dispatch
