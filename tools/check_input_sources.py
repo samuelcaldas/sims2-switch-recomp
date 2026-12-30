@@ -57,6 +57,11 @@ public class InputCheck{
   e.action=12;e.state=1;t.generic.event(t,e);e.state=0;e.action=1;t.touch.event(t,e);
   expect("move","0=true","move","1=true","move","1=false","move","0=false");
   e.action=0;e.state=4;t.touch.event(t,e);t.cancelStylus.run();expect("move","2=true","2=false");
+  // Back or a dialog let the button go while the hand still holds it: it presses again only after it has been up.
+  e.action=2;t.touch.event(t,e);expect("move");e.state=0;t.touch.event(t,e);expect("move");e.state=4;t.touch.event(t,e);t.cancelStylus.run();expect("move","2=true","2=false");
+  // A second release forgets nothing; once the button has been up, the next press counts.
+  t.cancelStylus.run();t.touch.event(t,e);expect("move");e.state=0;t.touch.event(t,e);expect("move");
+  e.state=4;t.touch.event(t,e);t.cancelStylus.run();expect("move","2=true","2=false");
   e.action=8;e.state=0;e.scroll=-1.5f;t.generic.event(t,e);expect("move","wheel-180");
   e.source=InputDevice.SOURCE_STYLUS;e.action=0;assert !t.touch.event(t,e);e.action=2;assert !t.touch.event(t,e);
   e.action=1;assert !t.touch.event(t,e);e.action=0;e.state=32;assert t.touch.event(t,e);
@@ -110,6 +115,8 @@ def main():
     constants = re.findall(r"public static final int ((?:ACTION_|KEYCODE_)\w+ = -?\d+);", listing)
     assert constants
     sources = dict(SOURCES)
+    from input_test_bridge import recording_bridge
+    sources['org/sims2/port/GameInput.java']=recording_bridge((PORT/'DesktopInput.java').read_text(encoding='utf-8'))
     sources["android/view/KeyEvent.java"] = ("package android.view; public class KeyEvent {"
         + "".join("public static final int "+field+";" for field in constants)
         + """public int code,action; public int getKeyCode(){return code;} public int getAction(){return action;}

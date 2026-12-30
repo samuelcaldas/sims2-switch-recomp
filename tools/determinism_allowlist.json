@@ -31,17 +31,49 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "build_lifestories_apk.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "build_lifestories_module.py": {
+    "rules": [
+      "time.time",
+      "os.environ"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
+  },
   "build_overlay.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "build_petstories_apk.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "build_petstories_module.py": {
+    "rules": [
+      "time.time",
+      "os.environ"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
+  },
   "build_shaderlib.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "build_shadow_fix.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "build_switch.py": {
     "rules": [
@@ -122,6 +154,24 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_castaway_split.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_damaged_package_notice.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_dbpf_game_rule.py": {
+    "rules": [
+      "random"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
+  },
   "check_deploy.py": {
     "rules": [
       "os.environ"
@@ -140,6 +190,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_download_archive_discovery.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_ff_colour_ops.py": {
     "rules": [
       "os.environ"
@@ -152,11 +208,23 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_gallery_hygiene.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_game_assets.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_game_preferences.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "check_heap_release.py": {
     "rules": [
@@ -170,17 +238,53 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_launcher_choices.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_launcher_mount.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_misplaced_saves.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_mod_check_ui.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_native_backend_selection.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "check_native_dedup.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_native_graph.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_ncat_codex_history.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "check_ncat_hooks.py": {
     "rules": [
@@ -206,6 +310,12 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_petstories_return_frames.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_pointer_preview_contact.py": {
     "rules": [
       "os.environ"
@@ -230,6 +340,30 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_register_sync.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_release_apk.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_release_pgo.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_render_draws.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_render_state.py": {
     "rules": [
       "os.environ"
@@ -242,11 +376,41 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "check_save_export.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_save_import.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_save_transfer_ui.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "check_scaled_targets.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "check_sims2pack.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "Android-only tool from upstream 0.5.1-dev; reads JAVA_HOME to find javac, never run by the Switch checks"
+  },
+  "check_story_original_entries.py": {
+    "rules": [
+      "non_atomic_write"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
   },
   "check_stylus.py": {
     "rules": [
@@ -423,6 +587,24 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "density.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "ep9_rebase.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "ep9_rebase_transform.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "gl_share.py": {
     "rules": [
       "os.environ"
@@ -441,11 +623,35 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "measure_register_sync.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
+  },
+  "ncat_codex_history.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "ncat_model_hook.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "hook adapter reads its agent name, inbox script and inbox dir from the environment set by the CLI hook runner"
+  },
+  "pgo_profile.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "prepush_scan.py": {
+    "rules": [
+      "datetime.now"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
   },
   "probe_function.py": {
     "rules": [
@@ -459,6 +665,12 @@
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "register_sync.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "run_android_verify.py": {
     "rules": [
@@ -485,17 +697,110 @@
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "shader_support.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "share_lifted.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "share_lifted_build.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "share_lifted_packaging.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "share_lifted_rebase.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "stories_edition_review_checks.py": {
+    "rules": [
+      "os.environ",
+      "non_atomic_write"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "stories_edition_round3_checks.py": {
+    "rules": [
+      "os.environ",
+      "non_atomic_write"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "stories_editions.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "stories_pgo.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "switch_toolchain.py": {
     "rules": [
       "os.environ"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
   },
+  "symbolize_bt.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
   "test_gamepad_hid.py": {
     "rules": [
       "time.time"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "test_lift32_math.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "test_register_sync.py": {
+    "rules": [
+      "time.time"
+    ],
+    "reason": "timing or run-stamped output, not a build input"
+  },
+  "test_share_lifted_build.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "test_share_lifted_inputs.py": {
+    "rules": [
+      "os.environ",
+      "non_atomic_write"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
+  },
+  "test_share_lifted_packaging.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "tq.py": {
     "rules": [
@@ -556,6 +861,12 @@
       "time.time"
     ],
     "reason": "legacy baseline allowlist (to be tightened per tool)"
+  },
+  "xz_tool.py": {
+    "rules": [
+      "os.environ"
+    ],
+    "reason": "upstream or local tool: reads its settings from the environment"
   },
   "zig_build.py": {
     "rules": [

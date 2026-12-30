@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGER = ROOT / "tools" / "package_switch_sdcard.py"
-SOURCES = ("ini_parse", "ini_values", "mode_profile", "status_report",
+SOURCES = ("ini_parse", "ini_values", "mode_profile", "gfx_options", "gfx_presets", "gfx_ini", "status_report",
            "edition_files", "preflight")
 
 HARNESS_C = r"""

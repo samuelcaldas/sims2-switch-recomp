@@ -91,7 +91,9 @@ HEADER_FOLDERS = ("android", "switch/compat", "switch/host", "switch/app", "swit
 # Suffixes of the files a runtime source includes inside those folders, and the included sources outside them (the
 # patched dlmalloc is #included by memory.c); the check scans every quoted #include of the runtime sources for the rest.
 DIGEST_SUFFIXES = (".h", ".inc")
-DIGEST_EXTRA_FILES = ("reference/dlmalloc/doc/dlalloc-2.8.6/malloc.c",)
+# stories_kernels.c (upstream 0.6-dev) includes these sources again with other addresses.
+DIGEST_EXTRA_FILES = ("reference/dlmalloc/doc/dlalloc-2.8.6/malloc.c",) + tuple("android/host/%s.c" % name for name in (
+    "crt_native", "sims2_bc1", "sims2_fast", "sims2_load", "sims2_normalmap", "sims2_pixels", "sims2_rgb24", "sims2_shaderasm"))
 
 
 def digest_paths():

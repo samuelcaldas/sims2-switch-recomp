@@ -105,9 +105,15 @@ final class SessionLog {
             version = info.versionName + " (" + (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode) + ")";
         } catch (Exception ignored) {}
         String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE;
-        return "[session] The Sims 2 " + version + " started " + time(System.currentTimeMillis()) + " on "
+        String product = "The Sims 2";
+        try {
+            Class<?> preferences = Class.forName("org.sims2.port.GamePreferences");
+            product = (String) preferences.getMethod("editionName", String.class).invoke(null, distributionId(context));
+        } catch (ReflectiveOperationException | IllegalArgumentException ignored) {}
+        return "[session] " + product + " " + version + " started " + time(System.currentTimeMillis()) + " on "
             + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "), Android " + Build.VERSION.RELEASE
-            + " (SDK " + Build.VERSION.SDK_INT + "), " + soc + ", " + Build.SUPPORTED_ABIS[0] + "\n";
+            + " (SDK " + Build.VERSION.SDK_INT + "), " + soc + ", "
+            + (android.os.Process.is64Bit() ? Build.SUPPORTED_64_BIT_ABIS : Build.SUPPORTED_32_BIT_ABIS)[0] + "\n";   /* of this process, not of the phone */
     }
 
     /** The newest end of this game process that no log has reported yet, or null. */

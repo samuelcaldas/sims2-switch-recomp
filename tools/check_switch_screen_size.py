@@ -47,7 +47,7 @@ STATIC = (
     (APPLY, r'"S2_SCREEN_HEIGHT"\s*,\s*profile->render_height', "launcher does not export S2_SCREEN_HEIGHT"),
     (APPLY, r'"PORT_OPTION_UI_FSR"\s*,\s*profile->ui_fsr', "launcher does not export PORT_OPTION_UI_FSR"),
     (APPLY, r'"PORT_OPTION_ADAPTIVE_UI"\s*,\s*profile->adaptive_ui', "launcher does not export PORT_OPTION_ADAPTIVE_UI"),
-    (APPLY, r'"PORT_OPTION_MINIMAL_GRAPHICS"\s*,\s*profile->minimal_graphics',
+    (APPLY, r'"PORT_OPTION_MINIMAL_GRAPHICS"\s*,\s*gfx_values_any\(&profile->gfx\) \? 0 : profile->minimal_graphics\)',
      "launcher does not export PORT_OPTION_MINIMAL_GRAPHICS"),
 )
 

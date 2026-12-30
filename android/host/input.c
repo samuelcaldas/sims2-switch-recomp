@@ -205,19 +205,30 @@ int void_input_cs_point_barrier(unsigned serial)
     return accepted;
 }
 
-uint64_t void_input_cs_idle_generation(void)
+/* keys: the MK_SHIFT and MK_CONTROL bits a click in Build mode carries for the latched build buttons. */
+uint64_t void_input_cs_point_generation(uint32_t keys)
 {
     pthread_mutex_lock(&input_lock);
     /* Orbit bindings also consult the asynchronous modifiers, including Alt. */
-    uint64_t generation = (mouse_key_state() || vk_down[0x12]) ? 0 : pointer_generation;
+    uint64_t generation = (mouse_key_state() != keys || vk_down[0x12]) ? 0 : pointer_generation;
     pthread_mutex_unlock(&input_lock);
     return generation;
+}
+
+uint64_t void_input_cs_idle_generation(void) { return void_input_cs_point_generation(0); }
+
+uint32_t void_input_cs_held_keys(void)
+{
+    pthread_mutex_lock(&input_lock);
+    uint32_t keys = mouse_key_state() & 0xCu;
+    pthread_mutex_unlock(&input_lock);
+    return keys;
 }
 
 int void_input_cs_position(uint64_t generation, int width, int height, int x, int y)
 {
     pthread_mutex_lock(&input_lock);
-    int ok = generation == pointer_generation && !mouse_key_state() && !vk_down[0x12] &&
+    int ok = generation == pointer_generation && !(mouse_key_state() & ~0xCu) && !vk_down[0x12] &&
         width == screen_w && height == screen_h;
     if (ok) { cursor_x = x; cursor_y = y; }
     pthread_mutex_unlock(&input_lock);
@@ -279,6 +290,13 @@ int void_input_text(const uint16_t *text, uint32_t length)
  * generic VK in WM_KEYDOWN/UP. */
 void void_input_key(uint32_t vk, int down)
 {
+    if (vk == VOID_KEY_CANCEL_TOOL) {
+        if (!down) return;
+        pthread_mutex_lock(&input_lock);
+        pend(VOID_TOUCH_QUERY_MESSAGE, VOID_TOOL_CANCEL_COOKIE, 0);
+        pthread_mutex_unlock(&input_lock);
+        return;
+    }
     vk &= 0xFF;
 #ifdef VOID_HAS_CASTAWAY
     if (vk == 0x1B && down && s2_is_castaway() && s2_cs_movie_escape) s2_cs_movie_escape();
@@ -369,6 +387,43 @@ void void_input_mouse_wheel(int delta)
     pend(0x020Au, ((uint32_t)(delta & 0xFFFF) << 16) | mouse_key_state(),
          ((uint32_t)(cursor_y & 0xFFFF) << 16) | (uint32_t)(cursor_x & 0xFFFF));
     pthread_mutex_unlock(&input_lock);
+}
+
+static uint64_t input_generation_locked(void)
+{
+    return (uint64_t)sequence<<32 | (uint32_t)(cursor_y&0xFFFF)<<16 | (uint32_t)(cursor_x&0xFFFF);
+}
+uint64_t void_input_generation(void)
+{
+    pthread_mutex_lock(&input_lock);uint64_t generation=input_generation_locked();
+    pthread_mutex_unlock(&input_lock);return generation;
+}
+int void_input_point_if_generation(int x,int y,int detents,uint64_t generation)
+{
+    if(detents<-8||detents>8)return 0;
+    pthread_mutex_lock(&input_lock);
+    int accepted=generation==input_generation_locked()&&x>=0&&y>=0&&x<screen_w&&y<screen_h&&
+        pending_count<=pending_limit()-(detents?2:3);
+    for(unsigned i=0;i<8;++i)if(mouse_buttons[i])accepted=0;
+    if(accepted){
+#ifdef VOID_HAS_CASTAWAY
+        if(s2_is_castaway())++pointer_generation;
+#endif
+        cursor_x=x;cursor_y=y;
+        uint32_t point=(uint32_t)(y&0xFFFF)<<16|(uint32_t)(x&0xFFFF);
+        pend(0x0200u,mouse_key_state(),point);
+        if(detents){
+            int delta=detents*120;mouse_dz+=delta;ring_push(&mouse_ring,8,(uint32_t)delta);
+            pend(0x020Au,(uint32_t)(delta&0xFFFF)<<16|mouse_key_state(),point);
+        }else{
+            for(int down=1;down>=0;--down){
+                mouse_buttons[0]=down?0x80:0;if(down)mouse_latched[0]=0x80;vk_down[1]=(uint8_t)down;
+                ring_push(&mouse_ring,12,down?0x80u:0u);
+                pend(down?0x0201u:0x0202u,mouse_key_state(),point);
+            }
+        }
+    }
+    pthread_mutex_unlock(&input_lock);return accepted;
 }
 
 void void_input_keyboard_snapshot(uint8_t keys[256])

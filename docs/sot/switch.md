@@ -1159,6 +1159,43 @@ build, link and host checks, nothing beyond.
 look at on the console, all UNVERIFIED: the start time (the restore scan), a Downloads folder with packages, and the Live camera. `e17-va-below-2gib` and `graphics-presets`
 are not part of this merge.
 
+## Upstream 0.6-dev and 0.7-dev merged into main — links, never run by us
+
+Upstream's `775a692` "Prepare The Sims 2 Android 0.7-dev" (2026-12-28), on top of `7e42385` "0.6-dev" (2026-12-23), was merged on
+branch `upstream-0-7` as `35ae173` (622 files against `cc02adc`). On 2026-12-30 `git ls-remote upstream` showed nothing newer. The owner asked for it that day.
+
+Upstream's own words (not verified by us): Pet Stories and Life Stories next to Legacy and Castaway, saved game export, new touch
+controls and Back handling, two causes of Sims disappearing for a few frames on OpenGL ES fixed, settings kept after Restore Defaults, identical
+lifted code shared between editions, mod conflict checks. On Switch only the Legacy edition is built.
+
+**Before building an older checkout:**
+- The lifter changed. `generated/` must be made again: `.venv/bin/python -X utf8 -B tools/lift_sims2.py --jobs 10`, then `build_generated`
+  with `mode=patched` before the link. `tools/build_switch_generated.py` uses the checkout's own `generated/` when it has one.
+- Upstream no longer tracks `research/ida/ijl15.{ida,switches}.json` (`tools/prepare_research.py` makes them with IDA). Without IDA, take them
+  from history: `git show a84a70a:research/ida/ijl15.ida.json`. They stay local.
+
+**What the merge needed on Switch:**
+
+| What upstream did | Fix |
+|---|---|
+| `settings_commit.c` stores a changed option as the player's choice unless it is marked internal | the docked/handheld graphics profile marks its changes (`s2_setting_internal_begin/end`), `2baec9e`; `check_switch_graphics_presets.py` pins it |
+| the minimal graphics preset moved to `graphics_preset.c`, its option manager private | own `option_manager` in the Switch block of `sims2_settings.c`; the preset check reads the new file |
+| the gallery's `.nomedia` marker: `remove_directory` uses `fdopendir` and `unlinkat`, which libnx lacks | compiled out: there is no gallery on Switch |
+| settings written with `link`, `fchmod` and `rename` | libnx's no-replace rename for a new file, `void_rename_replace` for an existing one, no `fchmod` |
+| 42 new runtime sources; `stories_kernels.c` includes other sources | sweep manifest; those sources are part of the sweep's cache key |
+| optional density runtime reserves the guest window with one `mmap` | not built on Switch; the block is marked for `check_guest_mem_routing.py` |
+| new fixtures need Visual Studio | `audio_probe.py` uses the host compiler elsewhere, with sanitizers |
+
+Checks that were already red on `main` and pass now: `check_determinism`, `check_switch_launcher`, `check_switch_kit_vs_launcher`, `check_switch_screen_size`.
+
+**Evidence** (build `2baec9e`): `build_generated` patched `20261230-131618-d68438` (446 objects) and all `20261230-134700-5bdc6f`
+(445); link `20261230-134700-e5890e`, NRO `e38dc34f`; `check_all` `20261230-140247-aa719e`: 111 passed, 3 failed. Two of
+the three were probe programs without the new symbols (`check_switch_gles_compile`, `check_switch_m2_link`); fixed afterwards, each passes when
+run alone. The third, `check_switch_m3_identity`, is red by design on a branch that holds upstream code.
+
+Not verified: no emulator run (its keys are not configured on this machine) and no console run of this build. `check_settings_xml.py`,
+`check_graphics_preset.py` and `check_touch.py` did not run here (Windows paths or a missing build folder).
+
 ## Docker config versionada
 
 All Dockerized Switch/Android jobs use versioned `compose.yml` files (see

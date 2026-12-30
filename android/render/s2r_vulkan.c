@@ -21,6 +21,7 @@
 #define VK_USE_PLATFORM_ANDROID_KHR 1
 #define VK_NO_PROTOTYPES 1
 #include "s2r_internal.h"
+#include "s2_support.h"
 #include "s2r_spec.h"
 #include "../host/sims2_edition.h"
 #include <vulkan/vulkan.h>
@@ -173,6 +174,7 @@ typedef struct vk_tex {
     VkImage image;
     vk_mem mem;
     VkImageView view;             /* sampled: all levels/layers, with the format's swizzle */
+    uint8_t swizzle[4];           /* snapshots need the same logical sampled channels */
     VkImageView att[6];           /* attachment views: level 0, one per face */
     VkFormat format;
     int kind, depth, stencil, compressed, render_target, is_bb;
@@ -227,8 +229,8 @@ typedef struct vk_pipe_key {
     uint8_t sfail, szfail, spass, sfunc, bfail, bzfail, bpass, bfunc;
     uint8_t blend, src, dst, op, asrc, adst, aop, wmask, nattr, pad[3];
     struct { uint8_t loc, binding, format, pad; uint16_t offset, pad2; } attr[16];
-    uint16_t stride[17];
-    uint32_t bindings;            /* bit per used binding (16: the constant input) */
+    uint16_t stride[16];
+    uint32_t bindings;            /* bit per used binding: the streams and one for the constant input */
     uint32_t instanced;           /* bit per binding read per instance (D3DSTREAMSOURCE_INSTANCEDATA) */
 } vk_pipe_key;
 
@@ -313,6 +315,8 @@ typedef struct vk_state {
     VkFramebuffer sc_fbs[MAX_IMAGES];
     VkSemaphore sc_done[MAX_IMAGES];
     int sc_dirty, sc_fifo;
+    VkSurfaceTransformFlagBitsKHR sc_surface_transform;   /* the surface's own, as the swapchain was created */
+    int sc_suboptimal;                                     /* rebuilt once for VK_SUBOPTIMAL_KHR in that state */
     uint64_t sc_retry_start;
     uint32_t sc_retry_count, sc_retry_window_serial;
     uint64_t sc_acquire_stall_start;
@@ -321,6 +325,7 @@ typedef struct vk_state {
     VkResult qa_result;
     int qa_stale, qa_fired;
     uint32_t win_w, win_h;
+    uint64_t win_checked;
     /* frames */
     vk_slot slots[FRAMES];
     int cur;
@@ -366,7 +371,7 @@ typedef struct vk_state {
     VkPipeline cur_pipe;
     VkDescriptorSet cur_set;
     uint64_t cur_set_sig;
-    VkBuffer cur_vb[17]; VkDeviceSize cur_vb_off[17], cur_vb_size[17];
+    VkBuffer cur_vb[16]; VkDeviceSize cur_vb_off[16], cur_vb_size[16];
     VkBuffer cur_ib; VkDeviceSize cur_ib_off; VkIndexType cur_ib_type;
     VkViewport cur_vp; VkRect2D cur_sc; uint32_t cur_ref, cur_cmask, cur_wmask, cur_blend;
     float cur_bias[2];
@@ -1066,6 +1071,7 @@ static int tex_init(vk_tex *t, int kind, VkFormat format, uint32_t w, uint32_t h
     vi.subresourceRange.layerCount = t->layers;
     if (!depth) {
         vi.viewType = kind == S2R_TEX_CUBE ? VK_IMAGE_VIEW_TYPE_CUBE : kind == S2R_TEX_3D ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
+        memcpy(t->swizzle, sw, sizeof t->swizzle);
         vi.components.r = vk_swizzle(sw[0]); vi.components.g = vk_swizzle(sw[1]);
         vi.components.b = vk_swizzle(sw[2]); vi.components.a = vk_swizzle(sw[3]);
         check(vkCreateImageView(V.dev, &vi, NULL, &t->view), "vkCreateImageView");
@@ -1380,7 +1386,7 @@ static void buf_trim(void)
             vk_deferred *e = defer_new();
             e->buffer = v->buf;
             e->mem = v->mem;
-            for (int k = 0; k < 17; ++k) if (V.cur_vb[k] == v->buf) V.cur_vb[k] = VK_NULL_HANDLE;
+            for (int k = 0; k < 16; ++k) if (V.cur_vb[k] == v->buf) V.cur_vb[k] = VK_NULL_HANDLE;
             if (V.cur_ib == v->buf) V.cur_ib = VK_NULL_HANDLE;
             int last = b->count - 1;
             if (i != last) {
@@ -1469,7 +1475,7 @@ static void vk_buffer_destroy(s2r_device *d, s2r_buffer *hb)
         vk_deferred *e = defer_new();
         e->buffer = b->v[i].buf;
         e->mem = b->v[i].mem;
-        for (int k = 0; k < 17; ++k) if (V.cur_vb[k] == b->v[i].buf) V.cur_vb[k] = VK_NULL_HANDLE;
+        for (int k = 0; k < 16; ++k) if (V.cur_vb[k] == b->v[i].buf) V.cur_vb[k] = VK_NULL_HANDLE;
         if (V.cur_ib == b->v[i].buf) V.cur_ib = VK_NULL_HANDLE;
     }
     free(b);
@@ -1625,10 +1631,16 @@ static void forget_framebuffers(const vk_tex *t)
  * option_overrides). Default off: Castaway takes the shared multisample path, which resolves
  * before a draw samples the bound target (ocean verified on device, I12 2026-12-06). On: Castaway
  * screen-sized passes stay 1x (the earlier workaround). */
+/* Asked per draw, so the edition and the environment are looked up once a frame. */
 static int msaa_cs_fallback_on(void)
 {
+    static int on = -1;
+    static uint32_t asked;
+    uint32_t frame = s2r_dev ? s2r_dev->frame : 0;
+    if (on >= 0 && frame == asked) return on;
+    asked = frame;
     const char *v = getenv("PORT_OPTION_MSAA_CS_FALLBACK");
-    int on = v && v[0] == '1' && v[1] == 0;
+    on = s2_is_castaway() && v && v[0] == '1' && v[1] == 0;
     static int logged = -1;
     if (logged != on) {
         logged = on;
@@ -1715,7 +1727,7 @@ static void target_of(const s2r_target *color, uint32_t colors, const s2r_target
      * colour. Castaway samples those screen-sized offscreen caches (and reflection targets that
      * share the screen depth). Drawing them at 1 sample is the path whose ocean is blue.
      * Base never sets this, so its scene MSAA stays. AA off leaves `want` at 0 and does not log. */
-    int cs_fallback = s2_is_castaway() && msaa_cs_fallback_on() &&
+    int cs_fallback = msaa_cs_fallback_on() &&
         ((t->color && t->color->screen_sized && !t->color->is_bb) ||
         (t->depth && t->depth->screen_sized));
     if (cs_fallback) {
@@ -1846,13 +1858,13 @@ static int feedback_snapshot(vk_tex *c)
 {
     vk_tex *r = &V.feedback_img;
     if (!c || !c->image || c->depth || c->samples != 1) return 0;
-    if (r->image && (r->width != c->width || r->height != c->height || r->format != c->format)) {
+    if (r->image && (r->width != c->width || r->height != c->height || r->format != c->format ||
+        memcmp(r->swizzle, c->swizzle, sizeof r->swizzle))) {
         tex_release(r);
         V.feedback_source = NULL;
     }
     if (!r->image) {
-        static const uint8_t identity[4] = { S2R_SW_R, S2R_SW_G, S2R_SW_B, S2R_SW_A };
-        if (!tex_init(r, S2R_TEX_2D, c->format, c->width, c->height, 1, 1, identity, 0, 0, 0)) return 0;
+        if (!tex_init(r, S2R_TEX_2D, c->format, c->width, c->height, 1, 1, c->swizzle, 0, 0, 0)) return 0;
     }
     if (V.feedback_source != c || V.feedback_serial != c->write_serial) {
         VkCommandBuffer cb = main_cb();
@@ -2174,7 +2186,7 @@ static VkShaderModule words_module(const uint32_t *words, uint32_t count)
 /* SPIR-V of a shader translated on the device: glslang, cached in the app
  * cache (vulkan/<hash>.spv) by the hash of the text, so it compiles once
  * (Painkiller's runtime_module). */
-extern int s2r_glslang_compile(int pixel, const char *source, uint32_t **words, uint32_t *count, char *log, size_t log_cap);
+extern S2_SHADER_API int s2r_glslang_compile(int pixel, const char *source, uint32_t **words, uint32_t *count, char *log, size_t log_cap);
 static uint32_t stat_spirv_compiled, stat_spirv_cached;
 static uint64_t stat_spirv_ns;
 
@@ -2211,7 +2223,7 @@ static VkShaderModule text_module(int pixel, char *src, uint64_t name_hash)
                 if (words && fread(words, 1, (size_t)size, f) == (size_t)size && words[0] == 0x07230203u) {
                     count = (uint32_t)(size / 4);
                     ++stat_spirv_cached;
-                } else { free(words); words = NULL; }
+                } else { s2_support_free(words); words = NULL; }
             }
             fclose(f);
         }
@@ -2243,7 +2255,7 @@ static VkShaderModule text_module(int pixel, char *src, uint64_t name_hash)
     }
     free(src);
     VkShaderModule module = words_module(words, count);
-    free(words);
+    s2_support_free(words);
     return module;
 }
 
@@ -2429,10 +2441,10 @@ static VkPipeline pipeline_get(const vk_pipe_key *k, const vk_module *vs, const 
         { ps->spec_count, ps->spec_map, 4u * ps->spec_count, ps->spec_data } };
     if (vs->spec_count) stages[0].pSpecializationInfo = &spec[0];
     if (ps->spec_count) stages[1].pSpecializationInfo = &spec[1];
-    VkVertexInputBindingDescription binds[17];
+    VkVertexInputBindingDescription binds[16];
     VkVertexInputAttributeDescription attrs[16];
     uint32_t nb = 0;
-    for (uint32_t b = 0; b < 17; ++b) {
+    for (uint32_t b = 0; b < 16; ++b) {
         if (!(k->bindings & (1u << b))) continue;
         binds[nb].binding = b; binds[nb].stride = k->stride[b];
         binds[nb].inputRate = (k->instanced & (1u << b)) ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX;
@@ -2480,7 +2492,7 @@ static VkPipeline pipeline_get(const vk_pipe_key *k, const vk_module *vs, const 
         cb[i].colorBlendOp = (VkBlendOp)k->op;
         cb[i].srcAlphaBlendFactor = (VkBlendFactor)k->asrc; cb[i].dstAlphaBlendFactor = (VkBlendFactor)k->adst;
         cb[i].alphaBlendOp = (VkBlendOp)k->aop;
-        cb[i].colorWriteMask = i ? k->xwmask[i - 1] : k->wmask;
+        cb[i].colorWriteMask = i && V.have.independentBlend ? k->xwmask[i - 1] : k->wmask;
     }
     VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
     bs.attachmentCount = k->has_color ? 1u + k->xcount : 0; bs.pAttachments = cb;
@@ -2541,6 +2553,8 @@ static VkSampler sampler_for(const uint32_t *ss, uint32_t levels, int compare_ok
     float bias;
     memcpy(&bias, &ss[8], 4);
     if (!(bias > -16.0f && bias < 16.0f)) bias = 0.0f;
+    float most = V.props.limits.maxSamplerLodBias;       /* 2 is all Vulkan guarantees */
+    bias = bias > most ? most : bias < -most ? -most : bias;
     int32_t bias_q = (int32_t)(bias * 64.0f);
     uint64_t key = (uint64_t)mag | (uint64_t)min << 4 | (uint64_t)mip << 8 | (uint64_t)au << 12 | (uint64_t)av << 16 |
                    (uint64_t)aw << 20 | (uint64_t)(aniso & 31) << 24 | (uint64_t)(max_level & 15) << 29 |
@@ -2664,10 +2678,10 @@ static uint64_t draw_vertex_end(const d3d_state *st, const s2r_draw *draw)
 
 static void vk_draw(s2r_device *d, const s2r_draw *draw)
 {
-    if (!V.ready) return;
+    if (!V.ready) { s2r_draw_skip(d, "vulkan_not_ready"); return; }
     vk_target t;
     target_select(d, &t);
-    if (!t.color && !t.depth) return;
+    if (!t.color && !t.depth) { s2r_draw_skip(d, "vulkan_no_targets"); return; }
     uint8_t modes[16];
     uint64_t decode = s2r_decode_modes(d, draw->vs, 1, modes);
     vk_module *vs = module_get(0, draw, decode | (uint64_t)draw->fog_depth << 48, modes);
@@ -2744,12 +2758,12 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
     k.bias = depth_ok && (bias != 0.0f || slope != 0.0f);
     /* ---- vertex input: each declared input from its element, or a constant (0,0,0,1) */
     uint64_t vertex_end=vk_bind_vertex_buffers2 ? draw_vertex_end(st,draw) : 0;
-    VkBuffer vbs[17] = { 0 };
-    VkDeviceSize vb_offsets[17] = { 0 };
-    VkDeviceSize vb_sizes[17];
-    uint32_t vb_tail[17] = { 0 };
+    VkBuffer vbs[16] = { 0 };
+    VkDeviceSize vb_offsets[16] = { 0 };
+    VkDeviceSize vb_sizes[16];
+    uint32_t vb_tail[16] = { 0 }, const_attrs = 0;
     static const uint8_t input_bytes[17] = {4,8,12,16,4,4,4,8,4,4,8,4,8,4,4,4,8};
-    for (unsigned j=0;j<17;++j) vb_sizes[j]=VK_WHOLE_SIZE;
+    for (unsigned j=0;j<16;++j) vb_sizes[j]=VK_WHOLE_SIZE;
     for (uint32_t loc = 0; loc < 16; ++loc) {
         if (!(vs->inputs & (1u << loc))) continue;
         const d3d_vertex_element *e = s2r_input_element(d, draw->vs, loc);
@@ -2760,9 +2774,8 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
         vk_buf *vb = b ? (vk_buf *)b->backend : NULL;
         int from_up = e && draw->up_vertices && e->stream == 0;
         if ((!vb && !from_up) || !(tbit & V.vtype_float)) {
-            k.attr[i].binding = 16; k.attr[i].format = 255; k.attr[i].offset = 0;
-            k.bindings |= 1u << 16; k.stride[16] = 0;
-            vbs[16] = V.default_vb;
+            k.attr[i].format = 255; k.attr[i].offset = 0;
+            const_attrs |= 1u << i;
             continue;
         }
         k.attr[i].binding = (uint8_t)e->stream; k.attr[i].offset = e->offset;
@@ -2790,6 +2803,18 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
             }
         }
     }
+    /* The constant is read from the highest binding no stream uses, never from a 17th: a driver need not
+       allow more than 16 (maxVertexInputBindings), and the one of the Mali-G51 (Android 10) writes past
+       an array on its own stack for binding 16 and aborts the game. There are 16 inputs at most, and one
+       that reads the constant reads no stream, so a number is always free. */
+    if (const_attrs) {
+        uint32_t free_binding = 15;
+        while (k.bindings & (1u << free_binding)) --free_binding;
+        for (uint32_t i = 0; i < k.nattr; ++i)
+            if (const_attrs & (1u << i)) k.attr[i].binding = (uint8_t)free_binding;
+        k.bindings |= 1u << free_binding; k.stride[free_binding] = 0;
+        vbs[free_binding] = V.default_vb;
+    }
     VkPipeline pipe = pipeline_get(&k, vs, ps);
     if (!pipe) unusable("Vulkan draw pipeline unavailable");
     /* ---- index buffer */
@@ -2803,7 +2828,7 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
         } else {
             s2r_buffer *hb = s2r_buffer_of((d3d_buffer *)st->indices);
             vk_buf *b = hb ? (vk_buf *)hb->backend : NULL;
-            if (!b) return;
+            if (!b) { s2r_draw_skip(d, "vulkan_index_storage_missing"); return; }
             b->v[b->cur].used = V.serial;
             ib = b->v[b->cur].buf;
             ib_type = hb->format == 102 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
@@ -2821,7 +2846,7 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
         uint32_t stage = b < 20 ? b - 4 : 16 + (b - 20);
         s2r_image *img = s2r_stage_image(d, stage);
         vk_tex *tx = img ? (vk_tex *)img->backend : NULL;
-        int bound = tx == t.color || tx == t.depth;
+        int bound = tx && (tx == t.color || tx == t.depth);
         for (uint32_t x = 0; x < t.xcount; ++x) if (tx == t.extra[x]) bound = 1;
         /* A multisampled colour or depth is a different image from the 1x view shaders sample.
          * Resolving (pass_end) publishes that view; the black dummy stays for MRT and for a target
@@ -2852,6 +2877,9 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
                     (int)tx->layout, t.samples);
             }
         } else if (!tx || !tx->view || (uint32_t)tx->kind != want || bound) {
+            if (stage >= 16 || draw->ps || (s2r_ff_sampler_mask(&draw->ff) & (1u << stage)))
+                s2r_draw_note(d, bound ? "vulkan_texture_feedback_dummy" : !img ? "vulkan_texture_unbound" :
+                    !tx || !tx->view ? "vulkan_texture_storage_missing" : "vulkan_texture_kind_mismatch");
             if (t.samples > 1 && tx && tx->screen_sized && tx->image) {
                 static VkImage seen0[8];
                 static int nseen0;
@@ -2897,7 +2925,7 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
     if (V.cur_pipe != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); V.cur_pipe = pipe; }
     if (!V.cur_set || V.cur_set_sig != sig) {
         VkDescriptorSet set = descriptor_alloc(V.dsl);
-        if (!set) return;
+        if (!set) { s2r_draw_skip(d, "vulkan_descriptor_alloc_failed"); return; }
         VkDescriptorBufferInfo bufs[4] = {
             { V.uniforms.buf, 0, UBO_CONST }, { V.uniforms.buf, 0, UBO_CONST }, { V.uniforms.buf, 0, UBO_FF }, { V.uniforms.buf, 0, UBO_PORT } };
         VkDescriptorImageInfo imgs[24];
@@ -2921,7 +2949,7 @@ static void vk_draw(s2r_device *d, const s2r_draw *draw)
         V.cur_set_sig = sig;
     }
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.layout, 0, 1, &V.cur_set, 4, offs);
-    for (uint32_t b = 0; b < 17; ++b) {
+    for (uint32_t b = 0; b < 16; ++b) {
         if (!(k.bindings & (1u << b))) continue;
         if (V.cur_vb[b] != vbs[b] || V.cur_vb_off[b] != vb_offsets[b] || (vk_bind_vertex_buffers2 && V.cur_vb_size[b] != vb_sizes[b])) {
             if (vk_bind_vertex_buffers2)
@@ -3045,9 +3073,21 @@ static void swapchain_destroy(void)
 
 static int present_init(VkFormat format);
 
+/* The window's size now; 1 if it is not the one the picture is fitted to. A window without a size
+ * (being laid out) keeps the last one. */
+static int window_measure(void)
+{
+    int32_t w = V.window ? ANativeWindow_getWidth(V.window) : 0, h = V.window ? ANativeWindow_getHeight(V.window) : 0;
+    V.win_checked = s2r_now_ns();
+    if (w <= 0 || h <= 0 || ((uint32_t)w == V.win_w && (uint32_t)h == V.win_h)) return 0;
+    V.win_w = (uint32_t)w; V.win_h = (uint32_t)h;
+    return 1;
+}
+
 static int swapchain_create(void)
 {
     if (!V.surface) return 0;
+    window_measure();
     VkSurfaceCapabilitiesKHR caps;
     VkResult cr = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.phys, V.surface, &caps);
     if (cr != VK_SUCCESS) { V.sc_result = cr; V.sc_failed = "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"; return 0; }
@@ -3066,7 +3106,17 @@ static int swapchain_create(void)
      * present pass rotates the picture, so the compositor need not. */
     VkSurfaceTransformFlagBitsKHR transform = caps.currentTransform;
     VkExtent2D extent = caps.currentExtent;
-    if (extent.width == UINT32_MAX) { extent.width = V.win_w; extent.height = V.win_h; }
+    /* The window's own size first: the surface learns a new size only from the next queued buffer. */
+    if (extent.width == UINT32_MAX ||
+        (V.win_w >= caps.minImageExtent.width && V.win_w <= caps.maxImageExtent.width &&
+         V.win_h >= caps.minImageExtent.height && V.win_h <= caps.maxImageExtent.height)) {
+        extent.width = V.win_w; extent.height = V.win_h;
+    }
+    if (!extent.width || !extent.height) {   /* no size yet: no failure, the next present asks again */
+        V.sc_result = VK_SUCCESS; V.sc_failed = NULL; V.sc_dirty = 1;
+        return 0;
+    }
+    if (!V.win_w || !V.win_h) { V.win_w = extent.width; V.win_h = extent.height; }
     if (transform & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) {
         uint32_t w = extent.width; extent.width = extent.height; extent.height = w;
     }
@@ -3116,6 +3166,7 @@ static int swapchain_create(void)
     }
     V.swapchain = sc;
     V.sc_format = fmt.format; V.sc_extent = extent; V.sc_transform = transform;
+    V.sc_surface_transform = caps.currentTransform;
     if (!V.present_pipe || V.present_format != fmt.format) {
         if (!present_init(fmt.format)) {
             LOGVK("present pass failed");
@@ -3165,8 +3216,32 @@ static void swapchain_failure_check(void)
     s2r_renderer_failed(reason, r == VK_ERROR_DEVICE_LOST);
 }
 
+/* The swapchain is made again when it is missing or no longer fits the window. */
+static void swapchain_refresh(void)
+{
+    if (!V.surface || (V.swapchain && !V.sc_dirty)) return;
+    VK_OK(vkDeviceWaitIdle(V.dev));
+    swapchain_create();
+    swapchain_failure_check();
+}
+
+/* VK_SUBOPTIMAL_KHR: the display turned (the size is follow_window's). A driver that keeps
+ * reporting it for an unchanged surface gets one new swapchain, not one a frame. */
+static void swapchain_suboptimal(void)
+{
+    if (V.sc_dirty) return;
+    VkSurfaceCapabilitiesKHR caps;
+    if (V.sc_suboptimal && vkGetPhysicalDeviceSurfaceCapabilitiesKHR(V.phys, V.surface, &caps) == VK_SUCCESS &&
+        caps.currentTransform == V.sc_surface_transform) return;
+    V.sc_suboptimal = 1;
+    V.sc_dirty = 1;
+}
+
 /* The window the activity shows now; a new one replaces surface and swapchain.
- * The serial is acknowledged once the old surface is gone (android_main.c). */
+ * The serial is acknowledged once the old surface is gone (android_main.c).
+ * The same window can change its size (split screen, a resized window): Android keeps scaling the
+ * swapchain's fixed-size images and need not report it, so the size is asked for. Four times a second:
+ * before Android 12 each question is a call to another process. */
 static void follow_window(void)
 {
     uint32_t serial = 0;
@@ -3177,7 +3252,13 @@ static void follow_window(void)
         V.sc_retry_count = 0; V.sc_retry_start = 0;
         V.sc_retry_window_serial = serial;
     }
-    if (same) return;
+    if (same) {
+        if (current && s2r_now_ns() - V.win_checked >= 250000000ull && window_measure()) {
+            LOGVK("window is now %ux%u (serial %u)", V.win_w, V.win_h, serial);
+            V.sc_dirty = 1;
+        }
+        return;
+    }
     acquire_stall_end();
     VK_OK(vkDeviceWaitIdle(V.dev));
     if (V.swapchain) { swapchain_destroy(); vkDestroySwapchainKHR(V.dev, V.swapchain, NULL); V.swapchain = VK_NULL_HANDLE; }
@@ -3187,8 +3268,9 @@ static void follow_window(void)
     V.window_serial = serial;
     if (window) {
         V.window = window;
-        V.win_w = (uint32_t)ANativeWindow_getWidth(window);
-        V.win_h = (uint32_t)ANativeWindow_getHeight(window);
+        V.win_w = V.win_h = 0;
+        V.sc_suboptimal = 0;
+        window_measure();
         VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
         si.window = window;
         VkResult sr = vkCreateAndroidSurfaceKHR(V.instance, &si, NULL, &V.surface);
@@ -3454,11 +3536,7 @@ static void vk_present(s2r_device *d)
     if (!V.sc_fifo) { V.sc_fifo = 1; V.sc_dirty = 1; }
     s2r_pace();
     uint64_t present_start = s2r_now_ns();
-    if (V.surface && (!V.swapchain || V.sc_dirty)) {
-        VK_OK(vkDeviceWaitIdle(V.dev));
-        swapchain_create();
-        swapchain_failure_check();
-    }
+    swapchain_refresh();
     vk_slot *s = &V.slots[V.cur];
     uint32_t image = UINT32_MAX;
     VkResult r = VK_ERROR_OUT_OF_DATE_KHR;
@@ -3490,7 +3568,7 @@ static void vk_present(s2r_device *d)
         return;
 #endif
     }
-    if (r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;
+    if (r == VK_SUBOPTIMAL_KHR) swapchain_suboptimal();
     if (image >= V.sc_count || !V.present_pipe || !V.sc_fbs[image])
         unusable("Vulkan missing acquired image/present pipeline/framebuffer");
     gamma_upload(d);
@@ -3611,7 +3689,7 @@ static void vk_present(s2r_device *d)
     }
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR)
         swapchain_retry(r, "vkQueuePresentKHR");
-    else if (r == VK_SUBOPTIMAL_KHR) V.sc_dirty = 1;
+    else if (r == VK_SUBOPTIMAL_KHR) swapchain_suboptimal();
 #if VOID_PLATFORM_IS_SWITCH
     return (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR);
 #endif
@@ -3986,6 +4064,7 @@ static int vk_open_device(int kind)
     want.textureCompressionETC2 = have.textureCompressionETC2;
     want.textureCompressionASTC_LDR = have.textureCompressionASTC_LDR;
     want.textureCompressionBC = have.textureCompressionBC;
+    want.independentBlend = have.independentBlend;       /* render targets 1-3 have write masks of their own */
     const char *dext[2] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME };
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT bounded = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT };
     int enable_bounds = 0;

@@ -11,7 +11,7 @@ import build_android as B
 import check_touch_barrier as T
 from check_virtual_query import function
 
-OUT = B.ROOT / 'build/20261028-ui/resize-test'
+OUT = B.ROOT / 'build/gen114/parityport/out/ui-resize'
 CHECK = r'''
 static int target_w=800,target_h=360,input_w,input_h;
 static int callbacks;
@@ -23,8 +23,11 @@ uint32_t void_call_guest(uint32_t va,int n,const uint32_t *args,int pops){
  if(va!=0x12340000 || n!=4 || !pops || lock_depth)bad=62;
  if(args[1]==WM_SIZE && !args[2]){
   if(!s2_ui_only_resize())bad=64;
-  s2_ui_device_reset(0);if(s2_ui_take_material_resize())bad=65;
+  if(!s2_ui_reset_ahead()||s2_ui_dimensions_reset())bad=67;
   s2_ui_device_reset(1);if(!s2_ui_take_material_resize()||s2_ui_take_material_resize())bad=66;
+  if(s2_ui_reset_ahead()||!s2_ui_dimensions_reset())bad=68;
+  s2_ui_device_reset(0);if(s2_ui_take_material_resize()||s2_ui_dimensions_reset())bad=65;
+  s2_ui_device_reset(1);if(s2_ui_dimensions_reset())bad=69; /* one full Reset spoils the whole change */
   if(++callbacks>4){bad=63;return 0;}
   int old_w=target_w,old_h=target_h;
   target_w=800;target_h=360;s2_ui_scale_requested(300);
@@ -58,6 +61,10 @@ uint32_t selftest(void){
   REQUIRE(queue_take(q,0,0,0,1,&m));send_message(m.hwnd,m.msg,m.wparam,m.lparam);
  }
  REQUIRE(!q->count && callbacks==1 && !bad && !message_depth && !s2_ui_only_resize());
+ for(unsigned i=0;i<1024;++i)q->items[i]=(qmsg_t){.hwnd=2,.msg=0};q->head=0;q->count=1024;
+ int old_w=window.w,old_h=window.h,old_input_w=input_w,old_input_h=input_h;target_w=1200;target_h=700;
+ REQUIRE(!s2_ui_scale_resize(150)&&window.w==old_w&&window.h==old_h&&input_w==old_input_w&&input_h==old_input_h);
+ q->count=0;
  window.layout_size_valid=0;ui_scale_resize_size=0;
  ui_scale_resize_active=1;send_message(1,0x202,0,0);REQUIRE(s2_ui_only_resize());ui_scale_resize_active=0;
  s2_ui_device_reset(1);REQUIRE(!s2_ui_take_material_resize());
@@ -74,8 +81,8 @@ def main():
     prelude = T.PRELUDE.replace('int layout_size_valid;} window_t;',
                                 'int layout_size_valid;int w,h;} window_t;')
     actual = ''.join(function(source, name) for name in ('static queue_t *queue_for(',
-        'static void queue_post(', 'static void queue_push(', 'void void_post_message(', 'static int matches(', 'static int queue_take(',
-        'void s2_ui_scale_requested(', 'static void message_returned(', 'static uint32_t send_message_owned(', 'static uint32_t send_message('))
+        'static void queue_post(', 'static void queue_push(', 'void void_post_message(', 'static int matches(', 'static int queue_first(', 'static int queue_take(',
+        'int s2_ui_scale_resize(', 'void s2_ui_scale_requested(', 'static void message_returned(', 'static uint32_t send_message_owned(', 'static uint32_t send_message('))
     cfile, binary = OUT / 'check.c', OUT / 'check.elf'
     cfile.write_text(prelude + state + CHECK + actual + 'static void drive(void) {}\n' + TEST)
     subprocess.run([str(B.CLANG), *B.COMMON, '-O2', '-fno-builtin', '-fno-stack-protector', '-nostdlib',
