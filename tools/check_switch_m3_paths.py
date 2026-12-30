@@ -41,6 +41,7 @@ int s2_loading_animations(void) { return 0; }
 double s2_extender_ui_reference(void) { return 0; }
 void void_input_set_screen_size(int width, int height) { (void)width; (void)height; }
 void s2_ui_scale_requested(int scale) { (void)scale; }
+void s2_preview_hooks_init(void) {}
 zm_mount *zm_from_env(const char *name) { (void)name; return NULL; }
 const zm_entry *zm_find(const zm_mount *mount, const char *path) { (void)mount; (void)path; return NULL; }
 '''
