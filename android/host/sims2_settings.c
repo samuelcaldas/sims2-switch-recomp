@@ -474,7 +474,15 @@ static struct switch_gfx_port_context switch_gfx_context;
 static int switch_gfx_started, switch_gfx_mode = -1;
 static unsigned switch_gfx_flip;
 static uint64_t switch_gfx_last_flip;
-static uint32_t option_manager(void);
+
+/* The game's option manager (0.7-dev moved upstream's copy into graphics_preset.c, private to it). */
+static uint32_t option_manager(void)
+{
+    uint32_t service = void_call_guest_this(0xA020DDFBu, 0, 0, NULL);
+    if (!service || !void_vm_readable(service, 4)) return 0;
+    uint32_t manager = void_call_guest_this(MEM32(MEM32(service) + 84), service, 0, NULL);
+    return manager && void_vm_readable(manager, 4) ? manager : 0;
+}
 
 static void switch_apply_display_profile(void)
 {
@@ -498,6 +506,7 @@ static bool switch_gfx_begin(void *context)
     void_regs_save(&p->saved);
     p->manager = option_manager();
     if (!p->manager || !(p->block = void_galloc(64))) { void_regs_load(&p->saved); return false; }
+    s2_setting_internal_begin();    /* the profile is not the player's choice: settings_commit.c must not store it */
     return true;
 }
 
@@ -532,6 +541,7 @@ static void switch_gfx_commit(void *context)
 static void switch_gfx_end(void *context)
 {
     struct switch_gfx_port_context *p = context;
+    s2_setting_internal_end();
     void_gfree(p->block); p->block = 0; void_regs_load(&p->saved);
 }
 

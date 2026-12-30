@@ -58,7 +58,7 @@ def check_wiring():
     settings = require_markers("android/host/sims2_settings.c", (
         "switch_apply_graphics_profile", "gfx_live_tick", "gfx_live_request", "gfx_flip_due",
         "switch_request_graphics_flip", "MEM32(MEM32(p->manager) + 56)", "MEM32(MEM32(p->manager) + 52)",
-        "0xA064C42Au", "0xA064CB41u", "void_regs_save", "void_regs_load", "void_galloc(64)"))
+        "0xA064C42Au", "0xA064CB41u", "s2_setting_internal_begin();", "s2_setting_internal_end();", "void_regs_save", "void_regs_load", "void_galloc(64)"))
     tick = function_body(settings, "void s2_fit_tick(void)")
     if tick.find("switch_apply_graphics_profile") < 0 or tick.find("switch_apply_graphics_profile") > tick.find("#line 410"):
         raise SystemExit("s2_fit_tick must apply graphics inside the Switch branch above #line 410")

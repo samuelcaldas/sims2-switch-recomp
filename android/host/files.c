@@ -4448,6 +4448,7 @@ static uint32_t remove_directory(const char *path)
     uint32_t r = 0;
     int removal_error = ENOENT;
     for (unsigned attempt = 0; host && attempt < 2; ++attempt) {
+#if !VOID_PLATFORM_IS_SWITCH    /* no gallery and so no .nomedia marker there; libnx has no fdopendir or unlinkat */
         char resolved[4096], root[4096];
         if (host && gallery_image_folder(host) && realpath(host, resolved) &&
                 realpath(data_root, root) && path_below(resolved, root)) {
@@ -4470,6 +4471,7 @@ static uint32_t remove_directory(const char *path)
             }
             if (directory) closedir(directory);
         }
+#endif
         if (!rmdir(host)) { r = 1; break; }
         removal_error = errno;
         if (removal_error != ENOTEMPTY) break;
